@@ -831,7 +831,28 @@ data class ChapterSpec(
      * config written before the manga programme, and every
      * text source) = no page extraction, exactly as before.
      * The AJAX text mode does not apply to manga chapters. */
-    val pages: String? = null
+    val pages: String? = null,
+    /** Five-sources programme (WebtoonClub): the embedded-JSON
+     * page mode. Some reader pages (Next.js apps) render only
+     * the first few page images into the DOM — the COMPLETE
+     * ordered page list lives in the page's embedded payload
+     * (the RSC flight stream) as an array of records under a
+     * named key (webtoonclub: `images`, each record carrying
+     * its `filename`). When [pagesJsonKey] is set, the manga
+     * chapter read takes its page list from that array first
+     * (see [EmbeddedJson.findArrayByKey]); [pagesJsonField]
+     * names the per-record field carrying the page path or
+     * URL, and [pagesJsonTemplate] — when set — builds the
+     * URL from the field value ("{value}" is the value; the
+     * site's uploads prefix is the webtoonclub shape). The
+     * DOM [pages] spec remains as the fallback when the
+     * payload yields nothing. Null (every config written
+     * before) = no JSON page mode, exactly as before. */
+    val pagesJsonKey: String? = null,
+    /** The page record's URL/path field for [pagesJsonKey]. */
+    val pagesJsonField: String = "filename",
+    /** "{value}" URL template for [pagesJsonField] values. */
+    val pagesJsonTemplate: String? = null
 )
 
 /**

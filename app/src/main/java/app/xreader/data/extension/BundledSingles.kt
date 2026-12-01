@@ -1424,4 +1424,115 @@ internal object BundledSingles {
             )
         )
     }
+
+    /** WebtoonClub (webtoonclub.com) — five-sources
+     * programme, source 1 (2026-12-01). A custom Next.js
+     * manhwa/webtoon site, ~27,400 titles, free with no
+     * account and no hotlink protection. Every leg verified
+     * live from this machine at build time (research:
+     * build-logs/SOURCE-RESEARCH-WEBTOONCLUB-2026-11-25.md;
+     * build-day re-verification in the code-132 build log):
+     *
+     * - Catalogue: the /webtoons browse grid, server-rendered
+     *   cards (24/page, sort=popular|latest), covers under
+     *   /uploads/covers/.
+     * - Search: the site's own JSON API (/api/search) —
+     *   records carry title/slug/cover_thumb, the cover a
+     *   bare path under /uploads/.
+     * - Book page: h1 title, the -hd cover, og:description
+     *   synopsis, the /author/ link; its DOM chapter rows
+     *   (a[data-ed-row]) are only the latest window and stand
+     *   as the fallback road.
+     * - Chapters: ONE call to /api/comics/{comicId}/chapters
+     *   returns the whole list (347/347 on the drive book,
+     *   The Beginning After The End), newest first; the comic
+     *   id is read out of the book page's payload
+     *   (bookIdPattern), rows link by their slug form
+     *   (/webtoon/{slug}/chapter-280 — verified 200, as is
+     *   the number form), names compose from the record's
+     *   title + its own chapterNumber field, dates ride
+     *   along. The list's pageCount is NOT trusted (it
+     *   disagrees with the reader payload — 135 vs 111 on
+     *   ch. 280); no total is declared.
+     * - Pages: the reader page's DOM renders only the first
+     *   5 page images (verified in a real Chromium, after
+     *   load AND after a full scroll) — the complete ordered
+     *   list lives in the page's embedded RSC payload as the
+     *   `images` array (43 records on ch. 1, 001–043 in
+     *   order), read through the engine's embedded-JSON page
+     *   mode (ChapterSpec.pagesJsonKey); the DOM selector
+     *   stays as the degraded fallback. Image URLs are
+     *   /uploads/ + the record's filename; they serve with
+     *   no Referer at all.
+     *
+     * Content rating MIXED: the general catalogue carries
+     * an adult genre inside it (the site's age gate is
+     * browser-UI only; nothing is walled server-side). */
+    fun webtoonClub(id: String, name: String): DeclarativeConfig {
+        val listing = ListSpec(
+            url = "https://webtoonclub.com/webtoons" +
+                "?sort=popular&page={page}",
+            results = "div.group.relative",
+            title = "img[data-cover]@alt",
+            link = "a@href",
+            cover = "img[data-cover]@src",
+            nextPage = "a[href*='page=']"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://webtoonclub.com",
+            mediaKind = MediaKind.MANGA,
+            contentRating = ContentRating.MIXED,
+            search = ListSpec(
+                url = "https://webtoonclub.com/api/search?q={query}",
+                results = "",
+                title = "title",
+                link = "slug",
+                cover = "cover_thumb",
+                jsonPath = "results",
+                jsonLinkTemplate =
+                    "https://webtoonclub.com/webtoon/{value}",
+                jsonCoverTemplate =
+                    "https://webtoonclub.com/uploads/{value}"
+            ),
+            popular = listing,
+            latest = listing.copy(
+                url = "https://webtoonclub.com/webtoons" +
+                    "?sort=latest&page={page}"
+            ),
+            details = DetailsSpec(
+                title = "h1",
+                author = "a[href*='/author/']",
+                description = "meta[property='og:description']@content",
+                cover = "img[data-cover]@src",
+                chapters = ChapterListSpec(
+                    list = "a[data-ed-row]",
+                    name = "@text",
+                    link = "@href",
+                    reverse = true,
+                    pagination = ChapterListPagination(
+                        urlTemplate =
+                            "https://webtoonclub.com/api/comics" +
+                                "/{bookId}/chapters",
+                        bookIdPattern = "comicId\\\\?\":(\\d+)",
+                        jsonArrayPath = "chapters",
+                        pageSize = 500
+                    ),
+                    jsonNameField = "title",
+                    jsonLinkField = "slug",
+                    jsonLinkTemplate = "{bookUrl}/{value}",
+                    jsonDateField = "date"
+                )
+            ),
+            chapter = ChapterSpec(
+                content = "main",
+                pages = "img[data-dimmable]@src",
+                pagesJsonKey = "images",
+                pagesJsonField = "filename",
+                pagesJsonTemplate =
+                    "https://webtoonclub.com/uploads/{value}"
+            )
+        )
+    }
 }
