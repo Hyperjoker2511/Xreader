@@ -22,10 +22,23 @@ data class SessionData(
 ) {
     /** The Cookie header for [host]: exact-host jars first, then any
      * parent-domain jars (a cookie saved for example.com applies to
-     * www.example.com, like a browser). */
+     * www.example.com, like a browser). Code 134 (item 3) adds one
+     * rider: for a bare-domain request the www jar merges FIRST
+     * (lowest precedence), so a session earned on the www host —
+     * the host pages are actually fetched from — also answers a
+     * request to the bare domain, whose covers may live there. */
     fun cookieHeaderFor(host: String): String? {
         val h = host.normaliseHost()
         val pairs = LinkedHashMap<String, String>()
+        // Code 134 (item 3): the www jar merges first for a
+        // bare-domain request (exactly one dot), so exact-host
+        // and parent values still win every collision — the
+        // precedence the chain below already keeps. Hosts of
+        // any other shape (subdomains, deep hosts) are
+        // untouched: siblings still never share.
+        if (h.count { it == '.' } == 1) {
+            cookies["www.$h"]?.let { pairs.putAll(it) }
+        }
         // Parent domains first so exact-host values win on collision.
         val chain = generateSequence(h) { current ->
             val dot = current.indexOf('.')

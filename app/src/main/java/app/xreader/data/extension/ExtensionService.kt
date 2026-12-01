@@ -435,6 +435,21 @@ class ExtensionService(
         val declarativeConfigs: List<DeclarativeConfig> =
             rawDefinition?.let { DeclarativeFingerprints.decode(it) }
                 ?: emptyList()
+        // Code 134 (item 3): an installed config that needs
+        // rendering lives behind the same wall as the bundled
+        // walled sources — publish its hosts with the image
+        // bridge at this same up-front decode, so its covers
+        // claim the challenge-capable route from the first
+        // paint, before any parse registers them (see
+        // DeclarativeImageBridge).
+        for (config in declarativeConfigs) {
+            if (config.needsRendering) {
+                DeclarativeImageBridge.registerWalledHost(config.baseUrl)
+                config.backupHosts.forEach {
+                    DeclarativeImageBridge.registerWalledHost(it)
+                }
+            }
+        }
         val context: SourceContext = contextFactory.contextFor(
             extensionRowId = row.id,
             packageId = row.packageId,

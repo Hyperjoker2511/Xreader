@@ -695,10 +695,23 @@ class MainActivity : FragmentActivity() {
                         // reveal's conditions hold (see (A)
                         // above); the reveal below is the
                         // fallback for a closed showcase gate.
+                        // Code 134: the gate is bound to the
+                        // CONTENT, not the build — the card set
+                        // carries the code it was authored for
+                        // (SHOWCASE_AUTHORED_FOR_CODE in
+                        // WhatsNewShowcase.kt) and the record
+                        // below is written against that code, so
+                        // a fix build carrying the same cards
+                        // never re-opens this gate (the code-133
+                        // re-show of v1.7.0's set).
                         val showcaseGate =
                             !showcaseDismissed &&
-                                installedCode > 0 &&
-                                showcaseSeen < installedCode &&
+                                installedCode >=
+                                    app.xreader.ui.update
+                                        .SHOWCASE_AUTHORED_FOR_CODE &&
+                                showcaseSeen <
+                                    app.xreader.ui.update
+                                        .SHOWCASE_AUTHORED_FOR_CODE &&
                                 (showcaseSeen > 0 ||
                                     container.databaseFileExisted)
                         val designCard =
@@ -737,7 +750,8 @@ class MainActivity : FragmentActivity() {
                                         )
                                         showcasePrefs
                                             .setShowcaseSeen(
-                                                installedCode
+                                                app.xreader.ui.update
+                                                    .SHOWCASE_AUTHORED_FOR_CODE
                                             )
                                     }
                                 },
@@ -746,7 +760,8 @@ class MainActivity : FragmentActivity() {
                                     activityScope.launch {
                                         showcasePrefs
                                             .setShowcaseSeen(
-                                                installedCode
+                                                app.xreader.ui.update
+                                                    .SHOWCASE_AUTHORED_FOR_CODE
                                             )
                                         if (designCard) {
                                             revealPrefs.setRevealSeen(

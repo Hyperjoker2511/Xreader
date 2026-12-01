@@ -36,7 +36,7 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 133
+        versionCode = 134
         versionName = "1.7.1-diag"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

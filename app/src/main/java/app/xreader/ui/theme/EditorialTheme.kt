@@ -242,7 +242,7 @@ val EditorialShapes: Shapes = Shapes(
 /** The AppScheme the theme helpers read under Editorial —
  * the same binding discipline as the M3 design's: text
  * variants bound to the scheme's own roles. */
-private fun editorialAppScheme(
+internal fun editorialAppScheme(
     darkColors: ColorScheme,
     lightColors: ColorScheme
 ): AppScheme = AppScheme(

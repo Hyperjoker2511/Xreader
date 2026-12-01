@@ -117,8 +117,10 @@ import app.xreader.ui.theme.ElectricPurple
 import app.xreader.ui.theme.LiquidGlassSurface
 import app.xreader.ui.theme.LocalDockClearance
 import app.xreader.ui.theme.LocalGlassSettings
+import app.xreader.ui.theme.LocalDesignState
 import app.xreader.ui.theme.LocalHazeState
 import app.xreader.ui.theme.NeonPurple
+import app.xreader.ui.theme.SettingsM3Theme
 import app.xreader.ui.theme.VibrantCyan
 import app.xreader.ui.theme.dockOverlayClearance
 import androidx.compose.foundation.background
@@ -1664,6 +1666,10 @@ internal fun XreaderNavHost(
                 androidx.lifecycle.viewmodel.compose.viewModel<app.xreader.ui.sources.ManageSourcesViewModel>(
                     factory = app.xreader.ui.sources.ManageSourcesViewModel.factory(container)
                 )
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.sources.ManageSourcesScreen(
                 viewModel = manageSourcesViewModel,
                 onBack = { navController.popBackStack() },
@@ -1700,6 +1706,7 @@ internal fun XreaderNavHost(
                     }
                 }
             )
+            }
         }
         composable("addSource") {
             app.xreader.ui.sources.AddSourceScreen(
@@ -1842,10 +1849,15 @@ internal fun XreaderNavHost(
             androidx.compose.runtime.LaunchedEffect(viewModel) {
                 viewModel.messages.collect { msg -> onPhaseNote(msg) }
             }
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.sources.SourcePreferencesScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
+            }
         }
         composable(
             "extensions/{extId}",
@@ -1863,6 +1875,10 @@ internal fun XreaderNavHost(
             androidx.compose.runtime.LaunchedEffect(viewModel) {
                 viewModel.messages.collect { msg -> onPhaseNote(msg) }
             }
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             ExtensionDetailScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() },
@@ -1901,6 +1917,7 @@ internal fun XreaderNavHost(
                     navigateContent("source/$extId/${android.net.Uri.encode(sourceId)}")
                 }
             )
+            }
         }
         composable("login") {
             val request by sourcesViewModel.loginRequest
@@ -2011,6 +2028,12 @@ internal fun XreaderNavHost(
             // the badge stays hidden until the true value is
             // known, so it never flashes on a cold start (the
             // code-131 settings-flash bug class).
+            // Code 134: the badge speaks the gate's language —
+            // "unseen" means the CURRENT card set (the one
+            // authored for SHOWCASE_AUTHORED_FOR_CODE) is
+            // unseen, so on a later fix build carrying the
+            // same set the badge stays dark instead of
+            // lighting forever against the build number.
             val showcasePrefs = remember {
                 app.xreader.ui.update.ShowcasePrefs(
                     container.applicationContext.settingsDataStore
@@ -2054,7 +2077,10 @@ internal fun XreaderNavHost(
                 meStreak = meState.stats.currentStreak,
                 whatsNewVisible = installedCode > 0 && whatsNewSeen < installedCode,
                 whatsNewUnseen = showcaseSeen != Int.MAX_VALUE &&
-                    installedCode > 0 && showcaseSeen < installedCode,
+                    installedCode >=
+                        app.xreader.ui.update.SHOWCASE_AUTHORED_FOR_CODE &&
+                    showcaseSeen <
+                        app.xreader.ui.update.SHOWCASE_AUTHORED_FOR_CODE,
                 onOpenWhatsNew = { navController.navigate("about") },
                 onDismissWhatsNew = {
                     meScope.launch {
@@ -2118,10 +2144,15 @@ internal fun XreaderNavHost(
                 app.xreader.ui.more.CustomiseViewModel>(
                 factory = app.xreader.ui.more.CustomiseViewModel.factory(container)
             )
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.more.CustomiseScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
+            }
         }
         composable("profile") {
             val viewModel = androidx.lifecycle.viewmodel.compose
@@ -2169,10 +2200,15 @@ internal fun XreaderNavHost(
                 .viewModel<app.xreader.ui.ai.ProvidersViewModel>(
                     factory = app.xreader.ui.ai.ProvidersViewModel.factory(container)
                 )
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.ai.ProvidersScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
+            }
         }
         composable("speech") {
             // Code 133 (2026-12-01): Settings → Text to
@@ -2184,10 +2220,15 @@ internal fun XreaderNavHost(
                     factory = app.xreader.ui.more
                         .SpeechSettingsViewModel.factory(container)
                 )
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.more.SpeechSettingsScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
+            }
         }
         composable("generatedArt") {
             // Patch 10: the Generated art gallery (every book's
@@ -2203,11 +2244,16 @@ internal fun XreaderNavHost(
             )
         }
         composable("sync") {
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.sync.SyncScreen(
                 viewModel = syncViewModel,
                 container = container,
                 onBack = { navController.popBackStack() }
             )
+            }
         }
         composable(
             "lore/{bookId}",
@@ -2774,13 +2820,23 @@ internal fun XreaderNavHost(
             }
         }
         composable("labs") {
-            LabsScreen(container = container, onBack = { navController.popBackStack() })
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
+                LabsScreen(container = container, onBack = { navController.popBackStack() })
+            }
         }
         composable("about") {
-            AboutScreen(
-                onBack = { navController.popBackStack() },
-                container = container
-            )
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
+                AboutScreen(
+                    onBack = { navController.popBackStack() },
+                    container = container
+                )
+            }
         }
         // v1.3.5: Settings → "Updates & about" — the one
         // section for the check, the switch, our links and
@@ -2788,6 +2844,10 @@ internal fun XreaderNavHost(
         composable("appUpdates") {
             val updateState by appUpdateViewModel.state
                 .collectAsStateWithLifecycle()
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.update.UpdatesAboutScreen(
                 state = updateState,
                 onBack = { navController.popBackStack() },
@@ -2801,12 +2861,17 @@ internal fun XreaderNavHost(
                     appUpdateViewModel.openInstallPermissionSettings()
                 }
             )
+            }
         }
         // v1.3.5: the full release notes, read inside the
         // app — the update card's Read more lands here.
         composable("whatsNew") {
             val updateState by appUpdateViewModel.state
                 .collectAsStateWithLifecycle()
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.update.WhatsNewScreen(
                 state = updateState,
                 onBack = { navController.popBackStack() },
@@ -2816,6 +2881,7 @@ internal fun XreaderNavHost(
                     appUpdateViewModel.openInstallPermissionSettings()
                 }
             )
+            }
         }
     }
 }

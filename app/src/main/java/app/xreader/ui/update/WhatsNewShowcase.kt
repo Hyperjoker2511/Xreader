@@ -26,8 +26,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
@@ -37,6 +35,7 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.Card
@@ -50,9 +49,14 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -63,11 +67,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.xreader.data.prefs.DesignState
@@ -556,6 +558,11 @@ private fun EditorialBookDemo() {
  *
  * Code 128 (the v1.7.0 release set, RELEASE-DRAFT-2026-11-25):
  * the code-125 fix cards are replaced by the release set.
+ *
+ * Code 134 (the v1.7.1 release set): the v1.7.0 set is
+ * replaced wholesale again, and the gate's record is bound
+ * to the set itself — [SHOWCASE_AUTHORED_FOR_CODE] — so a
+ * fix build carrying these cards never re-shows them.
  * When [showDesignCard] is set, card 1 is the Material 3
  * design presented AS ITSELF — composed inside
  * [app.xreader.ui.theme.EditorialThemeRoot] with the design
@@ -569,10 +576,9 @@ private fun EditorialBookDemo() {
  * auto-switched. The standalone reveal
  * ([WhatsNewRevealEditorial]) remains as the fallback for
  * an install whose showcase gate is closed but whose reveal
- * is still unseen. Cards 2+ present the app's features the
- * way a first-time reader meets them — every format in one
- * reader, TXT books, Ask AI's page, making the app yours,
- * the book page, PDF highlights — each with its own small
+ * is still unseen. Cards 2+ present the update's features —
+ * the built-in sources, ElevenLabs voices, Settings in
+ * Material 3, and the fix round — each with its own small
  * animation or live demo of real atoms, never a placeholder.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -622,6 +628,15 @@ fun WhatsNewShowcase(
     }
 }
 
+/** The version code of the release this card set was authored
+ * for. Bump ONLY when a new card set is authored; fix builds
+ * keep the value of the release they serve. Code 134: the
+ * MainActivity gate and its writers are bound to this
+ * constant (never to the installed build number), so the set
+ * shows exactly once for its own release and a later fix
+ * build carrying the same cards never re-shows it. */
+const val SHOWCASE_AUTHORED_FOR_CODE = 134
+
 @Composable
 private fun WhatsNewShowcasePager(
     designState: DesignState,
@@ -632,76 +647,46 @@ private fun WhatsNewShowcasePager(
     // Code 127 (audit G1): the Nocturne chrome — glass
     // feature cards and the kit's pills — under Nocturne;
     // the Material 3 face keeps its Card + Button form.
-    // Code 128 set, copy rewritten in code 129 for
-    // first-time readers: the cards present the app's
-    // features as features, in this order — every format
-    // in one reader, TXT books, Ask AI's page, making the
-    // app yours, the book page, PDF highlights. When the
-    // design card leads, it is composed inside
-    // EditorialThemeRoot as itself (below); the feature
-    // cards wear the active face as before.
+    // Code 134 set (v1.7.1): the cards present what this
+    // update brought, in this order — the built-in sources,
+    // ElevenLabs voices, Settings in Material 3, and the
+    // fix round. When the design card leads, it is composed
+    // inside EditorialThemeRoot as itself (below); the
+    // feature cards wear the active face as before.
     val nocturne = !app.xreader.ui.theme.isEditorialDesign()
     val features = remember {
         listOf(
             ShowcaseFeature(
-                title = "Every format, one reader",
-                body = "Novels, EPUB, PDF and TXT books " +
-                    "and manga all live in one Library and " +
-                    "open in one reader — every book you " +
-                    "have, in one place, read the same way.",
-                demo = ShowcaseDemo.FORMATS
+                title = "New sources, built in",
+                body = "TheNovel and Empire Novel now live " +
+                    "inside the app — no adding, no setup. " +
+                    "Open Explore, pick one, and read.",
+                demo = ShowcaseDemo.SOURCES
             ),
             ShowcaseFeature(
-                title = "TXT books read properly",
-                body = "Open a plain-text book and its " +
-                    "chapters are found for you. Encodings " +
-                    "like GBK, Big5, Russian and more are " +
-                    "picked up on their own, there is an " +
-                    "encoding door on the book page when a " +
-                    "file needs a nudge, and you can switch " +
-                    "between Simplified and Traditional " +
-                    "Chinese.",
-                demo = ShowcaseDemo.TXT
+                title = "ElevenLabs voices",
+                body = "Reading aloud can now use your own " +
+                    "ElevenLabs key — fourteen voices, in " +
+                    "Settings → Text to speech. Add your key " +
+                    "once, then pick ElevenLabs in any book's " +
+                    "Listen sheet.",
+                demo = ShowcaseDemo.ELEVENLABS
             ),
             ShowcaseFeature(
-                title = "Ask AI has its own page",
-                body = "Ask AI opens as its own full page, " +
-                    "with room to read and think: Summarize " +
-                    "a chapter, Catch me up on the story, " +
-                    "Translate a passage, Illustrate a " +
-                    "moment, or chat about the lore — and " +
-                    "Back takes you straight back to your " +
-                    "book.",
-                demo = ShowcaseDemo.AI_PAGE
+                title = "Settings in Material 3",
+                body = "If you use the Material 3 design, " +
+                    "every Settings page now wears true " +
+                    "Material 3 — its type, its colours and " +
+                    "its switches.",
+                demo = ShowcaseDemo.SETTINGS_M3
             ),
             ShowcaseFeature(
-                title = "Make it yours",
-                body = "Two designs to choose from, " +
-                    "colours you pick yourself, and text " +
-                    "sized the way you like to read — every " +
-                    "choice lives in one Customise space, " +
-                    "so you set it up once and just read.",
-                demo = ShowcaseDemo.MAKE_YOURS
-            ),
-            ShowcaseFeature(
-                title = "The book page",
-                body = "Everything about your book on one " +
-                    "page: chapters with their release " +
-                    "dates, Download all for the whole book " +
-                    "or a download for a single chapter, " +
-                    "and a gentle pull down from the top " +
-                    "to refresh the list.",
-                demo = ShowcaseDemo.BOOK_PAGE
-            ),
-            ShowcaseFeature(
-                title = "PDF highlights you can read through",
-                body = "Highlight a line in a PDF and the " +
-                    "colour sits as a see-through wash — " +
-                    "the words stay clear underneath. And " +
-                    "in the page strip, every preview shows " +
-                    "your real page, so you can see where " +
-                    "you are going.",
-                demo = ShowcaseDemo.PDF_FIXES
+                title = "The fixes",
+                body = "Tabs now glide the ColorOS way, your " +
+                    "badge sits as a medallion by your name, " +
+                    "Empire Novel's chapters and posters " +
+                    "load, and the Settings rows sit straight.",
+                demo = ShowcaseDemo.FIXES
             )
         )
     }
@@ -951,18 +936,14 @@ private fun ShowcaseFeatureContent(feature: ShowcaseFeature) {
             contentAlignment = Alignment.Center
         ) {
             when (feature.demo) {
-                ShowcaseDemo.TXT ->
-                    TxtBooksDemo()
-                ShowcaseDemo.FORMATS ->
-                    FormatsDemo()
-                ShowcaseDemo.AI_PAGE ->
-                    AskAiPageDemo()
-                ShowcaseDemo.BOOK_PAGE ->
-                    BookPageDemo()
-                ShowcaseDemo.PDF_FIXES ->
-                    PdfFixesDemo()
-                ShowcaseDemo.MAKE_YOURS ->
-                    MakeItYoursDemo()
+                ShowcaseDemo.SOURCES ->
+                    NewSourcesDemo()
+                ShowcaseDemo.ELEVENLABS ->
+                    ElevenLabsDemo()
+                ShowcaseDemo.SETTINGS_M3 ->
+                    SettingsM3Demo()
+                ShowcaseDemo.FIXES ->
+                    FixesDemo()
             }
         }
         Column(
@@ -993,31 +974,34 @@ private data class ShowcaseFeature(
 )
 
 private enum class ShowcaseDemo {
-    TXT, FORMATS, AI_PAGE, BOOK_PAGE, PDF_FIXES, MAKE_YOURS
+    SOURCES, ELEVENLABS, SETTINGS_M3, FIXES
 }
 
 /**
- * Demo: a TXT book read as a book (code 128) — the file's
- * name with its detected encoding, the detected chapter
- * list with a scan highlight travelling down it (the
- * detection pass, in miniature), and the re-detect and
- * encoding doors. All geometry is fixed: three 36dp rows
- * in a 108dp stage, the highlight a 36dp band whose offset
- * is the phase times the fixed travel — nothing sizes
- * itself from a wrap-content parent.
+ * Demo: the built-in sources (code 134) — a faint grid of
+ * book covers, with the two new sources sliding in over
+ * it: an initial avatar, the source's name and a "Built
+ * in" pill each. The slide is one infinite phase read as
+ * a start padding, so a row can never run past the card's
+ * edge; each row starts further back than the one above,
+ * so they arrive staggered. All geometry is fixed: the
+ * card is 280dp wide with 14dp padding (252dp of
+ * content), covers are 57×48dp in two rows of four,
+ * source rows are 40dp — nothing sizes itself from a
+ * wrap-content parent.
  */
 @Composable
-private fun TxtBooksDemo() {
+private fun NewSourcesDemo() {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "txtDemo")
-    val scan by transition.animateFloat(
+    val transition = rememberInfiniteTransition(label = "sourcesDemo")
+    val slide by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2100),
+            animation = tween(durationMillis = 1600),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "txtDemoScan"
+        label = "sourcesDemoSlide"
     )
     Column(
         Modifier
@@ -1027,435 +1011,75 @@ private fun TxtBooksDemo() {
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                "sword-chronicle.txt",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1
-            )
-            Surface(
-                color = scheme.secondaryContainer,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(
-                    "Encoding · GBK",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = scheme.onSecondaryContainer,
-                    modifier = Modifier.padding(
-                        horizontal = 10.dp, vertical = 6.dp
-                    )
-                )
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(108.dp)
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .offset(y = (scan * 72).dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(scheme.primaryContainer)
-            )
-            Column {
-                listOf(
-                    "Chapter 1 — The Rain Sword",
-                    "Chapter 2 — A Name Spoken",
-                    "Chapter 3 — The Road North"
-                ).forEach { title ->
+        // The faint cover grid the sources arrive over.
+        repeat(2) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(4) {
                     Box(
                         Modifier
-                            .fillMaxWidth()
-                            .height(36.dp)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Text(
-                            title,
-                            style = MaterialTheme.typography
-                                .bodyMedium,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Surface(
-                color = scheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(
-                    "Re-detect chapters",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(
-                        horizontal = 10.dp, vertical = 6.dp
-                    )
-                )
-            }
-            Surface(
-                color = scheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(
-                    "Encoding…",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(
-                        horizontal = 10.dp, vertical = 6.dp
-                    )
-                )
-            }
-        }
-        // Code 129: the Simplified ⇄ Traditional switch the
-        // caption names, as its own pill on its own row —
-        // adding it to the row above would have pushed that
-        // row past the demo's 252dp content box.
-        Surface(
-            color = scheme.secondaryContainer,
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(
-                "Simplified ⇄ Traditional",
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSecondaryContainer,
-                maxLines = 1,
-                modifier = Modifier.padding(
-                    horizontal = 10.dp, vertical = 6.dp
-                )
-            )
-        }
-    }
-}
-
-/**
- * Demo: every format, one reader (code 129) — a Library
- * shelf miniature: four cover-shaped tiles in a fixed 2×2
- * grid, one per format (EPUB, PDF, TXT, Manga), each cover
- * in a container colour of the active scheme with its
- * format named on the cover and a short kind line under
- * it, and one pill under the grid naming the one reader
- * they all open in. All geometry is fixed: the card is
- * 280dp wide with 14dp padding (252dp of content), each
- * grid row is two weight-1 tiles, every cover is 52dp
- * tall — nothing sizes itself from a wrap-content parent,
- * so the grid lays out the same at 411dp width as the
- * other demos do.
- */
-@Composable
-private fun FormatsDemo() {
-    val scheme = MaterialTheme.colorScheme
-    val formats = listOf(
-        Triple("EPUB", "Novels & books", scheme.primaryContainer to scheme.onPrimaryContainer),
-        Triple("PDF", "Documents", scheme.tertiaryContainer to scheme.onTertiaryContainer),
-        Triple("TXT", "Plain-text books", scheme.secondaryContainer to scheme.onSecondaryContainer),
-        Triple("Manga", "Comics", scheme.surfaceContainerHigh to scheme.onSurface)
-    )
-    Column(
-        Modifier
-            .width(280.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surface)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            "Library",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        formats.chunked(2).forEach { rowFormats ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                rowFormats.forEach { (format, kind, colours) ->
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .width(57.dp)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(scheme.surfaceContainerHigh)
                     ) {
                         Box(
                             Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colours.first),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                format,
-                                style = MaterialTheme.typography
-                                    .titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colours.second,
-                                maxLines = 1
-                            )
-                        }
-                        Text(
-                            kind,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 1
+                                .fillMaxHeight()
+                                .width(6.dp)
+                                .background(
+                                    scheme.primary.copy(alpha = 0.35f)
+                                )
                         )
                     }
                 }
             }
         }
-        Surface(
-            color = scheme.primary,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    Icons.Filled.MenuBook, null,
-                    tint = scheme.onPrimary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    "All open in one reader",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onPrimary,
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-/**
- * Demo: the PDF fixes (code 128) — the read-through wash
- * over a real phrase, with the filmstrip of real pages
- * beneath it. The wash is drawn BEHIND the phrase's own
- * text with drawBehind, sized from the text's own draw
- * size. Code 127's demo sized the wash with
- * fillMaxWidth/fillMaxHeight inside a wrap-content parent,
- * so it inflated to the whole stage and crushed the words
- * beside it into one-letter-per-line wrapping (the owner's
- * F-A circle). A wash measured from the words themselves
- * cannot do that; the handles ride the wash's own ends.
- */
-@Composable
-private fun PdfFixesDemo() {
-    val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "pdfDemo")
-    val grow by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pdfDemoGrow"
-    )
-    val wash = scheme.primary.copy(alpha = 0.40f)
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Column(
-            Modifier
-                .width(260.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(scheme.surface)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                "The sword master stepped into the rain and " +
-                    "did not look back.",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "He carried ",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "the rain",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.drawBehind {
-                        val reach = grow.coerceAtLeast(0.06f)
-                        val washWidth = size.width * reach
-                        drawRoundRect(
-                            color = wash,
-                            topLeft =
-                                androidx.compose.ui.geometry.Offset(
-                                    -3.dp.toPx(),
-                                    size.height * 0.10f
-                                ),
-                            size =
-                                androidx.compose.ui.geometry.Size(
-                                    washWidth + 6.dp.toPx(),
-                                    size.height * 0.80f
-                                ),
-                            cornerRadius =
-                                androidx.compose.ui.geometry
-                                    .CornerRadius(
-                                        3.dp.toPx(), 3.dp.toPx()
-                                    )
-                        )
-                        drawCircle(
-                            color = scheme.primary,
-                            radius = 3.5.dp.toPx(),
-                            center =
-                                androidx.compose.ui.geometry.Offset(
-                                    -3.dp.toPx(),
-                                    size.height + 2.dp.toPx()
-                                )
-                        )
-                        drawCircle(
-                            color = scheme.primary,
-                            radius = 3.5.dp.toPx(),
-                            center =
-                                androidx.compose.ui.geometry.Offset(
-                                    -3.dp.toPx() + washWidth +
-                                        6.dp.toPx(),
-                                    size.height + 2.dp.toPx()
-                                )
-                        )
-                    }
-                )
-                Text(
-                    " on his shoulders.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            Text(
-                "Behind him the town kept its lights on, " +
-                    "waiting for a name it would never hear " +
-                    "again.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant
-            )
-        }
-        FilmstripDemo()
-    }
-}
-
-/**
- * Demo: the scrubber filmstrip — five real thumbnails, each
- * a tiny page of real words with its page number, the
- * current one outlined in the accent. No dark number-only
- * cards.
- */
-@Composable
-private fun FilmstripDemo() {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
         listOf(
-            212 to "The night was cold.",
-            213 to "He lit the last lamp.",
-            214 to "Rain on the roof.",
-            215 to "A knock, then silence.",
-            216 to "Morning came grey."
-        ).forEachIndexed { index, (number, line) ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Triple(
+                "T", "TheNovel",
+                scheme.primaryContainer to scheme.onPrimaryContainer
+            ),
+            Triple(
+                "E", "Empire Novel",
+                scheme.tertiaryContainer to scheme.onTertiaryContainer
+            )
+        ).forEachIndexed { index, (initial, name, colours) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = ((1f - slide) * (36 - index * 18)).dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     Modifier
-                        .size(width = 46.dp, height = 64.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(scheme.surface)
-                        .then(
-                            if (index == 2) {
-                                Modifier.border(
-                                    2.dp, scheme.primary,
-                                    RoundedCornerShape(4.dp)
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .padding(5.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(colours.first),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        verticalArrangement =
-                            Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            "Ch. $number",
-                            fontSize = 7.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.onSurface,
-                            maxLines = 1
-                        )
-                        Text(
-                            line,
-                            fontSize = 6.sp,
-                            lineHeight = 8.sp,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 3
-                        )
-                    }
+                    Text(
+                        initial,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colours.second
+                    )
                 }
                 Text(
-                    "$number",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant
+                    name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
                 )
-            }
-        }
-    }
-}
-
-/**
- * Demo: Ask AI as a page — the real page furniture in
- * miniature: back arrow, title, the five feature tiles by
- * their real names, and the ask field with its send.
- */
-@Composable
-private fun AskAiPageDemo() {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        Modifier
-            .width(250.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.surface)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
-                tint = scheme.onSurface,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                "Ask AI",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf(
-                "Summarize", "Catch me up", "Translate",
-                "Illustrate", "Lore chat"
-            ).forEach { label ->
                 Surface(
                     color = scheme.secondaryContainer,
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Text(
-                        label,
+                        "Built in",
                         style = MaterialTheme.typography.labelMedium,
                         color = scheme.onSecondaryContainer,
                         modifier = Modifier.padding(
@@ -1465,59 +1089,33 @@ private fun AskAiPageDemo() {
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                color = scheme.surfaceContainer,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    "Ask about the story…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(
-                        horizontal = 12.dp, vertical = 9.dp
-                    )
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = null,
-                    tint = scheme.onPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
     }
 }
 
 /**
- * Demo: make it yours (code 129) — choice in miniature:
- * the two designs side by side as fixed miniatures (the
- * design card's own atoms are full-width page furniture,
- * too wide to reuse inside a 121dp half, so each design
- * is drawn here at miniature scale in its own colours —
- * paper with a sage accent, near-black with violet), a
- * row of five colour swatches with the picked one
- * carrying a check, and a text-size slider miniature
- * between a small A and a large A. All geometry is
- * fixed: the card is 280dp wide with 14dp padding (252dp
- * of content), the two miniatures split it by weight at
- * a fixed 72dp tall, swatches are 28dp circles and the
- * slider track is 4dp — nothing sizes itself from a
- * wrap-content parent.
+ * Demo: ElevenLabs voices (code 134) — a small
+ * Text-to-speech panel: the saved key's row with its
+ * check, and one voice row (Rachel) whose equalizer bars
+ * pulse on a loop while she "reads". The bars lerp
+ * between two fixed height sets on one infinite phase,
+ * so the motion is bounded and every bar stays inside
+ * its row. All geometry is fixed: the card is 280dp wide
+ * with 14dp padding, the voice row is 52dp, bars are 4dp
+ * wide.
  */
 @Composable
-private fun MakeItYoursDemo() {
+private fun ElevenLabsDemo() {
     val scheme = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "elevenDemo")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "elevenDemoPulse"
+    )
     Column(
         Modifier
             .width(280.dp)
@@ -1526,296 +1124,342 @@ private fun MakeItYoursDemo() {
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Material 3 miniature: paper ground, sage accent.
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFF5F0E6))
-                        .border(
-                            2.dp, scheme.primary,
-                            RoundedCornerShape(10.dp)
-                        )
-                        .padding(8.dp)
-                ) {
-                    Column(
-                        verticalArrangement =
-                            Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .width(44.dp)
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF3E4A3D))
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFFDCE5D8))
-                        )
-                        Box(
-                            Modifier
-                                .width(30.dp)
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0xFF6B8563))
-                        )
-                    }
-                    Box(
-                        Modifier
-                            .size(18.dp)
-                            .align(Alignment.TopEnd)
-                            .clip(CircleShape)
-                            .background(scheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Filled.Check, null,
-                            tint = scheme.onPrimary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
-                Text(
-                    "Material 3",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-            }
-            // Nocturne miniature: near-black ground, violet.
-            Column(
-                Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF0B0B0F))
-                        .padding(8.dp)
-                ) {
-                    Column(
-                        verticalArrangement =
-                            Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .width(44.dp)
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color.White)
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF1D1D26))
-                        )
-                        Box(
-                            Modifier
-                                .width(30.dp)
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0xFF8B5CF6))
-                        )
-                    }
-                }
-                Text(
-                    "Nocturne",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(
-                Color(0xFF8B5CF6), Color(0xFF4C7DD9),
-                Color(0xFF6B8563), Color(0xFFD97A4C),
-                Color(0xFFD94C7A)
-            ).forEachIndexed { index, swatch ->
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(swatch),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (index == 0) {
-                        Icon(
-                            Icons.Filled.Check, null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                Icons.Filled.Settings, null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                "Text to speech",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                "A",
-                fontSize = 12.sp,
-                color = scheme.onSurfaceVariant
-            )
             Box(
                 Modifier
-                    .weight(1f)
-                    .height(14.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.Center)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(scheme.surfaceContainerHigh)
+                Icon(
+                    Icons.Filled.Check, null,
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(14.dp)
                 )
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(0.6f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(scheme.primary)
+            }
+            Text(
+                "Key saved",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "ElevenLabs",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant
+            )
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(scheme.surfaceContainerHigh)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "R",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onPrimaryContainer
                 )
-                // The thumb rides the filled portion's end:
-                // a 60%-width overlay aligned to the start,
-                // its end centred on the thumb.
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(0.6f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Rachel",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Text(
+                    "ElevenLabs voice",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            // The equalizer: five bars lerping between two
+            // fixed height sets on the pulse phase.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    10f to 20f, 18f to 9f, 13f to 22f,
+                    21f to 12f, 11f to 17f
+                ).forEach { (from, to) ->
                     Box(
                         Modifier
-                            .offset(x = 7.dp)
-                            .size(14.dp)
-                            .clip(CircleShape)
+                            .width(4.dp)
+                            .height((from + (to - from) * pulse).dp)
+                            .clip(RoundedCornerShape(2.dp))
                             .background(scheme.primary)
                     )
                 }
             }
-            Text(
-                "A",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
         }
     }
 }
 
 /**
- * Demo: the book page tidied — Contents rows with their
- * real release dates under the titles, and the actions
- * whole (code 128: in a wrapping flow — see below).
+ * Demo: Settings in Material 3 (code 134) — a miniature
+ * settings page drawn with explicit Material 3 atoms:
+ * list rows, a stock Switch that toggles itself on a
+ * loop, and a stock segmented row. The demo re-provides
+ * the platform Typography for its own subtree, so it
+ * reads as Material 3 on BOTH faces — on the Material 3
+ * face the surrounding theme's serif display styles must
+ * not leak into a demo whose whole point is the platform
+ * type. All geometry is fixed: the card is 280dp wide
+ * with 14dp padding.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsM3Demo() {
+    val scheme = MaterialTheme.colorScheme
+    val shapes = MaterialTheme.shapes
+    val transition = rememberInfiniteTransition(label = "settingsDemo")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "settingsDemoPhase"
+    )
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = Typography(),
+        shapes = shapes
+    ) {
+        Column(
+            Modifier
+                .width(280.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(scheme.surface)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    Icons.Filled.MenuBook, null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    "Reading",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                // Display only (null change handler): the
+                // phase flips it on its loop.
+                Switch(
+                    checked = phase > 0.5f,
+                    onCheckedChange = null
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Download, null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    "Downloads",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "Wi-Fi only",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("Light", "Dark").forEachIndexed { index, label ->
+                    SegmentedButton(
+                        selected = index == 0,
+                        onClick = {},
+                        modifier = Modifier.weight(1f),
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = 2
+                        ),
+                        label = {
+                            Text(
+                                label,
+                                maxLines = 1
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Demo: the fixes (code 134) — a miniature dock whose
+ * pill glides between two tabs on a loop (the ColorOS
+ * glide in miniature), beside the badge medallion: a
+ * ringed disc carrying the badge's star. The pill's
+ * travel is one infinite phase across one fixed slot
+ * width, so it can never leave the dock. All geometry
+ * is fixed: the card is 280dp wide with 14dp padding
+ * (252dp of content), the dock is 168dp wide with two
+ * 84dp slots and a 66dp pill, the medallion is a 72dp
+ * ring with a 56dp disc.
  */
 @Composable
-private fun BookPageDemo() {
+private fun FixesDemo() {
     val scheme = MaterialTheme.colorScheme
+    val transition = rememberInfiniteTransition(label = "fixesDemo")
+    val glide by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "fixesDemoGlide"
+    )
     Column(
         Modifier
             .width(280.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(scheme.surface)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        listOf(
-            "Chapter 214" to "3 days ago",
-            "Chapter 215" to "Yesterday",
-            "Chapter 216" to "12 Nov 2026"
-        ).forEachIndexed { index, (title, date) ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // The mini dock: a 66dp pill gliding across two
+            // 84dp slots inside a 168dp bar — centred in the
+            // first slot at 9dp, in the second at 93dp.
+            Box(
+                Modifier
+                    .width(168.dp)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(scheme.surfaceContainerHigh)
             ) {
                 Box(
                     Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(scheme.surfaceContainerHigh),
+                        .align(Alignment.CenterStart)
+                        .offset(x = (9 + glide * 84).dp)
+                        .width(66.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(scheme.primary)
+                )
+                Row(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.MenuBook, null,
+                            tint = if (glide < 0.5f) {
+                                scheme.onPrimary
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Person, null,
+                            tint = if (glide < 0.5f) {
+                                scheme.onSurfaceVariant
+                            } else {
+                                scheme.onPrimary
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+            // The medallion: ring + disc + the badge's star.
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, scheme.primary, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(scheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        title.takeLast(3),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-                Column {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        date,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant
-                    )
-                }
-                if (index == 1) {
-                    // Code 129: the per-chapter download the
-                    // caption names, on one row — a fixed
-                    // 20dp icon at the row's end; the row's
-                    // other geometry is unchanged.
-                    Spacer(Modifier.weight(1f))
                     Icon(
-                        Icons.Filled.Download,
-                        contentDescription = null,
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        Icons.Filled.Star, null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
         }
-        // Code 128 (audit X3): the three action chips ride a
-        // FlowRow, not a fixed Row — as a Row their combined
-        // non-shrinking widths (~267dp) overran this demo's
-        // 252dp content box and the last chip ran past the
-        // card's rounded clip. In the flow each chip stays
-        // whole; the third wraps to its own line.
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("Refresh", "Download all", "Save as EPUB")
-                .forEach { label ->
-                    Surface(
-                        color = scheme.secondaryContainer,
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.onSecondaryContainer,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.padding(
-                                horizontal = 10.dp, vertical = 7.dp
-                            )
-                        )
-                    }
-                }
-        }
+        Text(
+            "Tabs glide · Badge medallion",
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurfaceVariant
+        )
     }
 }

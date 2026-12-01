@@ -21,7 +21,10 @@ import app.xreader.data.download.UrlChapterFetcher
 import app.xreader.data.download.WorkManagerEnqueuer
 import app.xreader.data.export.BookExporter
 import app.xreader.data.extension.CookieParsing
+import app.xreader.data.extension.DeclarativeImageBridge
 import app.xreader.data.extension.DiagnosticLog
+import app.xreader.data.extension.HostPolitenessInterceptor
+import app.xreader.data.extension.player.CloudflareInterceptor
 import app.xreader.data.extension.player.PlayerApplicationContext
 import app.xreader.data.extension.player.PlayerChallengeBridge
 import app.xreader.data.extension.player.PlayerNetworkHelper
@@ -43,12 +46,17 @@ import dev.mihon.injekt.patchInjekt
 import eu.kanade.tachiyomi.AppInfo
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 
 /**
@@ -1466,6 +1474,62 @@ class AppContainer(
         PlayerApplicationContext(appContext as Application)
     }
 
+    /** Code 134 (item 3): the ONE OkHttp client declarative
+     * covers from walled (needsRendering) sources ride — built
+     * on the player's own session jar and challenge bridge
+     * instances, so a cover request presents the same session
+     * and can solve-and-replay a Cloudflare challenge exactly
+     * like a player image, instead of going out as a stranger
+     * to an origin that refuses strangers (see
+     * DeclarativeImageBridge). The interceptor order follows
+     * the player client's shape: politeness and the pinned
+     * WebView user agent first, the Cloudflare interceptor
+     * last, so a replay carries the request as presented.
+     * Timeouts are the cover client's own (15 s connect /
+     * 30 s read) plus a 120 s call bound — the player
+     * client's — so one solve + replay fits inside a call.
+     * Lazy; the bridge's installed byte fetch is its only
+     * caller. */
+    val walledCoverClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .cookieJar(playerCookieJar)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(120, TimeUnit.SECONDS)
+            .addInterceptor(HostPolitenessInterceptor())
+            .addInterceptor(Interceptor { chain ->
+                val request = chain.request()
+                val builder = request.newBuilder()
+                if (request.header("User-Agent") == null) {
+                    app.xreader.data.extension.PinnedUserAgent.current()
+                        ?.let { builder.header("User-Agent", it) }
+                }
+                chain.proceed(builder.build())
+            })
+            .addInterceptor(
+                CloudflareInterceptor(playerCookieJar, playerChallengeBridge)
+            )
+            .build()
+    }
+
+    /** Code 134 (item 3): one walled-cover GET on
+     * [walledCoverClient] — the response bytes on success,
+     * null on any failure (the cover fetcher turns null into
+     * a visible error, never a plain-fetch fallback). */
+    private suspend fun walledCoverFetch(url: String): ByteArray? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder().url(url).build()
+                walledCoverClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) {
+                        response.body?.bytes()
+                    } else {
+                        null
+                    }
+                }
+            }.getOrNull()
+        }
+
     init {
         // v1.7 Patch 1 (item 5): mirror the persisted DoH
         // toggle into the shared source resolver's flag, so
@@ -1598,6 +1662,39 @@ class AppContainer(
                 app.xreader.data.extension.PinnedUserAgent
                     .capture(appContext)
             }
+        }
+        // Code 134 (item 3): the declarative cover bridge —
+        // every bundled walled source's hosts publish at
+        // construction (a Library cover must claim the
+        // protected route before any parse runs), and the
+        // byte fetch is the walled client above. Wrapped like
+        // the registrar pieces: a failure here must not take
+        // startup down — walled covers simply stay on the
+        // plain road, the pre-134 behaviour, and the failure
+        // lands in the diagnostic log.
+        runCatching {
+            for (config in
+                app.xreader.data.extension.BundledDefaults.configs()
+            ) {
+                if (config.needsRendering) {
+                    DeclarativeImageBridge.registerWalledHost(
+                        config.baseUrl
+                    )
+                    config.backupHosts.forEach {
+                        DeclarativeImageBridge.registerWalledHost(it)
+                    }
+                }
+            }
+            DeclarativeImageBridge.install { url ->
+                walledCoverFetch(url)
+            }
+        }.onFailure { error ->
+            DiagnosticLog.record(
+                tag = "walled-cover-start",
+                message = "Walled-source covers didn't arm; " +
+                    "their posters stay on the plain road this session.",
+                detail = "${error.javaClass.name}: ${error.message}"
+            )
         }
     }
 

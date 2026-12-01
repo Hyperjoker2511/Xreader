@@ -650,7 +650,7 @@ fun M3CustomisePage(
                             containerColor =
                                 MaterialTheme.colorScheme.surfaceContainerLow
                         ),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = MaterialTheme.shapes.large,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 10.dp)
@@ -2078,7 +2078,7 @@ private fun M3DesignDoorCard(
                 1.dp, MaterialTheme.colorScheme.outlineVariant
             )
         },
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)
@@ -2156,7 +2156,7 @@ private fun M3GroupCard(content: @Composable () -> Unit) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)

@@ -563,7 +563,22 @@ class DeclarativeSource(
                 title = title,
                 author = spec.author?.let { readSpec(el, it)?.trim()?.ifEmpty { null } },
                 coverUrl = spec.cover?.let { readSpec(el, it)?.trim()?.ifEmpty { null } }
-                    ?.let { deniedCover(absolute(it, pageUrl)) },
+                    ?.let { deniedCover(absolute(it, pageUrl)) }
+                    ?.also { cover ->
+                        // Code 134 (item 3): a walled source's
+                        // covers register with the image
+                        // bridge, so the loader routes them
+                        // through the protected fetch instead
+                        // of the plain road its origin refuses
+                        // (see DeclarativeImageBridge). A no-op
+                        // for every other source.
+                        if (config.needsRendering) {
+                            DeclarativeImageBridge.register(cover)
+                            DeclarativeImageBridge.registerWalledHost(
+                                config.baseUrl
+                            )
+                        }
+                    },
                 // v1.5.2 (§7 tier 1): the row's own kind field.
                 // v1.5.8 (B5): an unmapped value is recorded,
                 // not silently dropped (see tier1Kind).
@@ -710,7 +725,19 @@ class DeclarativeSource(
                     ?: jsonDetailsCover(doc, url)
                     ?: metaCoverUrl(doc, url)
                     ?: book.coverUrl
-            ),
+            )?.also { cover ->
+                // Code 134 (item 3): the details cover
+                // registers with the image bridge exactly as
+                // the listing cover does — a walled source's
+                // book-page poster rides the protected route
+                // (see DeclarativeImageBridge).
+                if (config.needsRendering) {
+                    DeclarativeImageBridge.register(cover)
+                    DeclarativeImageBridge.registerWalledHost(
+                        config.baseUrl
+                    )
+                }
+            },
             // v1.5.8 (B1): kind from the book's own document.
             kind = detailsKind(doc) ?: book.kind
         )
@@ -6059,6 +6086,9 @@ class DeclarativeSource(
             else -> element.attr(attr)
         }
         val resolved = value.ifBlank { element.attr(attr).ifBlank { null } }
+        val isImg = element.tagName().equals("img", ignoreCase = true)
+        val requested = attr.lowercase()
+        val lazyRead = requested in LAZY_IMAGE_ATTRS
         // v1.5.3 (finding #3, item 13 mechanism): a `data:` URI
         // in an img's src is a PLACEHOLDER the site's scripts
         // would have replaced (the NovelFire shape: a 1×1
@@ -6066,9 +6096,13 @@ class DeclarativeSource(
         // — it counts as BLANK, so the lazy fallthrough below
         // fires exactly as it does for an empty src. Any other
         // non-blank value keeps winning, exactly as before.
+        // Code 134 (item 3): the placeholder rule also covers
+        // a lazy-attribute read — a `data:` value sitting in
+        // the lazy attribute itself is the same placeholder,
+        // never the cover.
         val placeholder = resolved != null &&
-            attr.equals("src", ignoreCase = true) &&
-            element.tagName().equals("img", ignoreCase = true) &&
+            (requested == "src" || lazyRead) &&
+            isImg &&
             resolved.startsWith("data:", ignoreCase = true)
         if (resolved != null && !placeholder) return resolved
         // v1.3.3 (V132-CHECK 2, scope S2): LAZY COVERS. Image
@@ -6080,12 +6114,35 @@ class DeclarativeSource(
         // the catalogue painted coverless boxes for books that
         // DO have covers. The lazy attributes carry the same
         // real URL, resolved against the page exactly like src.
-        if (attr.equals("src", ignoreCase = true) &&
-            element.tagName().equals("img", ignoreCase = true)
-        ) {
-            for (lazy in LAZY_IMAGE_ATTRS) {
-                val raw = element.attr(lazy).ifBlank { null } ?: continue
-                return element.absUrl(lazy).ifBlank { raw }
+        // Code 134 (item 3): the fallthrough also fires for a
+        // LAZY-ATTRIBUTE read on an img (the Empire shape: a
+        // spec reading img@data-src on the RENDERED DOM,
+        // where the page's own lazy script may already have
+        // consumed data-src into src, leaving the spec's
+        // attribute blank while the real URL sits in src).
+        // A lazy read tries src first (a `data:` src never
+        // wins — the placeholder rule above), then the
+        // remaining lazy attributes in order, then srcset.
+        // An @src read keeps its exact candidate order: the
+        // lazy attributes, then srcset.
+        if (isImg && (requested == "src" || lazyRead)) {
+            if (requested == "src") {
+                for (lazy in LAZY_IMAGE_ATTRS) {
+                    val raw = element.attr(lazy).ifBlank { null } ?: continue
+                    return element.absUrl(lazy).ifBlank { raw }
+                }
+            } else {
+                val srcRaw = element.attr("src").ifBlank { null }
+                if (srcRaw != null &&
+                    !srcRaw.startsWith("data:", ignoreCase = true)
+                ) {
+                    return element.absUrl("src").ifBlank { srcRaw }
+                }
+                for (lazy in LAZY_IMAGE_ATTRS) {
+                    if (lazy == requested) continue
+                    val raw = element.attr(lazy).ifBlank { null } ?: continue
+                    return element.absUrl(lazy).ifBlank { raw }
+                }
             }
             val srcset = element.attr("srcset").ifBlank { null }
             if (srcset != null) {

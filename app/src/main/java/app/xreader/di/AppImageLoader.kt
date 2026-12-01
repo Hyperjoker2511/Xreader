@@ -65,8 +65,17 @@ object AppImageLoader {
             // served through their own source's image
             // request (registered URLs only — see
             // PlayerImageBridge).
+            // Code 134 (item 3): declarative covers from
+            // walled (needsRendering) sources are served
+            // through the protected route (registered URLs
+            // and walled hosts only — see
+            // DeclarativeImageBridge). The two registries
+            // are disjoint, so the factories' order cannot
+            // misroute; every unclaimed URL keeps the stock
+            // path below.
             .components {
                 add(PlayerImageFetcher.Factory())
+                add(DeclarativeCoverFetcher.Factory())
             }
             .memoryCache {
                 MemoryCache.Builder(context)
