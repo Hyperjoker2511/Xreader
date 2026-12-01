@@ -4391,7 +4391,12 @@ class DeclarativeSource(
         title: String?
     ): SourceChapterContent? {
         val spec = config.chapter
-        val pageUrls = declaredOrSniffedPageUrls(doc, spec, pageUrl)
+        val declared = spec.pages?.takeIf { it.isNotBlank() }
+        val pageUrls = if (declared != null) {
+            extractPageUrls(doc, declared, pageUrl)
+        } else {
+            sniffPageImageUrls(doc, spec, pageUrl)
+        }
         if (pageUrls.size < MIN_SNIFFED_PAGES) return null
         val pages = ChapterPages(pageUrls.map { ChapterPage(url = it) })
         cacheChapter(chapter.id, ChapterContent(pages = pages), doc)
@@ -4577,7 +4582,11 @@ class DeclarativeSource(
                 title = spec.title?.let { readDocSpec(doc, it) }
                     ?.ifBlank { null }
             }
-            pageUrls += declaredOrSniffedPageUrls(doc, spec, pageUrl)
+            pageUrls += if (pagesSpec != null) {
+                extractPageUrls(doc, pagesSpec, pageUrl)
+            } else {
+                sniffPageImageUrls(doc, spec, pageUrl)
+            }
             url = spec.nextPage?.let { nextSel ->
                 val (nextEl, parsed) = firstChainedMatch(doc, nextSel)
                     ?: return@let null
@@ -4606,9 +4615,7 @@ class DeclarativeSource(
         // mirror, else the plain-words failure). A DECLARED
         // pages spec keeps its own law: any extracted set,
         // however small, is the source's declared answer.
-        if (pagesSpec == null && spec.pagesJsonKey.isNullOrBlank() &&
-            pageUrls.size < MIN_SNIFFED_PAGES
-        ) {
+        if (pagesSpec == null && pageUrls.size < MIN_SNIFFED_PAGES) {
             pageUrls.clear()
         }
         if (pageUrls.isEmpty()) {
@@ -4642,76 +4649,6 @@ class DeclarativeSource(
                 "\"/>"
         }
         return SourceChapterContent(html = html, title = title)
-    }
-
-    /**
-     * The page-image URLs of one chapter page under the
-     * chapter spec's DECLARED modes, in their precedence:
-     * the embedded-JSON mode ([ChapterSpec.pagesJsonKey])
-     * when the page's payload carries the array, then the
-     * DOM [ChapterSpec.pages] selector. With neither
-     * declared — or both yielding nothing — the sniff road
-     * ([sniffPageImageUrls]) reads the page, exactly as a
-     * pages-less config always has.
-     */
-    private fun declaredOrSniffedPageUrls(
-        doc: Document,
-        spec: ChapterSpec,
-        pageUrl: String
-    ): List<String> {
-        if (!spec.pagesJsonKey.isNullOrBlank()) {
-            val fromPayload = jsonPageUrls(doc, spec, pageUrl)
-            if (fromPayload.isNotEmpty()) return fromPayload
-        }
-        val declared = spec.pages?.takeIf { it.isNotBlank() }
-        return if (declared != null) {
-            extractPageUrls(doc, declared, pageUrl)
-        } else {
-            sniffPageImageUrls(doc, spec, pageUrl)
-        }
-    }
-
-    /**
-     * Five-sources programme (WebtoonClub): one chapter
-     * page's page list from its embedded payload — the array
-     * stored under [ChapterSpec.pagesJsonKey] in any of the
-     * page's payload roots (the RSC flight stream included),
-     * each record contributing its [ChapterSpec
-     * .pagesJsonField] value, expanded through
-     * [ChapterSpec.pagesJsonTemplate] when declared and
-     * absolutised against the page. Array order is the
-     * page order (the payload's records carry their own
-     * sort order and arrive in it — verified live on
-     * webtoonclub chapter 1: 43 records, 001–043 in order).
-     * Empty when the payload carries no such array.
-     */
-    private fun jsonPageUrls(
-        doc: Document,
-        spec: ChapterSpec,
-        pageUrl: String
-    ): List<String> {
-        val key = spec.pagesJsonKey?.takeIf { it.isNotBlank() }
-            ?: return emptyList()
-        val found = LinkedHashSet<String>()
-        for (root in EmbeddedJson.roots(doc)) {
-            val array = EmbeddedJson.findArrayByKey(root, key)
-                ?: continue
-            for (record in array) {
-                val obj = record as? JsonObject ?: continue
-                val raw = EmbeddedJson.stringAt(obj, spec.pagesJsonField)
-                    ?: continue
-                val expanded = spec.pagesJsonTemplate
-                    ?.replace("{value}", raw) ?: raw
-                val absoluteUrl = absolute(expanded, pageUrl)
-                if (absoluteUrl.startsWith("http://") ||
-                    absoluteUrl.startsWith("https://")
-                ) {
-                    found += absoluteUrl
-                }
-            }
-            if (found.isNotEmpty()) break
-        }
-        return found.toList()
     }
 
     /** One chapter page's page-image URLs under the pages

@@ -655,40 +655,6 @@ object EmbeddedJson {
         return null
     }
 
-    /**
-     * Five-sources programme (WebtoonClub): the first
-     * non-empty JsonArray stored under [key] anywhere in
-     * [root], searched depth-first in document order. The
-     * chapter-page payloads of Next.js reader pages bury
-     * their page-image array (`images`) deep inside the
-     * flight tree, at no stable dot path — a declared key is
-     * the honest address, exactly as a declared dot path is
-     * for the shallower payloads. A key whose value is not
-     * an array, or an empty array, does not stop the search;
-     * the walk continues into every child. Returns null when
-     * no array lives under the key.
-     */
-    fun findArrayByKey(root: JsonElement, key: String): JsonArray? {
-        when (root) {
-            is JsonObject -> {
-                val direct = root[key]
-                if (direct is JsonArray && direct.isNotEmpty()) {
-                    return direct
-                }
-                for ((_, value) in root) {
-                    findArrayByKey(value, key)?.let { return it }
-                }
-            }
-            is JsonArray -> {
-                for (item in root) {
-                    findArrayByKey(item, key)?.let { return it }
-                }
-            }
-            else -> Unit
-        }
-        return null
-    }
-
     // ── discovery ───────────────────────────────────────────
 
     /** A discovered array of book records inside a payload:

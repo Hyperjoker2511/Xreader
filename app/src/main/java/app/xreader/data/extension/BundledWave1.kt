@@ -290,17 +290,6 @@ object BundledWave1 {
         },
         BundledDefaults.Spec("syosetu", "Syosetu") { id, name ->
             BundledSingles.syosetu(id, name)
-        },
-        // ── Five-sources programme (2026-12-01): the owner's
-        // first hand-picked inbuilt sources, compiled into the
-        // app (his 2026-11-30 ruling: inbuilt, no pack). Each
-        // lands only with its research report's legs verified
-        // live at build time; the phone five-leg proof per
-        // source gates the next one's start (his one-by-one
-        // rule). WebtoonClub first — see
-        // build-logs/SOURCE-RESEARCH-WEBTOONCLUB-2026-11-25.md.
-        BundledDefaults.Spec("webtoonclub", "WebtoonClub") { id, name ->
-            BundledSingles.webtoonClub(id, name)
         }
     )
 }

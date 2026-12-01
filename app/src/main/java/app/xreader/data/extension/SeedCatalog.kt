@@ -32,8 +32,6 @@ object SeedCatalog {
         // Sites this app already knows well.
         "novelight.net" to "Novelight",
         "chikari.moe" to "Chikari",
-        // Five-sources programme (2026-12-01): WebtoonClub.
-        "webtoonclub.com" to "WebtoonClub",
         "woopread.com" to "WoopRead",
         // v1.2.3: novelbuddy's canonical host is .me (the .com
         // domain redirects there); its home page carries no
