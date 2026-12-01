@@ -2679,6 +2679,15 @@ class AppContainer(
 
     fun acknowledgeCrash() = CrashGuard.acknowledgeCrash(appContext)
 
+    /** Code 136: count a launch that starts with an unseen
+     * crash note toward the recovery-loop breaker (see
+     * [CrashGuard.registerCrashLaunch]). */
+    fun registerCrashLaunch(): Int = CrashGuard.registerCrashLaunch(appContext)
+
+    /** Code 136: a launch with no unseen note resets the
+     * recovery-loop breaker. */
+    fun resetCrashLoopCount() = CrashGuard.resetCrashLoopCount(appContext)
+
     init {
         // v1.0.6 (W5): foreground tracking for the browser view —
         // rendering permission and the browser-source download

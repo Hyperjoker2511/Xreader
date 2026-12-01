@@ -179,6 +179,24 @@ class MainActivity : FragmentActivity() {
         container.startStartupSequence()
         // A previous crash outranks onboarding (PLAN §1.5): recovery first.
         val crashNote = container.unseenCrashNote()
+        // Code 136 (update-card guard + recovery-loop breaker):
+        // both facts are captured HERE, at the launch's one
+        // synchronous note read, before any Continue can
+        // acknowledge the note away — by the time the shell
+        // composes, the note is already cleared, so the shell
+        // could never learn the launch carried one. A launch
+        // WITH an unseen note counts toward the loop breaker
+        // and keeps the update card down for the whole launch
+        // (the check may still run and cache; only the card's
+        // presentation is skipped). A launch with NO note
+        // resets the breaker: it reaches the Library clean.
+        val launchedWithUnseenCrash = crashNote != null
+        val crashLoopCount = if (launchedWithUnseenCrash) {
+            container.registerCrashLaunch()
+        } else {
+            container.resetCrashLoopCount()
+            0
+        }
         setContent {
             val appearance by container.appearancePrefs.state
                 .collectAsStateWithLifecycle(initialValue = AppearanceState())
@@ -238,6 +256,7 @@ class MainActivity : FragmentActivity() {
                 when {
                     showRecovery -> RecoveryScreen(
                         note = crashNote,
+                        crashLoopCount = crashLoopCount,
                         onContinue = {
                             container.acknowledgeCrash()
                             showRecovery = false
@@ -438,7 +457,8 @@ class MainActivity : FragmentActivity() {
                         MainScaffold(
                             container = container,
                             appearance = appearance,
-                            onLibraryReady = { libraryReady = true }
+                            onLibraryReady = { libraryReady = true },
+                            suppressUpdateCard = launchedWithUnseenCrash
                         )
                         // v1.2.0 (WS6): the animated launch intro
                         // — an overlay ABOVE the shell, dismissing

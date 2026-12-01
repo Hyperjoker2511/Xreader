@@ -20,11 +20,21 @@ import app.xreader.data.prefs.M3MotionChoice
  * Code 134 (2026-12-01): the settings fence. The owner's
  * ruling: every Settings page in the Material 3 design must
  * wear TRUE Material 3 — platform type throughout (no
- * Fraunces), the true M3 scheme (no pure-black AMOLED
- * floor) and the M3 shape scale — while the rest of the
- * face (Me, Profile, Library, …) keeps the Editorial design
- * exactly as it is, and Nocturne keeps its own settings
- * design untouched.
+ * Fraunces), the true M3 scheme and the M3 shape scale —
+ * while the rest of the face (Me, Profile, Library, …)
+ * keeps the Editorial design exactly as it is, and
+ * Nocturne keeps its own settings design untouched.
+ *
+ * Code 136 (2026-12-01): the AMOLED floor. 134 left the
+ * floor out of the fence on purpose; the owner overruled
+ * it the same morning — "All my app have AMOLED but
+ * settings have another colors" and "All should change
+ * if I try to change." The wrapper now builds its dark
+ * scheme in the root's exact two steps, so the Design
+ * door's AMOLED-dark toggle rules Settings exactly as it
+ * rules the rest of the app: with it on, Settings pages
+ * sit on the same pure black; with it off, they change
+ * together with everything else.
  *
  * The wrapper is applied inside individual settings
  * destinations in MainScaffold; composition flows downward
@@ -35,10 +45,11 @@ import app.xreader.data.prefs.M3MotionChoice
  * Colour identity is preserved: the scheme resolves from
  * the same seed through the same MCU recipe as
  * [EditorialThemeRoot] (`editorialSchemeFor` over
- * `editorialSeedArgb`). The ONLY colour change inside the
- * fence is that `withAmoledFloor()` is never applied — the
- * Design door's AMOLED-dark toggle keeps ruling the rest
- * of the app exactly as before.
+ * `editorialSeedArgb`), and the dark scheme takes the
+ * same `withAmoledFloor()` under the same condition
+ * (`design.m3AmoledDark`) — the fence's schemes are the
+ * root's schemes, so `LocalAppScheme` readers inside
+ * Settings resolve exactly as the rest of the face does.
  *
  * Under Nocturne this is a literal passthrough: the content
  * composes with no wrapper at all, byte-identical by
@@ -57,13 +68,22 @@ fun SettingsM3Theme(
     }
     val context = LocalContext.current
     val dark = m3DarkTheme(design)
-    // The Editorial root's own resolution, minus the floor:
-    // the same seed, the same recipe, light and dark.
+    // The Editorial root's own resolution: the same seed,
+    // the same recipe, light and dark — and the same
+    // two-step dark construction, floor included (code
+    // 136: the owner's AMOLED ruling — see the KDoc).
     val seed = remember(context, design.colourSource, design.seedArgb) {
         editorialSeedArgb(context, design)
     }
-    val darkColors = remember(seed, design.colourStyle) {
+    val resolvedDark = remember(seed, design.colourStyle) {
         editorialSchemeFor(seed, dark = true, design.colourStyle)
+    }
+    val darkColors = remember(resolvedDark, design.m3AmoledDark) {
+        if (design.m3AmoledDark) {
+            resolvedDark.withAmoledFloor()
+        } else {
+            resolvedDark
+        }
     }
     val lightColors = remember(seed, design.colourStyle) {
         editorialSchemeFor(seed, dark = false, design.colourStyle)
@@ -81,11 +101,11 @@ fun SettingsM3Theme(
     } else {
         MotionScheme.expressive()
     }
-    // Re-provided from THIS wrapper's unfloored pair, exactly
-    // as EditorialThemeRoot provides it from its own pair —
+    // Re-provided from THIS wrapper's own pair, exactly
+    // as EditorialThemeRoot provides it from its pair —
     // otherwise a settings screen reading LocalAppScheme
-    // would still resolve text variants from the floored
-    // Editorial schemes. LocalDesignState is deliberately
+    // would still resolve text variants from the root's
+    // schemes instead of the fence's. LocalDesignState is deliberately
     // NOT re-provided: the design is still EDITORIAL, and
     // every settings screen's design branch must keep firing.
     val appScheme = remember(darkColors, lightColors) {
@@ -103,8 +123,9 @@ fun SettingsM3Theme(
         ) {
             // The shell paints the Editorial surface behind
             // the NavHost; the fence paints its own
-            // full-size background so no floored black can
-            // show around a settings page.
+            // full-size background — the same floored black
+            // under AMOLED, so a settings page sits on
+            // exactly the app's own ground.
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = colors.background

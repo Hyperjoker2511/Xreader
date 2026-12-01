@@ -186,7 +186,14 @@ fun MainScaffold(
     // v1.2.0 (WS6): the launch intro's ready signal — fired once,
     // the first time the Library's state leaves `loading` (its
     // first real content). Default no-op keeps other callers as-is.
-    onLibraryReady: () -> Unit = {}
+    onLibraryReady: () -> Unit = {},
+    // Code 136: true when this launch started with an unseen
+    // crash note (MainActivity's launch-time read, captured
+    // before the note was acknowledged). The updater still
+    // checks and caches on such a launch, but its card is
+    // never presented — a card must not be the first thing a
+    // recovering launch has to compose.
+    suppressUpdateCard: Boolean = false
 ) {
     val navController = rememberNavController()
     // v1.5.1 (item 7): the content-navigation guard. Book and
@@ -289,7 +296,7 @@ fun MainScaffold(
             factory = app.xreader.ui.update.AppUpdateViewModel.factory(container)
         )
     androidx.compose.runtime.LaunchedEffect(appUpdateViewModel) {
-        appUpdateViewModel.onAppOpen()
+        appUpdateViewModel.onAppOpen(suppressCard = suppressUpdateCard)
     }
     // The updater's intents (system installer, the install-
     // permission setting) are fired here — the VM never

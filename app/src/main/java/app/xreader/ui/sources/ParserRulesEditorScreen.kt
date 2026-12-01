@@ -73,6 +73,7 @@ private fun ParserCard(
  * the edited candidate must pass the same test-drive every built
  * source faces before it may replace the working rules.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ParserRulesEditorScreen(
     config: DeclarativeConfig,
@@ -91,18 +92,35 @@ fun ParserRulesEditorScreen(
         mutableStateOf(ParserRulesEditor.fieldsOf(config))
     }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
+        // Code 136 (§3.10): under the Material 3 family the
+        // header is a stock TopAppBar; the Nocturne header Row
+        // below renders exactly as before.
+        if (app.xreader.ui.theme.isM3FamilyDesign()) {
+            androidx.compose.material3.TopAppBar(
+                title = { Text("Edit parser rules") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back"
+                    )
+                }
+                Text(
+                    "Edit parser rules",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            Text(
-                "Edit parser rules",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f)
-            )
         }
         Column(
             Modifier

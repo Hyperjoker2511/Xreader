@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -613,9 +614,10 @@ fun M3CustomisePage(
                     M3SettingsGroup("Design")
                     // Two selectable cards (radio behaviour) in
                     // the V2 language: picked = secondaryContainer
-                    // fill + 2 dp primary border + filled radio
-                    // with check + CURRENT pill; unpicked = tonal
-                    // card, empty radio. The Nocturne card is TEXT
+                    // fill + 2 dp primary border + stock radio;
+                    // unpicked = tonal card, empty radio (code
+                    // 136: the drawn radio and CURRENT pill are
+                    // gone). The Nocturne card is TEXT
                     // ONLY — scheme colours, no violet drawn (T2).
                     M3DesignDoorCard(
                         name = "Material 3",
@@ -1722,26 +1724,52 @@ fun M3CustomisePage(
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant
                         )
-                        Row(
-                            horizontalArrangement =
-                                Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
+                        // Code 136 (brief F8): a single-choice
+                        // SETTING wears the segmented row every
+                        // other choice in these pages wears —
+                        // the FilterChip row was a filter idiom
+                        // doing a setting's job. Same four
+                        // options, same setter.
+                        val capOptions = listOf(
+                            200 to "200 MB",
+                            500 to "500 MB",
+                            1024 to "1 GB",
+                            0 to "Off"
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            Modifier
                                 .fillMaxWidth()
                                 .padding(top = 8.dp)
                         ) {
-                            listOf(
-                                200 to "200 MB",
-                                500 to "500 MB",
-                                1024 to "1 GB",
-                                0 to "Off"
-                            ).forEach { (capMb, label) ->
-                                FilterChip(
+                            capOptions.forEachIndexed { index, (capMb, label) ->
+                                SegmentedButton(
                                     selected = state.downloads
                                         .autoCleanCapMb == capMb,
                                     onClick = {
                                         viewModel.setAutoCleanCapMb(capMb)
                                     },
-                                    label = { Text(label) }
+                                    modifier = Modifier.weight(1f),
+                                    shape = SegmentedButtonDefaults
+                                        .itemShape(
+                                            index = index,
+                                            count = capOptions.size
+                                        ),
+                                    icon = {
+                                        SegmentedButtonDefaults.Icon(
+                                            active = state.downloads
+                                                .autoCleanCapMb == capMb
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            label,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = androidx
+                                                .compose.ui.text.style
+                                                .TextOverflow.Ellipsis
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -2007,30 +2035,21 @@ private fun M3DoorCard(
         ),
         modifier = Modifier.fillMaxWidth(),
         leadingContent = {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (warn) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = if (warn) {
-                        MaterialTheme.colorScheme.onTertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    },
-                    modifier = Modifier.size(23.dp)
-                )
-            }
+            // Code 136: the hand-drawn 44dp rounded-square
+            // tile was the Nocturne doors language; stock M3
+            // settings lists lead with a plain icon. The
+            // warn state the tertiary tile carried moves to
+            // an error-tinted icon (brief F7).
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (warn) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(24.dp)
+            )
         },
         trailingContent = {
             Icon(
@@ -2050,8 +2069,10 @@ private fun M3DoorCard(
 
 /** Code 122: one selectable design card on the Design page —
  * the V2 filled picked state: secondaryContainer fill + 2 dp
- * primary border + filled radio with check + CURRENT pill;
- * unpicked is a tonal card with an empty radio. */
+ * primary border; unpicked is a tonal card. Code 136: the
+ * selection control is a stock RadioButton and the CURRENT
+ * pill is gone — the radio, the picked fill and the border
+ * carry the state (brief F6). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun M3DesignDoorCard(
@@ -2087,34 +2108,13 @@ private fun M3DesignDoorCard(
             Modifier.padding(18.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (selected) {
-                            Modifier.background(
-                                MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Modifier.border(
-                                2.dp,
-                                MaterialTheme.colorScheme.outline,
-                                CircleShape
-                            )
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (selected) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
+            // Code 136: stock radio — display-only; the
+            // Card's own onClick keeps the tap (the Speech
+            // radio-row discipline).
+            RadioButton(
+                selected = selected,
+                onClick = null
+            )
             Column(Modifier.weight(1f)) {
                 Text(
                     name,
@@ -2129,20 +2129,6 @@ private fun M3DesignDoorCard(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 )
-            }
-            if (selected) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(horizontal = 9.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        "CURRENT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                }
             }
         }
     }
@@ -2243,10 +2229,11 @@ private fun <T> M3SegmentedRow(
         // the control is one unbroken pill on every page.
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, (value, text) ->
-                // Code 122 (Settings V2): the picked segment
-                // SHOUTS politely — secondaryContainer fill,
-                // full-contrast label, check glyph; unpicked
-                // labels stay full onSurface.
+                // Code 136: the colourway is stock —
+                // SegmentedButtonDefaults.colors() defaults;
+                // the code-122 custom colours are gone. The
+                // code-133 layout contract above is the
+                // verified substance and stays byte-for-byte.
                 SegmentedButton(
                     selected = value == selected,
                     onClick = { onPick(value) },
@@ -2254,14 +2241,6 @@ private fun <T> M3SegmentedRow(
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,
                         count = options.size
-                    ),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor =
-                            MaterialTheme.colorScheme.secondaryContainer,
-                        activeContentColor =
-                            MaterialTheme.colorScheme.onSecondaryContainer,
-                        activeBorderColor =
-                            MaterialTheme.colorScheme.outline
                     ),
                     icon = {
                         SegmentedButtonDefaults.Icon(

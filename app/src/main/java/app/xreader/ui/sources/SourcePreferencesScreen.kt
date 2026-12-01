@@ -1,6 +1,7 @@
 package app.xreader.ui.sources
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +44,12 @@ import app.xreader.ui.common.SectionHeader
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TopAppBar
+import androidx.compose.ui.graphics.Color
 
 /**
  * K5: a player source's own settings, in the app's
@@ -58,6 +64,7 @@ import androidx.compose.material3.Switch
  * list, a text field, a multi-choice list) — the shapes the
  * donor's preference dialogs use, in Compose.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SourcePreferencesScreen(
     viewModel: SourcePreferencesViewModel,
@@ -73,6 +80,99 @@ fun SourcePreferencesScreen(
     var textRow by remember { mutableStateOf<SourcePrefRow?>(null) }
     var multiRow by remember { mutableStateOf<SourcePrefRow?>(null) }
 
+    // Code 136 (§3.11, flag F9): under Material 3 the page
+    // chrome is a Scaffold + TopAppBar, the explainer rides
+    // at the top of the content column and the rows are the
+    // stock ListItems of SourcePrefRowView; the Nocturne
+    // Column chrome in the else branch below is the exact
+    // pre-136 code, unindented on purpose so its lines stay
+    // byte-identical.
+    if (m3) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(state.sourceName.ifBlank { "Source" })
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            ) {
+                Text(
+                    "Source settings — these are this source's own, " +
+                        "and apply to it only.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                when {
+                    state.loading -> {
+                        LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                    state.unavailableMessage != null -> {
+                        EmptyState(
+                            title = "Settings unavailable",
+                            message = state.unavailableMessage!!,
+                            actionLabel = "Back",
+                            onAction = onBack
+                        )
+                    }
+                    state.noSettings -> {
+                        EmptyState(
+                            title = "Source settings",
+                            message = "This source has no settings of its own.",
+                            actionLabel = "Back",
+                            onAction = onBack
+                        )
+                    }
+                    state.errorMessage != null && state.rows.isEmpty() -> {
+                        EmptyState(
+                            title = "Source settings",
+                            message = state.errorMessage!!,
+                            actionLabel = "Back",
+                            onAction = onBack
+                        )
+                    }
+                    else -> {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                                .padding(bottom = bottomContentPadding(LocalUiMetrics.current, dockVisible = false)),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            state.rows.forEach { row ->
+                                SourcePrefRowView(
+                                    row = row,
+                                    m3 = m3,
+                                    onCheckedChange = { value ->
+                                        viewModel.setChecked(row, value)
+                                    },
+                                    onOpenChoice = { choiceRow = row },
+                                    onOpenText = { textRow = row },
+                                    onOpenMulti = { multiRow = row },
+                                    onClick = { viewModel.click(row) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
     Column(
         Modifier
             .fillMaxSize()
@@ -157,6 +257,7 @@ fun SourcePreferencesScreen(
             }
         }
     }
+    }
 
     // ── editors ─────────────────────────────────────────────
     // Each dialog reads its row FRESH from the state (by id),
@@ -188,24 +289,31 @@ fun SourcePreferencesScreen(
                             choiceRow = null
                         }
                         if (m3) {
-                            Row(
-                                Modifier
+                            // Code 136 (§3.11): the Speech M3
+                            // radio-row shape — the row itself
+                            // is the tap target (selectable),
+                            // the stock RadioButton rides
+                            // trailing and purely shows state.
+                            ListItem(
+                                headlineContent = { Text(label) },
+                                trailingContent = {
+                                    RadioButton(
+                                        selected =
+                                            index == row.selectedIndex,
+                                        onClick = null
+                                    )
+                                },
+                                colors = ListItemDefaults.colors(
+                                    containerColor = Color.Transparent
+                                ),
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(onClick = pick)
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(10.dp)
-                            ) {
-                                androidx.compose.material3.RadioButton(
-                                    selected = index == row.selectedIndex,
-                                    onClick = pick
-                                )
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
+                                    .selectable(
+                                        selected =
+                                            index == row.selectedIndex,
+                                        onClick = pick
+                                    )
+                            )
                         } else {
                             app.xreader.ui.common.GlassCard(
                                 modifier = Modifier.fillMaxWidth(),
@@ -293,6 +401,41 @@ fun SourcePreferencesScreen(
                         val value = row.optionValues
                             .getOrNull(index) ?: label
                         val chosen = value in row.selectedValues
+                        // Code 136 (§3.11): under Material 3
+                        // the row is a stock ListItem with the
+                        // Checkbox trailing; the Nocturne Row
+                        // in the else branch is unchanged.
+                        if (m3) {
+                            ListItem(
+                                headlineContent = {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme
+                                            .typography.bodyLarge
+                                    )
+                                },
+                                trailingContent = {
+                                    Checkbox(
+                                        checked = chosen,
+                                        onCheckedChange = {
+                                            viewModel.toggleMultiValue(
+                                                row, value
+                                            )
+                                        }
+                                    )
+                                },
+                                colors = ListItemDefaults.colors(
+                                    containerColor = Color.Transparent
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.toggleMultiValue(
+                                            row, value
+                                        )
+                                    }
+                            )
+                        } else {
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -333,6 +476,7 @@ fun SourcePreferencesScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
                         }
                     }
                 }
@@ -379,6 +523,36 @@ private fun SourcePrefRowView(
             }
         }
         SourcePrefKind.SWITCH -> {
+            // Code 136 (§3.11): under Material 3 a stock
+            // ListItem carries the row — headline + summary,
+            // the same stock Switch trailing, the row
+            // clickable with the same toggle call. The
+            // Nocturne Row in the else branch is unchanged.
+            if (m3) {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            row.title,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    },
+                    supportingContent = if (row.summary.isNullOrBlank()) {
+                        null
+                    } else {
+                        { Text(row.summary.orEmpty()) }
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = row.checked,
+                            onCheckedChange = onCheckedChange,
+                            enabled = row.enabled
+                        )
+                    },
+                    modifier = Modifier.clickable(enabled = row.enabled) {
+                        onCheckedChange(!row.checked)
+                    }
+                )
+            } else {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -403,8 +577,38 @@ private fun SourcePrefRowView(
                     )
                 }
             }
+            }
         }
         SourcePrefKind.CHECKBOX -> {
+            // Code 136 (§3.11): the stock ListItem form
+            // under Material 3, the same Checkbox trailing;
+            // the Nocturne Row in the else branch is
+            // unchanged.
+            if (m3) {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            row.title,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    },
+                    supportingContent = if (row.summary.isNullOrBlank()) {
+                        null
+                    } else {
+                        { Text(row.summary.orEmpty()) }
+                    },
+                    trailingContent = {
+                        Checkbox(
+                            checked = row.checked,
+                            onCheckedChange = { onCheckedChange(it) },
+                            enabled = row.enabled
+                        )
+                    },
+                    modifier = Modifier.clickable(enabled = row.enabled) {
+                        onCheckedChange(!row.checked)
+                    }
+                )
+            } else {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -420,6 +624,7 @@ private fun SourcePrefRowView(
                     onCheckedChange = { onCheckedChange(it) },
                     enabled = row.enabled
                 )
+            }
             }
         }
         SourcePrefKind.CHOICE -> {
@@ -456,6 +661,28 @@ private fun SourcePrefRowView(
             )
         }
         SourcePrefKind.ACTION -> {
+            // Code 136 (§3.11): the stock ListItem form
+            // under Material 3, clickable with the same
+            // onClick; the Nocturne Row in the else branch
+            // is unchanged.
+            if (m3) {
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            row.title,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    },
+                    supportingContent = if (row.summary.isNullOrBlank()) {
+                        null
+                    } else {
+                        { Text(row.summary.orEmpty()) }
+                    },
+                    modifier = Modifier.clickable(
+                        enabled = row.enabled, onClick = onClick
+                    )
+                )
+            } else {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -464,6 +691,7 @@ private fun SourcePrefRowView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PrefTitleSummary(row, Modifier.weight(1f))
+            }
             }
         }
     }

@@ -80,6 +80,17 @@ object CrashGuard {
     private const val TAG = "CrashGuard"
     private const val NOTES_DIR = "crash-notes"
     const val MARKER_FILE = "last-crash.txt"
+
+    /** Code 136 (recovery-loop breaker): the persisted count of
+     * consecutive launches that started with an unseen crash
+     * note, stored beside the marker. [registerCrashLaunch]
+     * increments it (once per process); a launch that starts
+     * with no note resets it via [resetCrashLoopCount]. At 2+
+     * the recovery screen drops to its minimal form, so a
+     * themed surface that crashes on the way in cannot loop
+     * the user out of the app forever. */
+    private const val CRASH_LOOP_COUNT_FILE = "crash-loop-count.txt"
+
     private const val MAX_NOTES = 5
 
     /** The distinct wording every contained-failure note carries —
@@ -625,6 +636,47 @@ object CrashGuard {
     /** Clears the marker once the recovery screen has been shown. */
     fun acknowledgeCrash(context: Context) {
         runCatching { File(context.filesDir, MARKER_FILE).delete() }
+    }
+
+    /** Process-local latch for [registerCrashLaunch]: an
+     * Activity recreation inside one process is not a new
+     * launch and must not count twice; a fresh process is. */
+    @Volatile
+    private var crashLaunchCountedThisProcess = false
+
+    /** The persisted recovery-loop count (0 when none). */
+    fun crashLoopCount(context: Context): Int =
+        runCatching {
+            File(context.filesDir, CRASH_LOOP_COUNT_FILE)
+                .readText().trim().toInt()
+        }.getOrDefault(0)
+
+    /** Counts this launch toward the recovery loop and returns
+     * the new count. Called only on a launch that starts with
+     * an unseen crash note (the marker still on disk); a launch
+     * without one never reaches here, and acknowledging the
+     * note from the recovery screen deliberately does NOT
+     * reset the count — only a clean launch does ([resetCrashLoopCount]),
+     * so crash → Continue → crash again still escalates. */
+    fun registerCrashLaunch(context: Context): Int {
+        if (!hasUnseenCrash(context)) return crashLoopCount(context)
+        if (crashLaunchCountedThisProcess) return crashLoopCount(context)
+        crashLaunchCountedThisProcess = true
+        val next = crashLoopCount(context) + 1
+        runCatching {
+            File(context.filesDir, CRASH_LOOP_COUNT_FILE)
+                .writeText(next.toString())
+        }
+        return next
+    }
+
+    /** Resets the recovery-loop count: a launch that starts
+     * with no unseen note reaches the Library clean, so the
+     * loop — if there ever was one — is over. */
+    fun resetCrashLoopCount(context: Context) {
+        runCatching {
+            File(context.filesDir, CRASH_LOOP_COUNT_FILE).delete()
+        }
     }
 
     private fun writeNote(context: Context, threadName: String, throwable: Throwable) {

@@ -98,8 +98,18 @@ class AppUpdateViewModel(private val container: AppContainer) : ViewModel() {
     /** Called once when the shell first composes: sweep any
      * orphaned partial a dead process left, surface any
      * cached update, run the daily check if it's due, then
-     * present the card if the once-a-day rule allows. */
-    fun onAppOpen() {
+     * present the card if the once-a-day rule allows.
+     *
+     * Code 136: [suppressCard] is set when the launch started
+     * with an unseen crash note (MainActivity captured the
+     * fact before the note was acknowledged). The sweep, the
+     * cached release and the daily check all still run — only
+     * the card's presentation is skipped, whole: the
+     * once-a-day card stamp is written inside
+     * [presentCardIfAllowed], so a suppressed launch does not
+     * consume the day's showing and the card can still appear
+     * on a later, clean launch the same day. */
+    fun onAppOpen(suppressCard: Boolean = false) {
         if (appOpenHandled) return
         appOpenHandled = true
         // Patch A (code 131): the source-pack loader's daily
@@ -127,7 +137,7 @@ class AppUpdateViewModel(private val container: AppContainer) : ViewModel() {
                 nowMs = System.currentTimeMillis()
             )
             if (due) runCheck(manual = false)
-            presentCardIfAllowed()
+            if (!suppressCard) presentCardIfAllowed()
         }
     }
 

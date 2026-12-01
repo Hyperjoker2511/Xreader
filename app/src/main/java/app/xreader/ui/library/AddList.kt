@@ -331,24 +331,32 @@ private fun M3AddListContent(
                     color = androidx.compose.material3.MaterialTheme
                         .colorScheme.surfaceContainer
                 ) {
-                    androidx.compose.material3.ButtonGroup(
-                        overflowIndicator = { },
+                    // ButtonGroup banned until material3
+                    // >= 1.6.0 (1.5.0 overflow-measure crash):
+                    // a Row of weighted stock buttons carries
+                    // the same two actions instead.
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        clickableItem(
+                        androidx.compose.material3.FilledTonalButton(
                             onClick = onBack,
-                            label = "Cancel"
-                        )
-                        clickableItem(
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Cancel")
+                        }
+                        androidx.compose.material3.Button(
                             onClick = {
                                 pickedFound.forEach { viewModel.add(it) }
                                 picked = emptySet()
                             },
-                            label = "Add ${pickedFound.size} books",
-                            enabled = pickedFound.isNotEmpty()
-                        )
+                            enabled = pickedFound.isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Add ${pickedFound.size} books")
+                        }
                     }
                 }
             }

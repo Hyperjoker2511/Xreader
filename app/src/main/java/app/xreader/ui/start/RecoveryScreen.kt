@@ -53,16 +53,39 @@ import app.xreader.ui.common.ScreenHeader
  * the bottom of small screens — and since the note is cleared
  * only from those actions, the screen returned on every
  * launch and locked the user out.
+ *
+ * Code 136 (recovery-loop breaker): when [crashLoopCount]
+ * reaches 2 — two launches in a row opening on an unseen
+ * crash note — neither themed form composes.
+ * [RecoveryScreenMinimal] takes over for BOTH designs: a
+ * plain column and stock buttons only, so whatever surface
+ * keeps crashing is simply never composed again, and its
+ * one action clears the note before the shell opens
+ * (MainActivity's Continue handler acknowledges first).
  */
 @Composable
 fun RecoveryScreen(
     note: String?,
     onContinue: () -> Unit,
-    onSafeAppearance: (() -> Unit)? = null
+    onSafeAppearance: (() -> Unit)? = null,
+    // Code 136 (recovery-loop breaker): how many launches in
+    // a row have started with an unseen crash note (CrashGuard's
+    // persisted count, read by MainActivity at launch). At 2+
+    // the themed forms below are skipped entirely for the
+    // minimal form — if a design surface is what crashes on
+    // the way in, no design surface gets the chance again.
+    crashLoopCount: Int = 0
 ) {
+    if (crashLoopCount >= 2) {
+        RecoveryScreenMinimal(
+            note = note,
+            onContinue = onContinue
+        )
+        return
+    }
     // Code 121 (S39/T17): under Material 3, recovery is an M3
     // document page — headline, the crash note in a SCROLLING
-    // filled card, and a PINNED button group (Continue filled /
+    // filled card, and PINNED action buttons (Continue filled /
     // Safe appearance tonal). The note can never push the doors
     // off-screen. Safe appearance here is design-scoped: the
     // shell's handler resets only M3's own settings and never
@@ -156,7 +179,7 @@ fun RecoveryScreen(
 
 /** S39 under Material 3: a document page. The crash note sits
  * in a filled card that takes the flexible space and scrolls
- * INSIDE itself; the button group is pinned beneath it, so a
+ * INSIDE itself; the action buttons are pinned beneath it, so a
  * long note can never push the doors off-screen (the settled
  * trap, designed out). No glass machinery is composed here
  * either — a broken appearance state cannot re-crash it. */
@@ -235,35 +258,26 @@ private fun RecoveryScreenM3(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            // The pinned button group: Continue (filled) /
-            // Safe appearance (tonal) — always on screen.
-            androidx.compose.material3.ButtonGroup(
-                overflowIndicator = {},
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                customItem(
-                    buttonGroupContent = {
-                        androidx.compose.material3.Button(
-                            onClick = onContinue,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Continue to your library")
-                        }
-                    },
-                    menuContent = {}
-                )
+            // The pinned actions: Continue (filled) / Safe
+            // appearance (tonal), stacked full-width — always
+            // on screen. ButtonGroup banned until material3
+            // >= 1.6.0 (1.5.0 overflow-measure crash): a
+            // plain Column of stock buttons carries the same
+            // two doors instead.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(
+                    onClick = onContinue,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Continue to your library")
+                }
                 if (onSafeAppearance != null) {
-                    customItem(
-                        buttonGroupContent = {
-                            androidx.compose.material3.FilledTonalButton(
-                                onClick = onSafeAppearance,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Safe appearance")
-                            }
-                        },
-                        menuContent = {}
-                    )
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = onSafeAppearance,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Safe appearance")
+                    }
                 }
             }
             if (onSafeAppearance != null) {
@@ -275,6 +289,75 @@ private fun RecoveryScreenM3(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+/** Code 136 (recovery-loop breaker): the MINIMAL recovery
+ * form, identical for both designs — reached when two
+ * launches in a row opened on an unseen crash note, so a
+ * themed surface may be the thing that keeps crashing.
+ * Plain column, stock Material 3 buttons only: no design
+ * branch, no expressive components, no glass, no house kit.
+ * Its one action rides MainActivity's Continue handler,
+ * which clears the crash note BEFORE the shell composes —
+ * the note is gone before the library opens, so this
+ * screen cannot be summoned back by its own note. */
+@Composable
+private fun RecoveryScreenMinimal(
+    note: String?,
+    onContinue: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                "Something went wrong",
+                style = MaterialTheme.typography.headlineMedium
+            )
+            Text(
+                "Xreader has closed unexpectedly more than once " +
+                    "in a row. Your books, progress and settings " +
+                    "are safe — they're stored separately from " +
+                    "the part that failed.",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            if (!note.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Text(
+                        note.trim(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp)
+                            .verticalScroll(rememberScrollState())
+                    )
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            androidx.compose.material3.Button(
+                onClick = onContinue,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Clear this note and open the library")
             }
         }
     }

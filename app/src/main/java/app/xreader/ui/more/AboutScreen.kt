@@ -432,6 +432,52 @@ private fun CopyAppDetailsButton(container: app.xreader.di.AppContainer) {
     var copied by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
     }
+    // Code 136 (§3.6): in the Material 3 family the button is
+    // a stock OutlinedButton; the Nocturne GhostPill below is
+    // untouched. The click action builds the same paste.
+    if (app.xreader.ui.theme.isM3FamilyDesign()) {
+        androidx.compose.material3.OutlinedButton(
+            onClick = {
+                val sourceLines = extensions.flatMap { ext ->
+                    val ids = ext.sourceIds.split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                    if (ids.isEmpty()) {
+                        listOf("${ext.displayName} — Not checked yet")
+                    } else {
+                        ids.map { sourceId ->
+                            val record = health[
+                                app.xreader.data.extension.SourceHealthRecord
+                                    .key(ext.id, sourceId)
+                            ]
+                            "${ext.displayName} — " +
+                                (record?.summaryLine() ?: "Not checked yet")
+                        }
+                    }
+                }
+                clipboard.setText(
+                    androidx.compose.ui.text.AnnotatedString(
+                        app.xreader.data.extension.ProblemDetails.formatAppDetails(
+                            appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                            sourceLines = sourceLines,
+                            recentProblems =
+                                app.xreader.data.extension.DiagnosticLog.entries(),
+                            crashRecordsSection =
+                                app.xreader.core.error.CrashGuard.formatNotesSection(
+                                    app.xreader.core.error.CrashGuard.recentNotes(
+                                        container.applicationContext.filesDir
+                                    )
+                                )
+                        )
+                    )
+                )
+                copied = true
+            }
+        ) {
+            Text(if (copied) "Copied" else "Copy app details")
+        }
+        return
+    }
     GhostPill(
         text = if (copied) "Copied" else "Copy app details",
         enabled = true,
@@ -620,17 +666,14 @@ private fun M3AboutContent(
                 modifier = Modifier.padding(top = 8.dp)
             )
             LICENCES.forEach { (name, licence) ->
-                Column {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        licence,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                // Code 136 (§3.6): each licence is a stock
+                // ListItem row — the library name as headline,
+                // the licence text as supporting content,
+                // wrapping fully (no maxLines).
+                androidx.compose.material3.ListItem(
+                    headlineContent = { Text(name) },
+                    supportingContent = { Text(licence) }
+                )
             }
             Spacer(Modifier.height(32.dp))
         }

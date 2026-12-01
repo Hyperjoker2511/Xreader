@@ -68,8 +68,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -5596,7 +5594,7 @@ private fun M3BookStage(
         }
         // The stage ends at the wavy progress (mockup: the
         // panel's own 26dp bottom padding); the document —
-        // ButtonGroup, doors, Status — runs below it in the
+        // action row, doors, Status — runs below it in the
         // page's own items, starting with the CTA item's
         // M3StageActions.
         Spacer(Modifier.height(20.dp))
@@ -5604,7 +5602,7 @@ private fun M3BookStage(
 }
 
 /** Code 122 (Wave 3): the document's first block under the
- * Stage — the mockup's labelled ButtonGroup (Download ·
+ * Stage — the mockup's labelled action row (Download ·
  * Favourite · Share, every one icon + word; Favourite is a
  * LABELLED toggle, never a bare icon), the Catch me up /
  * Lore tonal door pair, Refresh for source books, and the
@@ -5634,173 +5632,132 @@ private fun M3StageActions(
         modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ButtonGroup(
-            overflowIndicator = {
-                ButtonGroupDefaults.OverflowIndicator(it)
-            },
+        // ButtonGroup banned until material3 >= 1.6.0
+        // (1.5.0 overflow-measure crash): a plain Row of
+        // weighted actions carries the same three doors —
+        // Download · Favourite · Share — in the same order.
+        // (The group's press-width animation on Favourite
+        // was a ButtonGroupScope-only modifier and has no
+        // Row equivalent; the toggle itself is unchanged.)
+        Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            customItem(
-                buttonGroupContent = {
-                    M3DownloadSplit(
-                        state = state,
-                        onOpenDownloadSheet = onOpenDownloadSheet,
-                        onDownloadChoice = onDownloadChoice,
-                        onDownloadThisChapter = onDownloadThisChapter,
-                        modifier = Modifier.weight(1f)
-                    )
-                },
-                menuContent = { menuState ->
-                    DropdownMenuItem(
-                        text = { Text("Download") },
-                        onClick = {
-                            menuState.dismiss()
-                            onOpenDownloadSheet()
-                        }
-                    )
-                }
+            M3DownloadSplit(
+                state = state,
+                onOpenDownloadSheet = onOpenDownloadSheet,
+                onDownloadChoice = onDownloadChoice,
+                onDownloadThisChapter = onDownloadThisChapter,
+                modifier = Modifier.weight(1f)
             )
-            customItem(
-                buttonGroupContent = {
-                    val favInteraction = remember {
-                        androidx.compose.foundation.interaction
-                            .MutableInteractionSource()
-                    }
-                    ToggleButton(
-                        checked = state.favourite,
-                        onCheckedChange = { onToggleFavourite() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .animateWidth(favInteraction)
-                            .height(ButtonDefaults.MediumContainerHeight),
-                        interactionSource = favInteraction,
-                        shapes = ToggleButtonDefaults.shapesFor(
+            val favInteraction = remember {
+                androidx.compose.foundation.interaction
+                    .MutableInteractionSource()
+            }
+            ToggleButton(
+                checked = state.favourite,
+                onCheckedChange = { onToggleFavourite() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ButtonDefaults.MediumContainerHeight),
+                interactionSource = favInteraction,
+                shapes = ToggleButtonDefaults.shapesFor(
+                    ButtonDefaults.MediumContainerHeight
+                ),
+                colors = ToggleButtonDefaults.colors(
+                    containerColor =
+                        MaterialTheme.colorScheme
+                            .surfaceContainer,
+                    contentColor =
+                        MaterialTheme.colorScheme.onSurface,
+                    checkedContainerColor =
+                        MaterialTheme.colorScheme
+                            .primaryContainer,
+                    checkedContentColor =
+                        MaterialTheme.colorScheme
+                            .onPrimaryContainer
+                )
+            ) {
+                Icon(
+                    if (state.favourite) {
+                        Icons.Filled.Bookmark
+                    } else {
+                        Icons.Filled.BookmarkBorder
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.size(
+                        ButtonDefaults.iconSizeFor(
                             ButtonDefaults.MediumContainerHeight
-                        ),
-                        colors = ToggleButtonDefaults.colors(
-                            containerColor =
-                                MaterialTheme.colorScheme
-                                    .surfaceContainer,
-                            contentColor =
-                                MaterialTheme.colorScheme.onSurface,
-                            checkedContainerColor =
-                                MaterialTheme.colorScheme
-                                    .primaryContainer,
-                            checkedContentColor =
-                                MaterialTheme.colorScheme
-                                    .onPrimaryContainer
                         )
-                    ) {
-                        Icon(
-                            if (state.favourite) {
-                                Icons.Filled.Bookmark
-                            } else {
-                                Icons.Filled.BookmarkBorder
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(
-                                ButtonDefaults.iconSizeFor(
-                                    ButtonDefaults.MediumContainerHeight
-                                )
-                            )
+                    )
+                )
+                Text(
+                    "Favourite",
+                    modifier = Modifier.padding(
+                        start = ButtonDefaults.iconSpacingFor(
+                            ButtonDefaults.MediumContainerHeight
                         )
-                        Text(
-                            "Favourite",
-                            modifier = Modifier.padding(
-                                start = ButtonDefaults.iconSpacingFor(
-                                    ButtonDefaults.MediumContainerHeight
-                                )
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                menuContent = { menuState ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (state.favourite) {
-                                    "Favourited"
-                                } else {
-                                    "Favourite"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            FilledTonalButton(
+                onClick = {
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_SEND
+                    ).apply {
+                        type = "text/plain"
+                        putExtra(
+                            android.content.Intent.EXTRA_TEXT,
+                            listOfNotNull(
+                                book.title,
+                                book.author.takeIf {
+                                    it.isNotBlank()
                                 }
-                            )
-                        },
-                        onClick = {
-                            menuState.dismiss()
-                            onToggleFavourite()
-                        }
-                    )
-                }
-            )
-            customItem(
-                buttonGroupContent = {
-                    FilledTonalButton(
-                        onClick = {
-                            val intent = android.content.Intent(
-                                android.content.Intent.ACTION_SEND
-                            ).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    android.content.Intent.EXTRA_TEXT,
-                                    listOfNotNull(
-                                        book.title,
-                                        book.author.takeIf {
-                                            it.isNotBlank()
-                                        }
-                                    ).joinToString(" — ")
-                                )
-                            }
-                            runCatching {
-                                context.startActivity(
-                                    android.content.Intent
-                                        .createChooser(
-                                            intent, "Share book"
-                                        )
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(ButtonDefaults.MediumContainerHeight),
-                        shapes = ButtonDefaults.shapesFor(
-                            ButtonDefaults.MediumContainerHeight
-                        ),
-                        contentPadding = ButtonDefaults.contentPaddingFor(
-                            ButtonDefaults.MediumContainerHeight,
-                            hasStartIcon = true
+                            ).joinToString(" — ")
                         )
-                    ) {
-                        Icon(
-                            Icons.Filled.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(
-                                ButtonDefaults.iconSizeFor(
-                                    ButtonDefaults.MediumContainerHeight
+                    }
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent
+                                .createChooser(
+                                    intent, "Share book"
                                 )
-                            )
-                        )
-                        Text(
-                            "Share",
-                            modifier = Modifier.padding(
-                                start = ButtonDefaults.iconSpacingFor(
-                                    ButtonDefaults.MediumContainerHeight
-                                )
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
-                menuContent = { menuState ->
-                    DropdownMenuItem(
-                        text = { Text("Share") },
-                        onClick = { menuState.dismiss() }
+                modifier = Modifier
+                    .weight(1f)
+                    .height(ButtonDefaults.MediumContainerHeight),
+                shapes = ButtonDefaults.shapesFor(
+                    ButtonDefaults.MediumContainerHeight
+                ),
+                contentPadding = ButtonDefaults.contentPaddingFor(
+                    ButtonDefaults.MediumContainerHeight,
+                    hasStartIcon = true
+                )
+            ) {
+                Icon(
+                    Icons.Filled.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(
+                        ButtonDefaults.iconSizeFor(
+                            ButtonDefaults.MediumContainerHeight
+                        )
                     )
-                }
-            )
+                )
+                Text(
+                    "Share",
+                    modifier = Modifier.padding(
+                        start = ButtonDefaults.iconSpacingFor(
+                            ButtonDefaults.MediumContainerHeight
+                        )
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
