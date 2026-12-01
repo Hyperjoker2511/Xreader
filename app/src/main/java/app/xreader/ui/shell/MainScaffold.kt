@@ -2003,6 +2003,21 @@ internal fun XreaderNavHost(
             // the installed version code.
             val whatsNewSeen by container.gamePrefs.whatsNewSeenCode
                 .collectAsStateWithLifecycle(initialValue = Int.MAX_VALUE)
+            // Fix batch (2026-12-01): the note's "New" badge
+            // follows the SHOWCASE's seen-record (ShowcasePrefs),
+            // not the note's own — read-only here (the gate in
+            // MainActivity stays the gate; the sole writer is
+            // unchanged). Int.MAX_VALUE is the unknown sentinel:
+            // the badge stays hidden until the true value is
+            // known, so it never flashes on a cold start (the
+            // code-131 settings-flash bug class).
+            val showcasePrefs = remember {
+                app.xreader.ui.update.ShowcasePrefs(
+                    container.applicationContext.settingsDataStore
+                )
+            }
+            val showcaseSeen by showcasePrefs.showcaseSeenCode
+                .collectAsStateWithLifecycle(initialValue = Int.MAX_VALUE)
             val installedCode = remember {
                 runCatching {
                     @Suppress("DEPRECATION")
@@ -2037,6 +2052,8 @@ internal fun XreaderNavHost(
                 meTitle = meState.title,
                 meStreak = meState.stats.currentStreak,
                 whatsNewVisible = installedCode > 0 && whatsNewSeen < installedCode,
+                whatsNewUnseen = showcaseSeen != Int.MAX_VALUE &&
+                    installedCode > 0 && showcaseSeen < installedCode,
                 onOpenWhatsNew = { navController.navigate("about") },
                 onDismissWhatsNew = {
                     meScope.launch {

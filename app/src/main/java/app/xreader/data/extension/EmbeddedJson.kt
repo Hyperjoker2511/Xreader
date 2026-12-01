@@ -471,6 +471,49 @@ object EmbeddedJson {
             runCatching { json.parseToJsonElement(payload) }
                 .getOrNull()?.let { roots += it }
         }
+        // Text rows (fix batch, 2026-12-01): a flight `T`
+        // row carries a raw text chunk, length-prefixed in
+        // hex — `<id>:T<hexLen>,<text>` — and Next.js
+        // reader pages (TheNovel) ship the chapter body
+        // ONLY this way: no DOM container, no JSON field.
+        // The declared length counts the chunk's escaped
+        // stream form, so the decoded text ends at or
+        // before it; the window runs a little past and is
+        // cut back to the body's last closing paragraph —
+        // the next row begins immediately after it
+        // (verified on TheNovel chapters 1 and 702: the
+        // cut lands exactly on the body's end, 66 and 176
+        // paragraphs respectively). Surfaced as string
+        // roots; the chapter read's payload-text fallback
+        // (DeclarativeSource.embeddedContentHtml) is their
+        // consumer.
+        val joined = stream.toString()
+        val tRow = Regex(""":T([0-9a-fA-F]+),""")
+        for (match in tRow.findAll(joined)) {
+            val declared = match.groupValues[1]
+                .toIntOrNull(16) ?: continue
+            val start = match.range.last + 1
+            if (start >= joined.length) continue
+            // Long math: a hostile or corrupt length prefix
+            // (up to 0x7fffffff) must not overflow the end
+            // index into a substring crash — this reader
+            // feeds every embedded-JSON surface, so it
+            // degrades, never throws.
+            val end = minOf(
+                joined.length.toLong(),
+                start.toLong() + declared + 4096L
+            ).toInt()
+            val window = joined.substring(start, end)
+            val cut = window.lastIndexOf("</p>")
+            val text = if (cut >= 0) {
+                window.substring(0, cut + 4)
+            } else {
+                window
+            }
+            if (text.isNotBlank()) {
+                roots += JsonPrimitive(text)
+            }
+        }
         return roots
     }
 

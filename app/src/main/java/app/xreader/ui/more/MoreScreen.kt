@@ -82,6 +82,15 @@ fun MoreScreen(
     meStreak: Int = 0,
     /** v1.0.2 (R28): one dismissible What's New note per release. */
     whatsNewVisible: Boolean = false,
+    /** Fix batch (2026-12-01): the "New" badge on the What's
+     * New card — true only while the SHOWCASE for the
+     * installed version is unseen (the shell computes it
+     * from ShowcasePrefs, hidden while unknown, so a cold
+     * start never flashes it). The note's own visibility
+     * keeps its separate GamePrefs record; the badge
+     * follows the showcase's record, on BOTH faces
+     * (owner's parity ruling, 2026-11-27). */
+    whatsNewUnseen: Boolean = false,
     onOpenWhatsNew: () -> Unit = {},
     onDismissWhatsNew: () -> Unit = {},
     /** v1.0.5 (E1): the heal sweep's one calm report line, shown
@@ -131,6 +140,7 @@ fun MoreScreen(
             meTitle = meTitle,
             meStreak = meStreak,
             whatsNewVisible = whatsNewVisible,
+            whatsNewUnseen = whatsNewUnseen,
             onOpenWhatsNew = onOpenWhatsNew,
             // Patch B (gap 52): Nocturne's Dismiss door —
             // the same callback the shell wires to the
@@ -213,10 +223,49 @@ fun MoreScreen(
         if (whatsNewVisible) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        "What's new in this version",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Row(
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp),
+                        verticalAlignment =
+                            androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "What's new in this version",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        // Fix batch (2026-12-01): the "New"
+                        // badge reaches Nocturne too — the
+                        // same showcase seen-record rule as
+                        // the Material 3 face (owner's
+                        // parity ruling, 2026-11-27), in
+                        // Nocturne's own pill language.
+                        if (whatsNewUnseen) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = androidx.compose.foundation
+                                    .background(
+                                        androidx.compose.foundation
+                                            .layout.padding(
+                                                Modifier,
+                                                horizontal = 8.dp,
+                                                vertical = 2.dp
+                                            ),
+                                        color = MaterialTheme
+                                            .colorScheme.primary,
+                                        shape = androidx.compose
+                                            .foundation.shape
+                                            .RoundedCornerShape(50)
+                                    )
+                            ) {
+                                Text(
+                                    "New",
+                                    style = MaterialTheme
+                                        .typography.labelSmall,
+                                    color = MaterialTheme
+                                        .colorScheme.onPrimary
+                                )
+                            }
+                        }
+                    }
                     Text(
                         "The design is now named Material 3, the " +
                             "book page's download and AI doors are " +
@@ -570,6 +619,7 @@ private fun M3MeHub(
     meTitle: String,
     meStreak: Int,
     whatsNewVisible: Boolean,
+    whatsNewUnseen: Boolean,
     onOpenWhatsNew: () -> Unit,
     onDismissWhatsNew: () -> Unit,
     healNote: String?,
@@ -721,8 +771,18 @@ private fun M3MeHub(
                             )
                         },
                         trailingContent = {
-                            androidx.compose.material3.Badge {
-                                Text("New")
+                            // Fix batch (2026-12-01): the
+                            // badge follows the showcase's
+                            // seen-record — it renders only
+                            // while the current version's
+                            // showcase is unseen (before
+                            // this fix it showed for as long
+                            // as the note itself was visible,
+                            // which is a different record).
+                            if (whatsNewUnseen) {
+                                androidx.compose.material3.Badge {
+                                    Text("New")
+                                }
                             }
                         },
                         colors = androidx.compose.material3

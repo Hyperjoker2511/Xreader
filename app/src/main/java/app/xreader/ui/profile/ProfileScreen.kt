@@ -117,6 +117,7 @@ private val DISPLAYED_BADGE_KEY =
  * daily-goal setting, and the achievement shelf. Tablet (≥840 dp)
  * arranges the cards in two columns per DESIGN.md.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     viewModel: ProfileViewModel,
@@ -402,6 +403,165 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                // Fix batch (2026-12-01): the displayed badge
+                // reaches this face too — before this fix the
+                // badge lived only on the Editorial page, so
+                // on Nocturne an applied badge showed nowhere
+                // (the owner's "applied badge does not show"
+                // finding, and a parity gap). The row sits
+                // beside the identity, at the top of the
+                // page — the CODM/PUBG position — and its
+                // "Pick a badge" door opens the earned-only
+                // sheet below; the deep-scroll placement is
+                // gone on both faces.
+                val earnedBadges = state.achievements
+                    .filter { it.unlocked }
+                val displayedBadgeMain = earnedBadges
+                    .firstOrNull { it.def.id == persistedBadgeId }
+                    ?: earnedBadges.maxByOrNull {
+                        it.unlockedAt ?: 0L
+                    }
+                var badgeSheetOpen by remember {
+                    mutableStateOf(false)
+                }
+                if (displayedBadgeMain != null) {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme
+                                    .primary,
+                                shape = CircleShape,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(
+                                    contentAlignment =
+                                        Alignment.Center
+                                ) {
+                                    Icon(
+                                        achievementIcon(
+                                            displayedBadgeMain.def.id
+                                        ),
+                                        contentDescription = null,
+                                        tint = MaterialTheme
+                                            .colorScheme.onPrimary,
+                                        modifier =
+                                            Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    displayedBadgeMain.def.title,
+                                    style = MaterialTheme
+                                        .typography.titleSmall,
+                                    fontWeight =
+                                        FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Your displayed badge",
+                                    style = MaterialTheme
+                                        .typography.bodySmall,
+                                    color = MaterialTheme
+                                        .colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(
+                                onClick = { badgeSheetOpen = true }
+                            ) { Text("Pick a badge") }
+                        }
+                    }
+                }
+                if (badgeSheetOpen) {
+                    androidx.compose.material3.ModalBottomSheet(
+                        onDismissRequest = { badgeSheetOpen = false }
+                    ) {
+                        Column(
+                            Modifier.padding(
+                                horizontal = 24.dp, vertical = 8.dp
+                            ),
+                            verticalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Pick a badge",
+                                style = MaterialTheme.typography
+                                    .titleMedium
+                            )
+                            Text(
+                                "Only badges you have earned " +
+                                    "can be displayed.",
+                                style = MaterialTheme.typography
+                                    .bodySmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                            earnedBadges.forEach { achievement ->
+                                androidx.compose.material3.ListItem(
+                                    headlineContent = {
+                                        Text(achievement.def.title)
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            achievement.def
+                                                .description
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            achievementIcon(
+                                                achievement.def.id
+                                            ),
+                                            contentDescription = null,
+                                            tint = MaterialTheme
+                                                .colorScheme.primary
+                                        )
+                                    },
+                                    trailingContent = {
+                                        if (achievement.def.id ==
+                                            displayedBadgeMain
+                                                ?.def?.id
+                                        ) {
+                                            Icon(
+                                                Icons.Filled
+                                                    .CheckCircle,
+                                                contentDescription =
+                                                    "Displayed",
+                                                tint = MaterialTheme
+                                                    .colorScheme
+                                                    .primary
+                                            )
+                                        }
+                                    },
+                                    colors = androidx.compose
+                                        .material3.ListItemDefaults
+                                        .colors(
+                                            containerColor =
+                                                androidx.compose.ui
+                                                    .graphics.Color
+                                                    .Transparent
+                                        ),
+                                    modifier = Modifier.clickable {
+                                        badgeScope.launch {
+                                            badgeStore.edit { prefs ->
+                                                prefs[
+                                                    DISPLAYED_BADGE_KEY
+                                                ] = achievement.def.id
+                                            }
+                                        }
+                                        badgeSheetOpen = false
+                                    }
+                                )
+                            }
+                            Spacer(Modifier.height(16.dp))
+                        }
+                    }
                 }
                 if (profile.avatarPath == null) {
                     Text(
@@ -1433,6 +1593,56 @@ private fun EditorialProfilePage(
                                 )
                             )
                         }
+                        // Fix batch (2026-12-01): the
+                        // displayed badge BY THE NAME — the
+                        // CODM/PUBG position the owner
+                        // named. Before this fix an applied
+                        // badge showed only on a card deep
+                        // in the scroll, so picking one
+                        // looked like it did nothing. The
+                        // chip is also the picker door (tap
+                        // opens the badge sheet), so "Pick a
+                        // badge" now lives beside the
+                        // identity, not deep in the page.
+                        if (displayedBadge != null) {
+                            Surface(
+                                color = colors.surface
+                                    .copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.clickable {
+                                    badgeSheetOpen = true
+                                }
+                            ) {
+                                Row(
+                                    Modifier.padding(
+                                        horizontal = 10.dp,
+                                        vertical = 6.dp
+                                    ),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        achievementIcon(
+                                            displayedBadge.def.id
+                                        ),
+                                        contentDescription = null,
+                                        tint = colors
+                                            .onSecondaryContainer,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        displayedBadge.def.title,
+                                        fontSize = 12.sp,
+                                        fontWeight =
+                                            FontWeight.SemiBold,
+                                        color = colors
+                                            .onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
                         Surface(
                             color = colors.surface.copy(alpha = 0.7f),
                             shape = RoundedCornerShape(8.dp),
@@ -1935,68 +2145,13 @@ private fun EditorialProfilePage(
                 }
             }
 
-            // ── Displayed badge ───────────────────────────────
-            if (displayedBadge != null) {
-                Surface(
-                    color = colors.surfaceContainerLow,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement =
-                            Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            color = colors.primaryContainer,
-                            shape = CircleShape,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    achievementIcon(displayedBadge.def.id),
-                                    contentDescription = null,
-                                    tint = colors.onPrimaryContainer,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                displayedBadge.def.title,
-                                style = MaterialTheme.typography
-                                    .titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onSurface
-                            )
-                            Text(
-                                "Your displayed badge",
-                                style = MaterialTheme.typography
-                                    .bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            color = colors.primary,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.clickable {
-                                badgeSheetOpen = true
-                            }
-                        ) {
-                            Text(
-                                "Pick a badge",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onPrimary,
-                                modifier = Modifier.padding(
-                                    horizontal = 14.dp, vertical = 9.dp
-                                )
-                            )
-                        }
-                    }
-                }
-            }
+            // The displayed badge + its picker used to live
+            // here, deep in the scroll (fix batch, 2026-12-01:
+            // the owner's pair of findings — the picker sat
+            // too deep, and an applied badge never showed by
+            // his name). Both now live in the identity band
+            // above: the badge chip beside the title chip,
+            // tapping it opens the same badge sheet.
 
             // ── Doors ─────────────────────────────────────────
             Column {

@@ -32,6 +32,9 @@ object SeedCatalog {
         // Sites this app already knows well.
         "novelight.net" to "Novelight",
         "chikari.moe" to "Chikari",
+        "thenovel.net" to "TheNovel",
+        "empirenovel.com" to "Empire Novel",
+        "www.empirenovel.com" to "Empire Novel",
         "woopread.com" to "WoopRead",
         // v1.2.3: novelbuddy's canonical host is .me (the .com
         // domain redirects there); its home page carries no

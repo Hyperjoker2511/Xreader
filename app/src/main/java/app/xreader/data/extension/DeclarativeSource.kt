@@ -5546,7 +5546,44 @@ class DeclarativeSource(
                 return fragment.body().html()
             }
         }
-        return null
+        // Payload-text fallback (fix batch, 2026-12-01):
+        // when no declared dot path resolved, a string
+        // root that parses to real paragraphs is a flight
+        // TEXT chunk (EmbeddedJson's T rows — TheNovel's
+        // reader pages carry the chapter body only there).
+        // The chunk with the most paragraphs (at least 3)
+        // is the body; shorter strings on the page
+        // (titles, blurbs) never qualify. The spec's
+        // remove rules apply exactly as on the dot-path
+        // road above.
+        var bestFragment: Document? = null
+        var bestParagraphs = 2
+        for (root in roots) {
+            val text = (root as? JsonPrimitive)
+                ?.takeIf { it.isString }?.contentOrNull
+                ?: continue
+            // A chapter body is an HTML fragment: it begins
+            // with a tag. A prose string that merely
+            // CONTAINS markup (a synopsis blob in a JSON
+            // payload) never qualifies — this fallback is
+            // for payload-carried chapter text, nothing
+            // else.
+            if (!text.trimStart().startsWith("<")) continue
+            if (!text.contains("<p")) continue
+            val fragment = Jsoup.parseBodyFragment(text, pageUrl)
+            val paragraphs = fragment.select("p").size
+            if (paragraphs > bestParagraphs) {
+                bestParagraphs = paragraphs
+                bestFragment = fragment
+            }
+        }
+        val chosen = bestFragment ?: return null
+        for (removeSel in config.chapter.remove) {
+            for (sel in SelectorChains.split(removeSel)) {
+                runCatching { chosen.select(sel).remove() }
+            }
+        }
+        return chosen.body().html()
     }
 
     // ── v1.5.3 (item 15): the gallery illustration harvest ──

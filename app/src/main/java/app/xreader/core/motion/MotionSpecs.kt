@@ -11,8 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.interaction.InteractionSource
@@ -76,6 +74,19 @@ val FadeEasing = CubicBezierEasing(0.4f, 0.0f, 0.2f, 1.0f)
 
 /** Progress curve — emphasized, cubic-bezier(0.2, 0.0, 0.0, 1.0). */
 val ProgressEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+
+/** Emphasized-accelerate — Material 3's EXIT easing token,
+ * cubic-bezier(0.3, 0.0, 0.8, 0.15) (m3.material.io, easing
+ * and duration). The fix batch (2026-12-01, RESEARCH-M3-
+ * TRANSITIONS-2026-11-25 §5): exiting screens leave on this
+ * curve — decisively, and shorter than the enter — instead
+ * of dissolving on the symmetric FastOutSlowIn. */
+val EmphasizedAccelerateEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+/** Emphasized-decelerate — Material 3's ENTER easing token,
+ * cubic-bezier(0.05, 0.7, 0.1, 1.0). The arriving screen's
+ * fade rides it in the fix batch's transition pairing. */
+val EmphasizedDecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 
 const val FADE_MS = 240
 const val PROGRESS_MS = 300
@@ -142,6 +153,53 @@ fun <T> tabExitFadeSpec() = tween<T>(durationMillis = TAB_EXIT_FADE_MS, easing =
 
 /** The stack fade curve: [STACK_FADE_MS] on the shared FadeEasing. */
 fun <T> stackFadeSpec() = tween<T>(durationMillis = STACK_FADE_MS, easing = FadeEasing)
+
+/** The stack ENTER fade (fix batch, 2026-12-01): Material
+ * 3's suggested pairing — the arriving screen fades in on
+ * emphasized-decelerate over 300 ms while its travel rides
+ * the Spatial spring (RESEARCH-M3-TRANSITIONS-2026-11-25
+ * §5.2). Replaces the symmetric 200/200 FastOutSlowIn pair
+ * whose 50 %/50 % crossing was the stack half of the
+ * transition smear. */
+fun <T> stackEnterFadeSpec() = tween<T>(
+    durationMillis = 300,
+    easing = EmphasizedDecelerateEasing
+)
+
+/** The stack EXIT fade (fix batch, 2026-12-01): the covered
+ * screen leaves on emphasized-accelerate over
+ * [STACK_FADE_MS] — shorter than the enter, per M3's
+ * pairing, so it is gone decisively instead of dissolving
+ * through the arriving screen. */
+fun <T> stackExitFadeSpec() = tween<T>(
+    durationMillis = STACK_FADE_MS,
+    easing = EmphasizedAccelerateEasing
+)
+
+/** The tab fade-through ENTER (fix batch, 2026-12-01):
+ * Material 3's TOP-LEVEL pattern — the outgoing tab is
+ * fully gone before this fade begins ([TAB_ENTER_DELAY_MS]
+ * = the exit's whole duration), then the incoming tab
+ * fades in over [TAB_FADE_MS] on emphasized-decelerate.
+ * Sequenced, never simultaneous: the two screens are never
+ * on stage together, so the crossfade ghost is impossible
+ * by construction (RESEARCH-M3-TRANSITIONS-2026-11-25
+ * §5.1). The same numbers as the side switch's
+ * [tabFadeSpec], on the M3 easing token. */
+fun <T> tabFadeThroughEnterSpec() = tween<T>(
+    durationMillis = TAB_FADE_MS,
+    delayMillis = TAB_ENTER_DELAY_MS,
+    easing = EmphasizedDecelerateEasing
+)
+
+/** The tab fade-through EXIT (fix batch, 2026-12-01): the
+ * outgoing tab fades out over [TAB_EXIT_FADE_MS] on
+ * emphasized-accelerate — M3's exit token at the
+ * fade-through's established 100 ms. */
+fun <T> tabFadeThroughExitSpec() = tween<T>(
+    durationMillis = TAB_EXIT_FADE_MS,
+    easing = EmphasizedAccelerateEasing
+)
 
 /** The shared-axis fade curve: [AXIS_FADE_MS] on the shared
  * FadeEasing. */
@@ -227,89 +285,88 @@ fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
 
 /** Pushed screen arriving: short slide in from the right — 1/6 of
  * the width (Patch 8 retune; D8's original travelled the full
- * width) + fade. */
+ * width) + fade. Fix batch (2026-12-01): the fade is the M3
+ * emphasized-decelerate enter ([stackEnterFadeSpec]) — the
+ * geometry and the spring travel are unchanged. */
 fun stackEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) fadeIn(fadeTween())
     else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 } +
-        fadeIn(stackFadeSpec())
+        fadeIn(stackEnterFadeSpec())
 
 /** Screen being covered: parallax drift to the engine's offset
- * (width/24 after Patch 8) + fade. */
+ * (width/24 after Patch 8) + fade. Fix batch: the fade is
+ * the emphasized-accelerate exit ([stackExitFadeSpec]) —
+ * shorter than the enter, so the covered screen leaves
+ * decisively instead of dissolving through the arriving
+ * one (the stack half of the transition smear). */
 fun stackExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) fadeOut(fadeTween())
     else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) {
         -SpringMotionEngine.navParallaxOffset(it)
-    } + fadeOut(stackFadeSpec())
+    } + fadeOut(stackExitFadeSpec())
 
 /** Screen being returned to: starts at the engine's parallax
- * offset (width/24 after Patch 8) + fade. */
+ * offset (width/24 after Patch 8) + fade (fix batch: the
+ * emphasized-decelerate enter fade, as [stackEnter]). */
 fun stackPopEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) fadeIn(fadeTween())
     else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) {
         -SpringMotionEngine.navParallaxOffset(it)
-    } + fadeIn(stackFadeSpec())
+    } + fadeIn(stackEnterFadeSpec())
 
 /** Popped screen leaving: short slide out to the right — 1/6 of
- * the width (Patch 8) + fade. */
+ * the width (Patch 8) + fade (fix batch: the
+ * emphasized-accelerate exit fade, as [stackExit]). */
 fun stackPopExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) fadeOut(fadeTween())
     else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 } +
-        fadeOut(stackFadeSpec())
+        fadeOut(stackExitFadeSpec())
 
 /**
- * Tab-to-tab — the spring switch (Micro-build M's SlideFade
- * GEOMETRY, retimed onto the engine by the code-129 motion
- * pass, 2026-11-25). History: the travel-choreography round
+ * Tab-to-tab — Material 3's TOP-LEVEL pattern: the sequenced
+ * fade-through (fix batch, 2026-12-01;
+ * RESEARCH-M3-TRANSITIONS-2026-11-25 §5.1). The outgoing
+ * tab fades out first (100 ms, emphasized-accelerate), THEN
+ * the incoming tab fades in (200 ms, emphasized-decelerate,
+ * delayed by the exit's whole duration): the two screens
+ * are never on stage together, so the crossfade ghost the
+ * owner filmed on v1.7.0 is impossible by construction. No
+ * slide, no scale — per M3, top-level destinations get no
+ * grouping theatrics.
+ *
+ * History: the travel-choreography round
  * (SPEC-NAV-TRAVEL-WAVE-2026-11-16 §A) made tab roots swap
- * instantly; Micro-build M (2026-11-21) restored a real
- * transition — SlideFade, the ColorOS 17 demo the owner
- * picked 2026-11-20 ("Use it as default transition") — but
- * ran its travel and scale on timed 450/300 ms tweens,
- * which broke this file's own founding rule (position is
- * ALWAYS a spring; tweens are only for alpha) and left the
- * app's most-used transition as the one surface not riding
- * [SpringMotionEngine]. The code-129 pass keeps SlideFade's
- * geometry and its alpha timing exactly — incoming tab
- * travels from a quarter width on the travel side, fades
- * in over 320 ms after a 60 ms delay, scales up from 0.94;
- * outgoing tab leaves toward a fifth width, fades out over
- * 200 ms, scales down to 0.96; [direction] steers it (+1
- * travels leftward toward the later tab, −1 rightward) —
- * but the travel and the scale now ride the Spatial spring
- * (the Liquid Glass spring switch, the settled tab-switch
- * default), so a tab switch is velocity-continuous and
- * interruptible mid-flight like every other travel in the
- * app. Under [reduceMotion] the pair stays the symmetric
- * crossfade it has always been — reduced motion's
- * behaviour is unchanged. Stack pushes/pops keep the
- * shared-axis geometry above — untouched.
+ * instantly; Micro-build M (2026-11-21) restored SlideFade
+ * (the ColorOS 17 demo); the code-129 pass (2026-11-25)
+ * retimed SlideFade's geometry onto the Spatial spring.
+ * That hybrid — ColorOS geometry on a from-rest spring
+ * under simultaneous default-easing fades — is what
+ * smeared: ~200 ms of both screens at partial alpha over
+ * near-identical dark layouts. The research's verdict,
+ * which this implements: sequence the fades (the tree's
+ * own TAB_* fade-through family, built 2026-11-16 for
+ * exactly this, on M3's easing tokens). If the owner's
+ * verdict on the fix is "smooth, but not *that* feel", the
+ * research's priced-in fallback is adopting the ColorOS
+ * numbers WHOLE (tweens included) for the tab pair only —
+ * never the hybrid again. [direction] is retained for
+ * call-site compatibility; the fade-through is
+ * direction-free. Under [reduceMotion] the pair stays the
+ * symmetric crossfade it has always been — byte-identical
+ * to before this fix.
  */
 fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition =
     if (reduceMotion) fadeIn(tabCrossfadeSpec())
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) {
-        direction * (it / 4)
-    } +
-        fadeIn(tween(320, delayMillis = 60)) +
-        scaleIn(
-            animationSpec = SpringMotionEngine.Spatial.toSpec(),
-            initialScale = 0.94f
-        )
+    else fadeIn(tabFadeThroughEnterSpec())
 
-/** Tab-to-tab exit, the spring switch's second half: the
- * outgoing tab leaves toward a fifth width on the travel
- * side on the Spatial spring, fading out over 200 ms and
- * scaling down to 0.96. Under [reduceMotion] the exit
- * keeps the symmetric crossfade. */
+/** Tab-to-tab exit, the fade-through's first half: the
+ * outgoing tab fades out over [TAB_EXIT_FADE_MS] on
+ * emphasized-accelerate, fully gone before the incoming
+ * tab's delayed fade begins. Under [reduceMotion] the
+ * exit keeps the symmetric crossfade, unchanged. */
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
     if (reduceMotion) fadeOut(tabCrossfadeSpec())
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) {
-        -direction * (it / 5)
-    } +
-        fadeOut(tween(200)) +
-        scaleOut(
-            animationSpec = SpringMotionEngine.Spatial.toSpec(),
-            targetScale = 0.96f
-        )
+    else fadeOut(tabFadeThroughExitSpec())
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):

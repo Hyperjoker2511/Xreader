@@ -1424,4 +1424,173 @@ internal object BundledSingles {
             )
         )
     }
+
+    /**
+     * thenovel.net (TheNovel) — the fix batch's first
+     * inbuilt novel source (owner's five-sources programme,
+     * novels only since his 2026-12-01 ruling; research:
+     * SOURCE-RESEARCH-THENOVEL-2026-11-25, every leg
+     * re-verified live from the sandbox on build day).
+     * A Next.js app: catalogue, search and book pages are
+     * server-rendered; the chapter list rides the book
+     * page's embedded payload and the chapter text rides
+     * its flight TEXT chunk — neither is in the DOM (the
+     * reader page never renders the prose statically,
+     * proven by a full Chromium render). The robots.txt
+     * call settled in the plan: PAGE routes, not the
+     * site's /api/ — every leg below is a page route.
+     *
+     * Legs, as verified 2026-12-01:
+     *  - popular/search: the /browse grid — each card IS
+     *    an anchor (a.group) carrying an h3 title and the
+     *    cover img; search is the same grid at ?q=.
+     *  - latest: the /updates list — one bold title anchor
+     *    per book (its title attribute is the full name);
+     *    the rows carry no covers, so the designed
+     *    placeholder shows there.
+     *  - details: h1 + the og: meta trio (the page's
+     *    meta author tag is the site's own name, so no
+     *    author is declared).
+     *  - chapters: the book payload's groupedChapters
+     *    array at the flight path 2.3.novel.groupedChapters
+     *    — verified on two books the same morning (ORV:
+     *    703 entries; Shadow Slave: 3,256 — both equal to
+     *    the books' own stated chapterCount). Each record
+     *    carries canonicalTitle + chapterNumber; the link
+     *    template rebuilds the chapter URL from the book
+     *    slug. Numbering starts at 0 (the prologue) and
+     *    canonicalTitle is the display name — the site's
+     *    own titles run one behind the URL number, which
+     *    is the site's truth, carried as-is. The DOM
+     *    anchor seed (a partial client-rendered subset)
+     *    merges under the payload rows by canonical
+     *    identity, the richest record winning.
+     *  - text: the content spec names no DOM container
+     *    (the tag it names does not exist on the page),
+     *    so the read falls to the embedded road and its
+     *    payload-text fallback reads the flight T chunk
+     *    (EmbeddedJson's text rows; chapters 1 and 702
+     *    verified: 66 / 176 paragraphs, exact ends).
+     */
+    fun theNovel(id: String, name: String): DeclarativeConfig {
+        val grid = ListSpec(
+            url = "https://thenovel.net/browse",
+            results = "a.group[href^='/novel/']",
+            title = "h3",
+            link = "@href",
+            cover = "img@src"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://thenovel.net",
+            popular = grid,
+            latest = ListSpec(
+                url = "https://thenovel.net/updates",
+                results = "a.font-bold[href^='/novel/']",
+                title = "@title",
+                link = "@href"
+            ),
+            search = grid.copy(
+                url = "https://thenovel.net/browse?q={query}"
+            ),
+            details = DetailsSpec(
+                title = "h1",
+                description = "meta[property='og:description']@content",
+                cover = "meta[property='og:image']@content",
+                chapters = ChapterListSpec(
+                    list = "a[href*='/chapter/']",
+                    name = "",
+                    link = "@href",
+                    jsonPath = "2.3.novel.groupedChapters",
+                    jsonNameField = "canonicalTitle",
+                    jsonLinkField = "chapterNumber",
+                    jsonLinkTemplate =
+                        "https://thenovel.net/novel/{bookSlug}/chapter/{value}",
+                    reverse = false
+                )
+            ),
+            chapter = ChapterSpec(content = "payloadText")
+        )
+    }
+
+    /**
+     * empirenovel.com (Empire Novel) — the fix batch's
+     * second inbuilt novel source (research:
+     * SOURCE-RESEARCH-EMPIRENOVEL-2026-11-25; legs proven
+     * from crawler copies of the live pages + a
+     * Wayback-verified working third-party plugin — the
+     * origin itself refuses every non-browser client).
+     * A server-rendered Laravel-style site in the CHIKARI
+     * shape: books at /novel/{slug}, chapters at
+     * /novel/{slug}/{n}, the chapter list paginated on
+     * the book page newest-first.
+     *
+     * THE WALL: the whole origin sits behind a Cloudflare
+     * Managed Challenge with Turnstile — every plain
+     * request 403s. The source therefore declares
+     * needsRendering: its fetches ride the browser view,
+     * where the one sanctioned exception applies — the
+     * owner solves the check once in the app, the
+     * clearance cookie is kept, and reading proceeds.
+     * Until that pass, every leg answers with the check,
+     * which the app surfaces honestly. (The research
+     * notes the clearance may be set for the bare domain
+     * while requests go to www — the phone proof watches
+     * for exactly that.)
+     *
+     * Two residuals the phone proof pins down: the exact
+     * chapter-content container (the content spec carries
+     * the plugin's own ordered candidate chain — the
+     * first that matches wins) and the catalogue's page
+     * count (the chapter walk needs none: it stops on
+     * the short page).
+     */
+    fun empireNovel(id: String, name: String): DeclarativeConfig {
+        val grid = ListSpec(
+            url = "https://www.empirenovel.com/novels-list?page={page}",
+            results = "div.row div.col",
+            title = "h2.fs-6.fw-bold",
+            link = "a[href*='/novel/']@href",
+            cover = "img.lazyload@data-src",
+            nextPage = "ul.pagination a.page-link"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://www.empirenovel.com",
+            needsRendering = true,
+            popular = grid,
+            latest = ListSpec(
+                url = "https://www.empirenovel.com/",
+                results = "div.col_home",
+                title = "h4 a[href*='/novel/']",
+                link = "a[href*='/novel/']@href",
+                cover = "img.lazyload@data-src"
+            ),
+            search = grid.copy(
+                url = "https://www.empirenovel.com/novels-list?search={query}&page={page}"
+            ),
+            details = DetailsSpec(
+                title = "h1",
+                description = "div.novellist_item_description || #more || meta[property='og:description']@content",
+                cover = "meta[property='og:image']@content || img.lazyload@data-src",
+                chapters = ChapterListSpec(
+                    list = "a[href~=/novel/[-a-z0-9]+/[0-9]+]",
+                    name = "",
+                    link = "@href",
+                    reverse = true,
+                    pagination = ChapterListPagination(
+                        urlTemplate = "{bookUrl}?page={page}",
+                        bookIdPattern = "",
+                        pageSize = 30
+                    )
+                )
+            ),
+            chapter = ChapterSpec(
+                content = "div.chapter-content || div.reading-content || #chapter-content || div.text-content || div.content || div.show_chapter || div.entry-content || #textToRead || .text-left",
+                remove = listOf("script", "style", "ins", "iframe")
+            )
+        )
+    }
 }

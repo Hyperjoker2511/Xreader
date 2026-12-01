@@ -290,6 +290,24 @@ object BundledWave1 {
         },
         BundledDefaults.Spec("syosetu", "Syosetu") { id, name ->
             BundledSingles.syosetu(id, name)
+        },
+        // Fix batch (2026-12-01): the owner's inbuilt novel
+        // sources — TheNovel (page routes only; the chapter
+        // list rides the book payload's groupedChapters and
+        // the text rides its flight text chunk — see
+        // BundledSingles.theNovel) and Empire Novel (the
+        // CHIKARI shape behind a Cloudflare Managed
+        // Challenge; needsRendering carries its fetches
+        // through the browser view, where the owner's
+        // one-time solved check yields the clearance — see
+        // BundledSingles.empireNovel). Manga sources are
+        // NOT in this programme (owner ruling 2026-12-01:
+        // Keiyoushi covers manga).
+        BundledDefaults.Spec("thenovel", "TheNovel") { id, name ->
+            BundledSingles.theNovel(id, name)
+        },
+        BundledDefaults.Spec("empirenovel", "Empire Novel") { id, name ->
+            BundledSingles.empireNovel(id, name)
         }
     )
 }

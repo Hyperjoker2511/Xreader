@@ -15,7 +15,13 @@ import kotlinx.coroutines.flow.map
  *    MainActivity (Skip / Done on the last card / Back — the
  *    BackHandler inside [WhatsNewShowcase] routes Back
  *    through the same finish), wired in MainActivity;
- *  - sole READER: the showcase's gate in MainActivity.
+ *  - sole READER of the gate: the showcase's gate in
+ *    MainActivity. One read-only second reader exists
+ *    since the fix batch (2026-12-01): the Me tab's "New"
+ *    badge (MainScaffold's Me destination) reads the same
+ *    flow to decide the badge — it never writes, and the
+ *    badge hides while the value is still unknown, so a
+ *    cold start never flashes it.
  *
  * Nothing else in the app may read or write it. In
  * particular it is NOT [app.xreader.data.prefs.GamePrefs
