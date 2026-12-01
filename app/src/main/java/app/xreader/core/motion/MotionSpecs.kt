@@ -11,6 +11,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.interaction.InteractionSource
@@ -176,28 +178,39 @@ fun <T> stackExitFadeSpec() = tween<T>(
     easing = EmphasizedAccelerateEasing
 )
 
-/** The tab fade-through ENTER (fix batch, 2026-12-01):
- * Material 3's TOP-LEVEL pattern — the outgoing tab is
- * fully gone before this fade begins ([TAB_ENTER_DELAY_MS]
- * = the exit's whole duration), then the incoming tab
- * fades in over [TAB_FADE_MS] on emphasized-decelerate.
- * Sequenced, never simultaneous: the two screens are never
- * on stage together, so the crossfade ghost is impossible
- * by construction (RESEARCH-M3-TRANSITIONS-2026-11-25
- * §5.1). The same numbers as the side switch's
- * [tabFadeSpec], on the M3 easing token. */
-fun <T> tabFadeThroughEnterSpec() = tween<T>(
-    durationMillis = TAB_FADE_MS,
-    delayMillis = TAB_ENTER_DELAY_MS,
+/** The tab ENTER travel (code 133, 2026-12-01): the
+ * owner's ColorOS 17 numbers adopted WHOLE for the tab
+ * pair, per the research's priced-in fallback
+ * (RESEARCH-M3-TRANSITIONS-2026-11-25 §5) — the code-132
+ * sequenced fade-through was ghost-free but read as a
+ * blink on his phone ("No smooth transitions"), which is
+ * the trigger the research named. Travel + scale run
+ * 450 ms on emphasized-decelerate (= ColorOS's decel
+ * cubic-bezier(.05,.7,.1,1)) from a quarter width and
+ * 0.94 scale; the reference file is
+ * design-refs/coloros17-nav-transitions-2026-11-20.html. */
+fun <T> tabColorOsEnterSpec() = tween<T>(
+    durationMillis = 450,
     easing = EmphasizedDecelerateEasing
 )
 
-/** The tab fade-through EXIT (fix batch, 2026-12-01): the
- * outgoing tab fades out over [TAB_EXIT_FADE_MS] on
- * emphasized-accelerate — M3's exit token at the
- * fade-through's established 100 ms. */
-fun <T> tabFadeThroughExitSpec() = tween<T>(
-    durationMillis = TAB_EXIT_FADE_MS,
+/** The tab ENTER fade (code 133): ColorOS's opacity
+ * keyframes hold the incoming screen at 0 until offset
+ * 0.15 of its 450 ms, then ease it in over the remainder
+ * — a 67 ms delay and a 383 ms decelerate ramp. */
+fun <T> tabColorOsEnterFadeSpec() = tween<T>(
+    durationMillis = 383,
+    delayMillis = 67,
+    easing = EmphasizedDecelerateEasing
+)
+
+/** The tab EXIT (code 133): ColorOS whole — 300 ms on
+ * emphasized-accelerate (= cubic-bezier(.3,0,.8,.15))
+ * for travel (to a fifth width), scale (to 0.96) and
+ * fade together, one tween for every property, exactly
+ * as the reference animates them. */
+fun <T> tabColorOsExitSpec() = tween<T>(
+    durationMillis = 300,
     easing = EmphasizedAccelerateEasing
 )
 
@@ -323,50 +336,49 @@ fun stackPopExit(reduceMotion: Boolean): ExitTransition =
         fadeOut(stackExitFadeSpec())
 
 /**
- * Tab-to-tab — Material 3's TOP-LEVEL pattern: the sequenced
- * fade-through (fix batch, 2026-12-01;
- * RESEARCH-M3-TRANSITIONS-2026-11-25 §5.1). The outgoing
- * tab fades out first (100 ms, emphasized-accelerate), THEN
- * the incoming tab fades in (200 ms, emphasized-decelerate,
- * delayed by the exit's whole duration): the two screens
- * are never on stage together, so the crossfade ghost the
- * owner filmed on v1.7.0 is impossible by construction. No
- * slide, no scale — per M3, top-level destinations get no
- * grouping theatrics.
+ * Tab-to-tab — the owner's ColorOS 17 transition, adopted
+ * WHOLE (code 133, 2026-12-01): direction-aware slide +
+ * scale + fade, every leg on the reference's own tweens
+ * (enter 450 ms decelerate from a quarter width at 0.94,
+ * its fade held to offset 0.15 then eased in; exit 300 ms
+ * accelerate to a fifth width at 0.96). Source of the
+ * numbers: design-refs/coloros17-nav-transitions-2026-11-20.html,
+ * the demo the owner picked on 2026-11-20.
  *
- * History: the travel-choreography round
- * (SPEC-NAV-TRAVEL-WAVE-2026-11-16 §A) made tab roots swap
- * instantly; Micro-build M (2026-11-21) restored SlideFade
- * (the ColorOS 17 demo); the code-129 pass (2026-11-25)
- * retimed SlideFade's geometry onto the Spatial spring.
- * That hybrid — ColorOS geometry on a from-rest spring
- * under simultaneous default-easing fades — is what
- * smeared: ~200 ms of both screens at partial alpha over
- * near-identical dark layouts. The research's verdict,
- * which this implements: sequence the fades (the tree's
- * own TAB_* fade-through family, built 2026-11-16 for
- * exactly this, on M3's easing tokens). If the owner's
- * verdict on the fix is "smooth, but not *that* feel", the
- * research's priced-in fallback is adopting the ColorOS
- * numbers WHOLE (tweens included) for the tab pair only —
- * never the hybrid again. [direction] is retained for
- * call-site compatibility; the fade-through is
- * direction-free. Under [reduceMotion] the pair stays the
- * symmetric crossfade it has always been — byte-identical
- * to before this fix.
+ * History: code 129's hybrid (ColorOS geometry on a
+ * from-rest spring under simultaneous default-easing
+ * fades) smeared — both screens at partial alpha over
+ * near-identical dark layouts. Code 132 replaced it with
+ * M3's sequenced fade-through (ghost impossible, per
+ * RESEARCH-M3-TRANSITIONS-2026-11-25 §5.1) — and the
+ * owner's verdict on its phone proof was "No smooth
+ * transitions": the sequenced gap read as a blink. That
+ * verdict is the research's priced-in fallback trigger,
+ * so the tab pair now takes the ColorOS numbers whole —
+ * tweens included — and the hybrid stays forbidden.
+ * [direction] drives the travel sign (tabTravelDirection
+ * at the call site). Under [reduceMotion] the pair stays
+ * the symmetric crossfade it has always been.
  */
 fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition =
     if (reduceMotion) fadeIn(tabCrossfadeSpec())
-    else fadeIn(tabFadeThroughEnterSpec())
+    else slideInHorizontally(tabColorOsEnterSpec()) {
+        direction * it / 4
+    } + scaleIn(tabColorOsEnterSpec(), initialScale = 0.94f) +
+        fadeIn(tabColorOsEnterFadeSpec())
 
-/** Tab-to-tab exit, the fade-through's first half: the
- * outgoing tab fades out over [TAB_EXIT_FADE_MS] on
- * emphasized-accelerate, fully gone before the incoming
- * tab's delayed fade begins. Under [reduceMotion] the
- * exit keeps the symmetric crossfade, unchanged. */
+/** Tab-to-tab exit (code 133): ColorOS whole — the
+ * outgoing tab travels to a fifth width against the
+ * travel direction, settles to 0.96 scale and fades out,
+ * all on the one 300 ms accelerate tween. Under
+ * [reduceMotion] the exit keeps the symmetric crossfade,
+ * unchanged. */
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
     if (reduceMotion) fadeOut(tabCrossfadeSpec())
-    else fadeOut(tabFadeThroughExitSpec())
+    else slideOutHorizontally(tabColorOsExitSpec()) {
+        -direction * it / 5
+    } + scaleOut(tabColorOsExitSpec(), targetScale = 0.96f) +
+        fadeOut(tabColorOsExitSpec())
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):

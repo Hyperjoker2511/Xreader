@@ -4262,7 +4262,7 @@ class DeclarativeSource(
             if (title == null) {
                 title = spec.title?.let { readDocSpec(doc, it) }?.ifBlank { null }
             }
-            val matchedElement = firstChainedMatch(doc, spec.content)?.first
+            var matchedElement = firstChainedMatch(doc, spec.content)?.first
             if (matchedElement == null) {
                 // v1.5.3 (finding #2, item 5b): EMBEDDED-JSON
                 // CONTENT PATH. An app-driven chapter page
@@ -4297,11 +4297,34 @@ class DeclarativeSource(
                     imageChapterFrom(doc, chapter, pageUrl, title)
                         ?.let { return it }
                 }
-                throw SourceException(
-                    "the chapter text wasn't found on the page"
-                )
+                // Code 133 (2026-12-01): DENSEST-BLOCK
+                // FALLBACK — the last resort before giving
+                // up. Empire Novel's live chapter page
+                // carries its prose in a container no
+                // published selector names (the plugin
+                // chain verified against a Jan-2025 archive
+                // is dead on the current site, and the page
+                // itself sits behind a check only the
+                // phone's browser view can pass, so the
+                // container cannot be pinned from outside).
+                // When the declared read, the payload read
+                // and the image routing have all missed,
+                // serve the page's densest paragraph block
+                // (see densestProseBlock) through the same
+                // clone/clean pipeline below instead of
+                // throwing. Failure-path only: every config
+                // whose declared selectors work behaves
+                // exactly as before.
+                matchedElement = densestProseBlock(doc)
+                if (matchedElement == null) {
+                    throw SourceException(
+                        "the chapter text wasn't found on the page"
+                    )
+                }
             }
-            val element = matchedElement
+            val element = matchedElement ?: throw SourceException(
+                "the chapter text wasn't found on the page"
+            )
             val clone = element.clone()
             for (removeSel in spec.remove) {
                 for (candidate in SelectorChains.split(removeSel)) {
@@ -5497,6 +5520,52 @@ class DeclarativeSource(
         val doc = Jsoup.parseBodyFragment(html, chapter.id)
         cacheChapter(chapter.id, doc)
         return SourceChapterContent(html = html, title = title)
+    }
+
+    /**
+     * Code 133 (2026-12-01): the DENSEST-BLOCK read — find
+     * the element that holds the page's prose when no
+     * declared selector names it. Every div/article/section/
+     * main is scored by the total length of its descendant
+     * paragraphs; a candidate needs at least 3 paragraphs
+     * and 600 paragraph characters, at least half of its
+     * own text inside paragraphs, and no nav/header/footer/
+     * aside/form/comment ancestry. Among the candidates
+     * reaching 90% of the best score, the TIGHTEST (least
+     * total text) wins, so sidebars and comment blocks
+     * riding along in a wrapper don't come with the
+     * chapter. Returns null when nothing on the page looks
+     * like a prose block — the caller's own verdict stands.
+     */
+    private fun densestProseBlock(doc: Document): Element? {
+        var bestScore = 0
+        val passing = mutableListOf<Pair<Element, Int>>()
+        for (el in doc.select("div, article, section, main")) {
+            if (el.parents().any {
+                    it.tagName() in setOf(
+                        "nav", "header", "footer", "aside", "form"
+                    ) || it.id().contains("comment", ignoreCase = true) ||
+                        it.className()
+                            .contains("comment", ignoreCase = true)
+                }
+            ) {
+                continue
+            }
+            val paragraphs = el.select("p")
+            if (paragraphs.size < 3) continue
+            val pChars = paragraphs.sumOf { it.text().length }
+            if (pChars < 600) continue
+            val totalChars = el.text().length
+            if (totalChars == 0 || pChars * 2 < totalChars) continue
+            passing += el to pChars
+            if (pChars > bestScore) bestScore = pChars
+        }
+        if (passing.isEmpty()) return null
+        val floor = bestScore * 9 / 10
+        return passing
+            .filter { it.second >= floor }
+            .minByOrNull { it.first.text().length }
+            ?.first
     }
 
     /**

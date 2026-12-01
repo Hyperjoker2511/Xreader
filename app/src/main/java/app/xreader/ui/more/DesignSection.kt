@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.xreader.data.prefs.AppDesign
 import app.xreader.data.prefs.DesignState
 import app.xreader.data.prefs.M3BookAction
@@ -2230,36 +2231,53 @@ private fun <T> M3SegmentedRow(
 ) {
     Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            SingleChoiceSegmentedButtonRow {
-                options.forEachIndexed { index, (value, text) ->
-                    // Code 122 (Settings V2): the picked segment
-                    // SHOUTS politely — secondaryContainer fill,
-                    // full-contrast label, check glyph; unpicked
-                    // labels stay full onSurface.
-                    SegmentedButton(
-                        selected = value == selected,
-                        onClick = { onPick(value) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = options.size
-                        ),
-                        colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor =
-                                MaterialTheme.colorScheme.secondaryContainer,
-                            activeContentColor =
-                                MaterialTheme.colorScheme.onSecondaryContainer,
-                            activeBorderColor =
-                                MaterialTheme.colorScheme.outline
-                        ),
-                        icon = {
-                            SegmentedButtonDefaults.Icon(
-                                active = value == selected
-                            )
-                        },
-                        label = { Text(text) }
-                    )
-                }
+        // Code 133 (2026-12-01): the row used to scroll
+        // sideways and let each segment size itself, so on
+        // the phone the segments ran off the right edge
+        // and long labels ("Continue reading", "Right and
+        // left") wrapped and burst the pill's height — the
+        // owner's one-word verdict on the new Settings was
+        // "Ugly". Now the row fills the width, every
+        // segment takes an equal share, and labels stay on
+        // one line (13 sp, ellipsis as the last resort), so
+        // the control is one unbroken pill on every page.
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, text) ->
+                // Code 122 (Settings V2): the picked segment
+                // SHOUTS politely — secondaryContainer fill,
+                // full-contrast label, check glyph; unpicked
+                // labels stay full onSurface.
+                SegmentedButton(
+                    selected = value == selected,
+                    onClick = { onPick(value) },
+                    modifier = Modifier.weight(1f),
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = options.size
+                    ),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor =
+                            MaterialTheme.colorScheme.secondaryContainer,
+                        activeContentColor =
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                        activeBorderColor =
+                            MaterialTheme.colorScheme.outline
+                    ),
+                    icon = {
+                        SegmentedButtonDefaults.Icon(
+                            active = value == selected
+                        )
+                    },
+                    label = {
+                        Text(
+                            text,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text
+                                .style.TextOverflow.Ellipsis
+                        )
+                    }
+                )
             }
         }
     }

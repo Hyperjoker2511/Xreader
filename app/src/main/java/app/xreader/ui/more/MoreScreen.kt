@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
@@ -66,6 +67,11 @@ fun MoreScreen(
     onLabs: () -> Unit,
     onAbout: () -> Unit,
     onProviders: () -> Unit = {},
+    /** Code 133 (2026-12-01): the Text to speech door — the
+     * read-aloud home in normal Settings (owner's ruling:
+     * the ElevenLabs key lives in Settings, not only in the
+     * reader). */
+    onSpeech: () -> Unit = {},
     onSync: () -> Unit = {},
     onProfile: () -> Unit = {},
     onMigration: () -> Unit = {},
@@ -158,6 +164,7 @@ fun MoreScreen(
             onHistory = onHistory,
             onSync = onSync,
             onProviders = onProviders,
+            onSpeech = onSpeech,
             onGeneratedArt = onGeneratedArt,
             onVocab = onVocab,
             onAbout = onAbout,
@@ -334,6 +341,12 @@ fun MoreScreen(
                 title = "Providers & keys",
                 subtitle = "Gemini key, model choice, AI features",
                 onClick = onProviders
+            ),
+            MeDoorData(
+                icon = Icons.Filled.RecordVoiceOver,
+                title = "Text to speech",
+                subtitle = "Read-aloud voice, ElevenLabs key and voice",
+                onClick = onSpeech
             ),
             MeDoorData(
                 icon = Icons.Filled.Image,
@@ -628,6 +641,7 @@ private fun M3MeHub(
     onHistory: () -> Unit,
     onSync: () -> Unit,
     onProviders: () -> Unit,
+    onSpeech: () -> Unit,
     onGeneratedArt: () -> Unit,
     onVocab: () -> Unit,
     onAbout: () -> Unit,
@@ -831,6 +845,13 @@ private fun M3MeHub(
                     title = "AI providers",
                     subtitle = "Gemini key, model choice, AI features",
                     onClick = onProviders
+                ),
+                MeDoorData(
+                    icon = Icons.Filled.RecordVoiceOver,
+                    title = "Text to speech",
+                    subtitle =
+                        "Read-aloud voice, ElevenLabs key and voice",
+                    onClick = onSpeech
                 ),
                 MeDoorData(
                     icon = Icons.Filled.Image,

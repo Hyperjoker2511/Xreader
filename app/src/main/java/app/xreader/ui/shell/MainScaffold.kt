@@ -2040,6 +2040,7 @@ internal fun XreaderNavHost(
                 onLabs = { navController.navigate("labs") },
                 onAbout = { navController.navigate("about") },
                 onProviders = { navController.navigate("providers") },
+                onSpeech = { navController.navigate("speech") },
                 onSync = { navController.navigate("sync") },
                 onProfile = { navController.navigate("profile") },
                 onMigration = { navController.navigate("migration") },
@@ -2169,6 +2170,21 @@ internal fun XreaderNavHost(
                     factory = app.xreader.ui.ai.ProvidersViewModel.factory(container)
                 )
             app.xreader.ui.ai.ProvidersScreen(
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable("speech") {
+            // Code 133 (2026-12-01): Settings → Text to
+            // speech — the read-aloud home (engine choice,
+            // ElevenLabs key + voice), a Me destination on
+            // both faces.
+            val viewModel = androidx.lifecycle.viewmodel.compose
+                .viewModel<app.xreader.ui.more.SpeechSettingsViewModel>(
+                    factory = app.xreader.ui.more
+                        .SpeechSettingsViewModel.factory(container)
+                )
+            app.xreader.ui.more.SpeechSettingsScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
@@ -2810,7 +2826,8 @@ internal fun selectedTab(navController: NavHostController): Tab {
     val route = entry?.destination?.route
     return when {
         route == "appearance" || route == "about" || route == "labs" ||
-            route == "providers" || route == "sync" || route == "profile" ||
+            route == "providers" || route == "speech" ||
+            route == "sync" || route == "profile" ||
             route == "migration" || route == "customise" || route == "more" ||
             route == "generatedArt" -> Tab.Me
         route?.startsWith("book/") == true || route?.startsWith("reader/") == true ||

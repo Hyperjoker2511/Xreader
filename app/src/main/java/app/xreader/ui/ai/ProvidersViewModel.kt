@@ -445,6 +445,12 @@ class ProvidersViewModel(private val container: AppContainer) : ViewModel() {
                         "Voice engine set to the online voice. If it " +
                             "can't be reached, the device voice reads " +
                             "instead and the Listen sheet says so."
+                    VoiceEngine.ELEVENLABS ->
+                        "Voice engine set to ElevenLabs — your own " +
+                            "key, set up in Settings → Text to " +
+                            "speech. If it can't read, the device " +
+                            "voice reads instead and the Listen " +
+                            "sheet says so."
                 }
             )
         }

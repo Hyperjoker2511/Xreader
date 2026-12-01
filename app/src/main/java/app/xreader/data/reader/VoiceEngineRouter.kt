@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 class VoiceEngineRouter(
     private val device: TtsEngine,
     private val edge: TtsEngine,
+    private val eleven: TtsEngine,
     private val engineChoice: () -> VoiceEngine,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis
@@ -36,30 +37,44 @@ class VoiceEngineRouter(
     private var listener: TtsEngine.Listener? = null
 
     /** The utterance currently in flight and the delegate that
-     * owns it. Stale callbacks from the other delegate (an id
+     * owns it. Stale callbacks from the other delegates (an id
      * already failed over) are swallowed against this pair. */
     private var currentId: String? = null
     private var currentText: String? = null
     private var currentOnEdge: Boolean = false
 
+    /** Code 133: the ElevenLabs delegate owns the current
+     * utterance (mutually exclusive with [currentOnEdge]). */
+    private var currentOnEleven: Boolean = false
+
     /** Edge is not tried again until this clock time. */
     private var edgeDownUntil: Long = 0L
 
+    /** ElevenLabs is not tried again until this clock time
+     * (its own cool-down, mirroring Edge's). */
+    private var elevenDownUntil: Long = 0L
+
     private val deviceListener = object : TtsEngine.Listener {
         override fun onStart(utteranceId: String) {
-            if (utteranceId == currentId && !currentOnEdge) {
+            if (utteranceId == currentId && !currentOnEdge &&
+                !currentOnEleven
+            ) {
                 listener?.onStart(utteranceId)
             }
         }
 
         override fun onDone(utteranceId: String) {
-            if (utteranceId == currentId && !currentOnEdge) {
+            if (utteranceId == currentId && !currentOnEdge &&
+                !currentOnEleven
+            ) {
                 listener?.onDone(utteranceId)
             }
         }
 
         override fun onError(utteranceId: String) {
-            if (utteranceId == currentId && !currentOnEdge) {
+            if (utteranceId == currentId && !currentOnEdge &&
+                !currentOnEleven
+            ) {
                 listener?.onError(utteranceId)
             }
         }
@@ -115,6 +130,41 @@ class VoiceEngineRouter(
         }
     }
 
+    /** Code 133: the ElevenLabs delegate's listener — the
+     * Edge listener's twin (fail over on error, swallow
+     * stale ids). */
+    private val elevenListener = object : TtsEngine.Listener {
+        override fun onStart(utteranceId: String) {
+            if (utteranceId == currentId && currentOnEleven) {
+                listener?.onStart(utteranceId)
+            }
+        }
+
+        override fun onDone(utteranceId: String) {
+            if (utteranceId == currentId && currentOnEleven) {
+                listener?.onDone(utteranceId)
+            }
+        }
+
+        override fun onError(utteranceId: String) {
+            if (utteranceId == currentId && currentOnEleven) {
+                failOverEleven(utteranceId)
+            }
+        }
+
+        override fun onUnavailable(message: String) {
+            // Per-utterance failures only, like Edge's.
+        }
+
+        override fun onVoiceStatus(status: VoiceStatus) {
+            listener?.onVoiceStatus(status)
+        }
+
+        override fun onInterrupted() {
+            listener?.onInterrupted()
+        }
+    }
+
     override val isReady: Boolean
         get() = selected().isReady
 
@@ -122,6 +172,7 @@ class VoiceEngineRouter(
         this.listener = listener
         device.setListener(if (listener == null) null else deviceListener)
         edge.setListener(if (listener == null) null else edgeListener)
+        eleven.setListener(if (listener == null) null else elevenListener)
     }
 
     override fun speak(utteranceId: String, text: String) {
@@ -129,9 +180,18 @@ class VoiceEngineRouter(
         currentText = text
         if (engineChoice() == VoiceEngine.EDGE && clock() >= edgeDownUntil) {
             currentOnEdge = true
+            currentOnEleven = false
             edge.speak(utteranceId, text)
+        } else if (
+            engineChoice() == VoiceEngine.ELEVENLABS &&
+            clock() >= elevenDownUntil
+        ) {
+            currentOnEdge = false
+            currentOnEleven = true
+            eleven.speak(utteranceId, text)
         } else {
             currentOnEdge = false
+            currentOnEleven = false
             device.speak(utteranceId, text)
         }
     }
@@ -149,30 +209,35 @@ class VoiceEngineRouter(
     override fun setRate(rate: Float) {
         device.setRate(rate)
         edge.setRate(rate)
+        eleven.setRate(rate)
     }
 
     override fun stop() {
         currentId = null
         currentText = null
+        currentOnEleven = false
         device.stop()
         edge.stop()
+        eleven.stop()
     }
 
     override fun shutdown() {
         device.shutdown()
         edge.shutdown()
+        eleven.shutdown()
     }
 
     /** The delegate the current choice selects, honouring the
      * cool-down (during it, the device delegate serves). */
-    private fun selected(): TtsEngine =
-        if (engineChoice() == VoiceEngine.EDGE && clock() < edgeDownUntil) {
+    private fun selected(): TtsEngine = when {
+        engineChoice() == VoiceEngine.EDGE && clock() < edgeDownUntil ->
             device
-        } else if (engineChoice() == VoiceEngine.EDGE) {
-            edge
-        } else {
-            device
-        }
+        engineChoice() == VoiceEngine.EDGE -> edge
+        engineChoice() == VoiceEngine.ELEVENLABS &&
+            clock() < elevenDownUntil -> device
+        engineChoice() == VoiceEngine.ELEVENLABS -> eleven
+        else -> device
+    }
 
     /** The current utterance failed on Edge: cool the endpoint
      * down, SAY the device voice is speaking (and why), and
@@ -192,6 +257,29 @@ class VoiceEngineRouter(
             // Speak only if this utterance is still the current
             // one (a stop or a newer speak supersedes it).
             if (currentId == utteranceId && !currentOnEdge) {
+                device.speak(utteranceId, text)
+            }
+        }
+    }
+
+    /** The current utterance failed on ElevenLabs: cool it
+     * down, say the device voice is speaking, and re-speak
+     * the same (id, text) through the device delegate — the
+     * Edge failover's exact manners. */
+    private fun failOverEleven(utteranceId: String) {
+        val text = currentText ?: return
+        elevenDownUntil = clock() + EDGE_RETRY_COOLDOWN_MS
+        currentOnEleven = false
+        listener?.onVoiceStatus(VoiceStatus(VoiceSurface.DEVICE, fellBack = true))
+        scope.launch {
+            var waited = 0L
+            while (!device.isReady && waited < FALLBACK_READY_WAIT_MS) {
+                delay(READY_POLL_MS)
+                waited += READY_POLL_MS
+            }
+            if (currentId == utteranceId && !currentOnEleven &&
+                !currentOnEdge
+            ) {
                 device.speak(utteranceId, text)
             }
         }

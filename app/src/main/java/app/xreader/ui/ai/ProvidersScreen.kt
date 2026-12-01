@@ -502,6 +502,22 @@ private fun VoiceEngineCard(state: ProvidersUiState, viewModel: ProvidersViewMod
             selected = engine == VoiceEngine.EDGE,
             onClick = { viewModel.setVoiceEngine(VoiceEngine.EDGE) }
         )
+        ModelRow(
+            label = "ElevenLabs — your own key, best quality",
+            selected = engine == VoiceEngine.ELEVENLABS,
+            onClick = { viewModel.setVoiceEngine(VoiceEngine.ELEVENLABS) }
+        )
+        if (engine == VoiceEngine.ELEVENLABS) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Chapter text is sent to ElevenLabs under your " +
+                    "own key and charged to your ElevenLabs " +
+                    "account. Add the key and pick the voice in " +
+                    "Settings → Text to speech.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (engine == VoiceEngine.EDGE) {
             Spacer(Modifier.height(8.dp))
             Text(
@@ -1022,6 +1038,8 @@ private fun M3ProvidersContent(
                 line = when (state.voiceSettings.engine) {
                     VoiceEngine.DEVICE -> "Device voice — on this phone"
                     VoiceEngine.EDGE -> "Online voice — Microsoft Edge"
+                    VoiceEngine.ELEVENLABS ->
+                        "ElevenLabs — your own key"
                 },
                 onClick = { openForm = "voice" }
             )
@@ -1650,6 +1668,21 @@ private fun M3VoiceEngineForm(
             selected = engine == VoiceEngine.EDGE,
             onClick = { viewModel.setVoiceEngine(VoiceEngine.EDGE) }
         )
+        M3RadioRow(
+            label = "ElevenLabs — your own key, best quality",
+            selected = engine == VoiceEngine.ELEVENLABS,
+            onClick = { viewModel.setVoiceEngine(VoiceEngine.ELEVENLABS) }
+        )
+        if (engine == VoiceEngine.ELEVENLABS) {
+            Text(
+                "Chapter text is sent to ElevenLabs under your " +
+                    "own key and charged to your ElevenLabs " +
+                    "account. Add the key and pick the voice in " +
+                    "Settings → Text to speech.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (engine == VoiceEngine.EDGE) {
             Text(
                 "Chapter text is sent to Microsoft for online voices. " +

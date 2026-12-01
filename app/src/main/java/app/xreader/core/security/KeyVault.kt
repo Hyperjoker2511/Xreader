@@ -110,6 +110,12 @@ class KeyVault(
         const val CLOUDFLARE_TOKEN = "cloudflare_api_token"
         const val POLLINATIONS_KEY = "pollinations_api_key"
 
+        /** Code 133 (2026-12-01): the user's own ElevenLabs
+         * key (bring-your-own-key read-aloud, the GitHub
+         * issue #1 promise). A secret like every entry here:
+         * encrypted on the phone, never backed up or synced. */
+        const val ELEVENLABS_KEY = "elevenlabs_api_key"
+
         const val WEBDAV_PASSWORD = "webdav_password"
         fun opdsPassword(serverId: Long) = "opds_password_$serverId"
         fun sessionCookies(extensionId: String) = "session_cookies_$extensionId"

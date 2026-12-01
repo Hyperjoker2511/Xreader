@@ -1982,6 +1982,29 @@ class AppContainer(
             edge = app.xreader.data.reader.EdgeTtsEngine(
                 appContext, scope, ttsAudioCache, voiceIdOverride
             ),
+            // Code 133 (2026-12-01): the ElevenLabs delegate —
+            // the user's own key from the KeyVault and the
+            // voice pick from VoicePrefs, both read fresh at
+            // every sentence like the engine choice itself.
+            eleven = app.xreader.data.reader.ElevenLabsTtsEngine(
+                appContext, scope, ttsAudioCache,
+                keyPresent = {
+                    keyVault.isPresent(
+                        app.xreader.core.security.KeyVault
+                            .ELEVENLABS_KEY
+                    )
+                },
+                keyProvider = {
+                    keyVault.get(
+                        app.xreader.core.security.KeyVault
+                            .ELEVENLABS_KEY
+                    )
+                },
+                voiceProvider = {
+                    voicePrefs.settings.first()
+                        .elevenLabsVoiceId
+                }
+            ),
             engineChoice = engineChoice,
             scope = scope
         )

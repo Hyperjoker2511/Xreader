@@ -2076,6 +2076,31 @@ fun ListenSheet(
                     dotColor = null,
 
                 )
+                SheetChip(
+                    label = "ElevenLabs",
+                    selected = voiceEngine ==
+                        app.xreader.data.prefs.VoiceEngine.ELEVENLABS,
+                    onClick = {
+                        onVoiceEngineChange(
+                            app.xreader.data.prefs
+                                .VoiceEngine.ELEVENLABS
+                        )
+                    },
+                    modifier = Modifier,
+                    dotColor = null,
+
+                )
+            }
+            if (voiceEngine ==
+                app.xreader.data.prefs.VoiceEngine.ELEVENLABS
+            ) {
+                Text(
+                    "Chapter text is sent to ElevenLabs under " +
+                        "your own key. The key and the voice " +
+                        "live in Settings → Text to speech.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (!voiceEngineIsOverride) {
                 Text(

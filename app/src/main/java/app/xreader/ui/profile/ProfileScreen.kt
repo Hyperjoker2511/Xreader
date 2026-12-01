@@ -434,13 +434,29 @@ fun ProfileScreen(
                             horizontalArrangement =
                                 Arrangement.spacedBy(12.dp)
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme
-                                    .primary,
-                                shape = CircleShape,
-                                modifier = Modifier.size(44.dp)
+                            // Code 133: a real medallion —
+                            // the badge's icon on a filled
+                            // disc inside a halo ring, so it
+                            // reads as an emblem, not a name
+                            // tag (the owner's verdict on the
+                            // first treatment).
+                            Box(
+                                Modifier.size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        MaterialTheme.colorScheme
+                                            .primary
+                                            .copy(alpha = 0.25f)
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Box(
+                                    Modifier.size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            MaterialTheme
+                                                .colorScheme.primary
+                                        ),
                                     contentAlignment =
                                         Alignment.Center
                                 ) {
@@ -452,24 +468,26 @@ fun ProfileScreen(
                                         tint = MaterialTheme
                                             .colorScheme.onPrimary,
                                         modifier =
-                                            Modifier.size(22.dp)
+                                            Modifier.size(21.dp)
                                     )
                                 }
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(
+                                    "DISPLAYED BADGE",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
+                                    color = MaterialTheme
+                                        .colorScheme.onSurfaceVariant
+                                )
+                                Text(
                                     displayedBadgeMain.def.title,
                                     style = MaterialTheme
                                         .typography.titleSmall,
                                     fontWeight =
-                                        FontWeight.SemiBold
-                                )
-                                Text(
-                                    "Your displayed badge",
-                                    style = MaterialTheme
-                                        .typography.bodySmall,
-                                    color = MaterialTheme
-                                        .colorScheme.onSurfaceVariant
+                                        FontWeight.SemiBold,
+                                    fontSize = 15.sp
                                 )
                             }
                             TextButton(
@@ -1574,6 +1592,70 @@ private fun EditorialProfilePage(
                         color = colors.onSecondaryContainer
                             .copy(alpha = 0.75f)
                     )
+                    // Code 133 (2026-12-01): the displayed
+                    // badge as a MEDALLION by the name — the
+                    // code-132 chip read as "just a name"
+                    // (the owner's words, with the CODM/PUBG
+                    // badge as his model), so the badge now
+                    // gets its own emblem line: the badge's
+                    // icon inside a ringed primary medallion,
+                    // its title beside it under a BADGE
+                    // eyebrow. Visually an award, not a text
+                    // chip. Tap opens the badge sheet — the
+                    // picker door stays beside the identity.
+                    if (displayedBadge != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.clickable {
+                                badgeSheetOpen = true
+                            }
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primary)
+                                    .border(
+                                        2.dp,
+                                        colors.onSecondaryContainer
+                                            .copy(alpha = 0.55f),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    achievementIcon(
+                                        displayedBadge.def.id
+                                    ),
+                                    contentDescription = null,
+                                    tint = colors.onPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    "BADGE",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.4.sp,
+                                    color = colors
+                                        .onSecondaryContainer
+                                        .copy(alpha = 0.7f)
+                                )
+                                Text(
+                                    displayedBadge.def.title,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors
+                                        .onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(
                         horizontalArrangement =
@@ -1592,56 +1674,6 @@ private fun EditorialProfilePage(
                                     horizontal = 10.dp, vertical = 6.dp
                                 )
                             )
-                        }
-                        // Fix batch (2026-12-01): the
-                        // displayed badge BY THE NAME — the
-                        // CODM/PUBG position the owner
-                        // named. Before this fix an applied
-                        // badge showed only on a card deep
-                        // in the scroll, so picking one
-                        // looked like it did nothing. The
-                        // chip is also the picker door (tap
-                        // opens the badge sheet), so "Pick a
-                        // badge" now lives beside the
-                        // identity, not deep in the page.
-                        if (displayedBadge != null) {
-                            Surface(
-                                color = colors.surface
-                                    .copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.clickable {
-                                    badgeSheetOpen = true
-                                }
-                            ) {
-                                Row(
-                                    Modifier.padding(
-                                        horizontal = 10.dp,
-                                        vertical = 6.dp
-                                    ),
-                                    verticalAlignment =
-                                        Alignment.CenterVertically,
-                                    horizontalArrangement =
-                                        Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        achievementIcon(
-                                            displayedBadge.def.id
-                                        ),
-                                        contentDescription = null,
-                                        tint = colors
-                                            .onSecondaryContainer,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        displayedBadge.def.title,
-                                        fontSize = 12.sp,
-                                        fontWeight =
-                                            FontWeight.SemiBold,
-                                        color = colors
-                                            .onSecondaryContainer
-                                    )
-                                }
-                            }
                         }
                         Surface(
                             color = colors.surface.copy(alpha = 0.7f),

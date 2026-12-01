@@ -104,7 +104,13 @@ class VoiceEngineRouterTest {
     ): Rig {
         val device = FakeDelegateEngine()
         val edge = FakeDelegateEngine()
-        val router = VoiceEngineRouter(device, edge, choice, scope, clock)
+        // Code 133: the router's third delegate (ElevenLabs);
+        // these tests exercise the device/Edge pair, so it
+        // rides as an unused fake.
+        val eleven = FakeDelegateEngine()
+        val router = VoiceEngineRouter(
+            device, edge, eleven, choice, scope, clock
+        )
         val listener = RecordingListener()
         router.setListener(listener)
         return Rig(device, edge, router, listener)
