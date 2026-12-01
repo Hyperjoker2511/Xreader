@@ -241,19 +241,17 @@ fun MoreScreen(
                         // Nocturne's own pill language.
                         if (whatsNewUnseen) {
                             androidx.compose.foundation.layout.Box(
-                                modifier = androidx.compose.foundation
+                                modifier = Modifier
                                     .background(
-                                        androidx.compose.foundation
-                                            .layout.padding(
-                                                Modifier,
-                                                horizontal = 8.dp,
-                                                vertical = 2.dp
-                                            ),
                                         color = MaterialTheme
                                             .colorScheme.primary,
                                         shape = androidx.compose
                                             .foundation.shape
                                             .RoundedCornerShape(50)
+                                    )
+                                    .padding(
+                                        horizontal = 8.dp,
+                                        vertical = 2.dp
                                     )
                             ) {
                                 Text(
