@@ -20,7 +20,14 @@ import org.junit.Test
  *    for its subdomains (www., api.);
  *  - a cookie stored under one subdomain does NOT resolve for a
  *    sibling subdomain (www. ✗ api.) — siblings don't share;
- *  - on a name collision the exact-host jar wins over the parent.
+ *  - on a name collision the exact-host jar wins over the parent;
+ *  - code 134 (item 3) rider: a request to the BARE domain
+ *    (site.com) also sees the www jar, merged at the LOWEST
+ *    precedence — a session earned on www (the host pages are
+ *    fetched from) answers bare-domain requests, whose covers
+ *    may live there. The rider is bare-domain-only: it does
+ *    not make a subdomain's jar resolve for the parent domain
+ *    in general, and siblings still never share.
  *
  * The two standing mitigations for the sibling gap are pinned as
  * part of the contract: the multi-origin login harvest
@@ -57,9 +64,21 @@ class CookieResolutionContractTest {
         assertEquals("W", headerPairs(data.cookieHeaderFor("www.site.com"))["wwwonly"])
         // www is a parent of deep.www, so it resolves there…
         assertEquals("W", headerPairs(data.cookieHeaderFor("deep.www.site.com"))["wwwonly"])
-        // …but siblings don't share, and children don't leak upward.
+        // …but siblings don't share.
         assertNull(data.cookieHeaderFor("api.site.com"))
-        assertNull(data.cookieHeaderFor("site.com"))
+        // Code 134 (item 3): the BARE domain is the one upward
+        // exception — the www jar answers it (merged first, so
+        // any bare-domain jar of its own would win collisions).
+        assertEquals("W", headerPairs(data.cookieHeaderFor("site.com"))["wwwonly"])
+        // The rider's precedence: the bare domain's OWN jar
+        // beats the merged www jar on a name collision.
+        val both = SessionData(
+            cookies = mapOf(
+                "www.site.com" to mapOf("shared" to "www"),
+                "site.com" to mapOf("shared" to "bare")
+            )
+        )
+        assertEquals("bare", headerPairs(both.cookieHeaderFor("site.com"))["shared"])
     }
 
     @Test

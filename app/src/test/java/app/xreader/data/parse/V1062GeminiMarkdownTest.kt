@@ -30,11 +30,16 @@ class V1062GeminiMarkdownTest : ParserTestBase() {
         val (staged, work) = stage("long.md", md.toByteArray())
         val parsed = MarkdownParser().parse(staged, work) {}.unwrap()
         assertEquals("The Long Book", parsed.title)
-        assertEquals(chapters, parsed.chapters.size)
-        assertEquals("Chapter 1", parsed.chapters.first().title)
+        // MR-4 (Moon+ Md copy): the leading H1 is the title AND
+        // a titled chapter of its own (emitted even empty), so
+        // the streamed book lands chapters + 1 chapters and the
+        // numbered chapters follow it.
+        assertEquals(chapters + 1, parsed.chapters.size)
+        assertEquals("The Long Book", parsed.chapters.first().title)
+        assertEquals("Chapter 1", parsed.chapters[1].title)
         assertEquals("Chapter $chapters", parsed.chapters.last().title)
         val texts = chapterTexts(parsed)
-        assertTrue(texts.first().contains("Chapter 1 paragraph 0"))
+        assertTrue(texts[1].contains("Chapter 1 paragraph 0"))
         assertTrue(texts.last().contains("Chapter $chapters paragraph 19"))
     }
 }

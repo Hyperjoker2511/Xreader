@@ -374,7 +374,7 @@ class ReaderRouteResolverTest {
     }
 
     @Test
-    fun localFilePdfWithPrepareRecordStillRoutesToLocalDoc() = runBlocking {
+    fun localFilePdfWithFilePresentRoutesToCoreReader() = runBlocking {
         val (service, _) = declarativeStack(listOf(FixtureSite.config()))
         val id = bookDao.insert(
             Book(
@@ -386,8 +386,36 @@ class ReaderRouteResolverTest {
                 updatedAt = 0
             )
         )
-        // The seam is EPUB-gated inside the resolver: even a
-        // (nonsensical) true answer must not move a PDF.
+        // v1.7 OE-1 (R1): a local PDF WITH its file present
+        // opens in the core reader (Pages and Reflow as its
+        // modes) — the EPUB prepare seam is not what moves it,
+        // and its answer changes nothing either way.
+        val resolver = ReaderRouteResolver(
+            bookDao, chapterDao, service,
+            epubPrepared = { true }
+        )
+        assertEquals(
+            ReaderRoute.NovelReader(bookId = id, chapterIndex = 0),
+            resolver.resolve(id, chapterIndex = 0)
+        )
+    }
+
+    @Test
+    fun localFilePdfWithoutFileStaysLocalDoc() = runBlocking {
+        val (service, _) = declarativeStack(listOf(FixtureSite.config()))
+        val id = bookDao.insert(
+            Book(
+                title = "Legacy PDF",
+                sourceType = SourceType.LOCAL_FILE,
+                localFormat = app.xreader.data.db.BookFormat.PDF,
+                addedAt = 0,
+                updatedAt = 0
+            )
+        )
+        // The legacy lane (converted chapters, no file to open
+        // in place): the OE-1 verdict does not reach it, and
+        // the EPUB-gated prepare seam must not move a PDF —
+        // even a (nonsensical) true answer leaves it LocalDoc.
         val resolver = ReaderRouteResolver(
             bookDao, chapterDao, service,
             epubPrepared = { true }

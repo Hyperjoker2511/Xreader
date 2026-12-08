@@ -68,6 +68,16 @@ class CustomiseAppSizeWiringTest {
     @Test
     fun `app size section drives the pref and the text stepper is gone`() {
         val container = AppContainer(RuntimeEnvironment.getApplication())
+        // These pins are the NOCTURNE hub's. Since the design
+        // collapse (code 120–124, the owner's ruling) a fresh
+        // install defaults to Material 3, whose Customise is a
+        // different page — so the harness selects Nocturne
+        // explicitly, the design these tests were written for.
+        runBlocking {
+            container.designPrefs.setDesign(
+                app.xreader.data.prefs.AppDesign.NOCTURNE
+            )
+        }
         val viewModel = CustomiseViewModel(container)
         val handle = V159ComposeHarness.compose {
             MaterialTheme(colorScheme = darkColorScheme()) {

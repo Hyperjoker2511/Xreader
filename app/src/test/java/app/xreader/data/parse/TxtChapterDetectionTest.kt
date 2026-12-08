@@ -74,8 +74,15 @@ class TxtChapterDetectionTest {
         // headed by bare numerals — detector 1 sees only the
         // three 第…章 chapters; detector 2's lists see the
         // numerals and win by count.
-        val cnBody = "他走在山路上，风吹过松林，远处传来钟声，" +
-            "那是寺庙的晚钟，提醒着旅人天色已晚。"
+        // The body is real-chapter scale (repeated ×3): Moon+'s
+        // detector drops headings whose chapters start under
+        // 100 chars apart, so a single ~40-char body would
+        // collapse the three 第…章 headings into one before
+        // detector 2 ever runs — the same fixture-scale rule
+        // the MR-6 sibling fixtures follow. The assertions are
+        // unchanged.
+        val cnBody = ("他走在山路上，风吹过松林，远处传来钟声，" +
+            "那是寺庙的晚钟，提醒着旅人天色已晚。").repeat(3)
         val text = buildString {
             append("第一章 出发\n\n").append(cnBody).append("\n\n")
             append("第二章 山路\n\n").append(cnBody).append("\n\n")

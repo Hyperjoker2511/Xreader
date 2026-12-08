@@ -17,8 +17,8 @@ import org.junit.Test
 class SimplifiedTraditionalTest {
 
     private val tables = SimplifiedTraditional.parseTables(
-        stText = "学\t學\n国\t國\n书\t書\n门\t門\n",
-        tsText = "學\t学\n國\t国\n書\t书\n門\t门\n"
+        stText = "学\t學\n习\t習\n国\t國\n书\t書\n门\t門\n",
+        tsText = "學\t学\n習\t习\n國\t国\n書\t书\n門\t门\n"
     )
 
     @Test fun convertsSimplifiedToTraditional() {

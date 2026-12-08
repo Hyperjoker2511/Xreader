@@ -19,6 +19,15 @@ import org.junit.Test
  * scrolling inside it, and the actions live below/outside
  * that region so they are always on screen. No device is
  * needed and none is claimed — this is a static gate.
+ *
+ * Code-136 re-seat: RecoveryScreen.kt now hosts THREE
+ * variants of the screen (the Nocturne original, the
+ * Material 3 face's, and the crash-loop Minimal), each with
+ * the same bounded structure. The pins below are applied per
+ * variant slice — the original whole-file slicing read the
+ * later variants' note scrolls as part of the first
+ * variant's "actions" region and failed on a file that is,
+ * variant by variant, exactly as pinned.
  */
 class V1542RecoveryReachabilityTest {
 
@@ -34,50 +43,84 @@ class V1542RecoveryReachabilityTest {
         return file.readText()
     }
 
-    private fun noteRegion(text: String): String {
-        val noteStart = text.indexOf("if (!note.isNullOrBlank())")
+    /** The file's variant slices: each top-level recovery
+     * composable's body, from its declaration to the next
+     * one's (or end of file). */
+    private fun variants(text: String): List<String> {
+        val starts = listOf(
+            "fun RecoveryScreen(",
+            "fun RecoveryScreenM3(",
+            "fun RecoveryScreenMinimal("
+        ).map { marker ->
+            val at = text.indexOf(marker)
+            assertTrue("variant not found: $marker", at >= 0)
+            at
+        }.sorted()
+        return starts.mapIndexed { index, start ->
+            val end = starts.getOrNull(index + 1) ?: text.length
+            text.substring(start, end)
+        }
+    }
+
+    private fun noteRegion(variant: String): String {
+        val noteStart = variant.indexOf("if (!note.isNullOrBlank())")
         assertTrue("note card block not found", noteStart >= 0)
-        val pillAt = text.indexOf("PrimaryPill(")
-        assertTrue("PrimaryPill not found", pillAt > noteStart)
-        return text.substring(noteStart, pillAt)
+        val pillAt = variant.indexOf("PrimaryPill(")
+        val buttonAt = variant.indexOf("androidx.compose.material3.Button(")
+        val actionAt = listOf(pillAt, buttonAt).filter { it >= 0 }.minOrNull()
+        assertTrue("action not found", actionAt != null && actionAt > noteStart)
+        return variant.substring(noteStart, actionAt!!)
     }
 
     @Test
     fun `the crash note is the bounded region and scrolls inside its card`() {
-        val region = noteRegion(source("ui/start/RecoveryScreen.kt"))
-        assertTrue(
-            "the note card must take the column's flexible space " +
-                "(weight), or a long note pushes the actions off screen",
-            region.contains("weight(1f)")
-        )
-        assertTrue(
-            "the note text must scroll inside the card",
-            region.contains("verticalScroll(rememberScrollState())")
-        )
-        assertTrue(
-            "the scrolling region must be the note text itself",
-            region.contains("note.trim()")
-        )
+        for (variant in variants(source("ui/start/RecoveryScreen.kt"))) {
+            val region = noteRegion(variant)
+            assertTrue(
+                "the note card must take the column's flexible space " +
+                    "(weight), or a long note pushes the actions off screen",
+                region.contains("weight(1f)")
+            )
+            assertTrue(
+                "the note text must scroll inside the card",
+                region.contains("verticalScroll(rememberScrollState())")
+            )
+            assertTrue(
+                "the scrolling region must be the note text itself",
+                region.contains("note.trim()")
+            )
+        }
     }
 
     @Test
     fun `the actions sit outside and below the note region`() {
-        val text = source("ui/start/RecoveryScreen.kt")
-        val pillAt = text.indexOf("PrimaryPill(")
-        assertTrue(pillAt >= 0)
-        val actions = text.substring(pillAt)
-        assertTrue(
-            "Continue must be an action below the note region",
-            actions.contains("Continue to your library")
+        val slices = variants(source("ui/start/RecoveryScreen.kt"))
+        // Per-variant action labels: the Nocturne and Material
+        // 3 variants carry Continue + the safe-appearance door;
+        // the Minimal crash-loop variant carries only its
+        // clear-and-open button, by design.
+        val expectations = listOf(
+            listOf("Continue to your library", "Open with safe appearance"),
+            listOf("Continue to your library", "Safe appearance"),
+            listOf("Clear this note and open the library")
         )
-        assertTrue(
-            "the safe-appearance escape must stay below the note region",
-            actions.contains("Open with safe appearance")
-        )
-        assertFalse(
-            "nothing scrollable may wrap the actions themselves",
-            actions.contains("verticalScroll")
-        )
+        slices.zip(expectations).forEach { (variant, labels) ->
+            val pillAt = variant.indexOf("PrimaryPill(")
+            val buttonAt = variant.indexOf("androidx.compose.material3.Button(")
+            val actionAt = listOf(pillAt, buttonAt).filter { it >= 0 }.minOrNull()
+            assertTrue("action not found", actionAt != null)
+            val actions = variant.substring(actionAt!!)
+            for (label in labels) {
+                assertTrue(
+                    "\"$label\" must be an action below the note region",
+                    actions.contains(label)
+                )
+            }
+            assertFalse(
+                "nothing scrollable may wrap the actions themselves",
+                actions.contains("verticalScroll")
+            )
+        }
     }
 
     @Test

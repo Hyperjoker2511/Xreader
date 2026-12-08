@@ -13,27 +13,39 @@ import org.junit.Test
  * readers' chrome declares statusBarsPadding (top bars) and
  * navigationBarsPadding (bottom bars), the novel reader's
  * pattern.
+ *
+ * v1.7 OE re-seat: the two local readers this file was
+ * written against (EpubBookReader / PdfDocumentReader) are
+ * deleted — EPUB and PDF both read in the ONE core reader
+ * now. The pins below read the surviving surfaces: the core
+ * reader (ReaderScreen.kt, text + chrome) and the PDF
+ * surface inside it (PdfPagesSurface.kt). The property is
+ * unchanged: every reading surface's chrome pads itself, top
+ * and bottom, so nothing lands on the gesture inset.
  */
 class V158LocalReaderInsetsTest {
 
-    private fun sourceFile(name: String): File {
+    private fun sourceFile(pathFromMain: String): File {
         var dir = File(System.getProperty("user.dir"))
         repeat(6) {
             val candidate = File(
                 dir,
-                "app/src/main/java/app/xreader/ui/localreader/$name"
+                "app/src/main/java/app/xreader/$pathFromMain"
             )
             if (candidate.isFile) return candidate
-            val direct = File(dir, "src/main/java/app/xreader/ui/localreader/$name")
+            val direct = File(dir, "src/main/java/app/xreader/$pathFromMain")
             if (direct.isFile) return direct
             dir = dir.parentFile ?: return@repeat
         }
-        error("cannot locate $name from ${System.getProperty("user.dir")}")
+        error("cannot locate $pathFromMain from ${System.getProperty("user.dir")}")
     }
 
     @Test
     fun `both local readers declare their own system-bar paddings`() {
-        for (name in listOf("EpubBookReader.kt", "PdfDocumentReader.kt")) {
+        for (name in listOf(
+            "ui/reader/ReaderScreen.kt",
+            "ui/reader/PdfPagesSurface.kt"
+        )) {
             val source = sourceFile(name).readText()
             assertTrue(
                 "$name top bar must declare statusBarsPadding",
@@ -56,27 +68,35 @@ class V158LocalReaderInsetsTest {
      * constant-size body in the overlay host. The self-padding
      * assertions above still hold (both bars still self-pad);
      * this test pins the new half of the contract.
+     *
+     * v1.7 OE re-seat: the river surface that carried the
+     * overlay contract is deleted; the core reader realises
+     * the same contract more strictly — there is no Scaffold
+     * at all in the reader, so no Scaffold padding can ever
+     * reach the body, and the chrome overlays the full-size
+     * body (top/bottom aligned) padding ITSELF. Those are
+     * the pins below, at the original strength.
      */
     @Test
     fun `epub reader follows the overlay geometry contract`() {
-        val source = sourceFile("EpubBookReader.kt").readText()
+        val source = sourceFile("ui/reader/ReaderScreen.kt").readText()
         assertTrue(
-            "Scaffold content insets are zero",
-            source.contains("contentWindowInsets = WindowInsets(0)")
+            "no Scaffold exists to inset the reader body",
+            !source.contains("Scaffold(")
         )
         assertTrue(
-            "comfort host receives PaddingValues(0.dp)",
-            source.contains("Modifier.padding(PaddingValues(0.dp))")
-        )
-        assertTrue(
-            "the Scaffold's live padding is never applied to the body",
+            "no Scaffold live padding is applied to the body",
             !source.contains("Modifier.padding(padding)")
         )
         assertTrue(
-            "chrome overlays the body in the overlay host",
-            source.contains("EpubChromeOverlayHost") &&
-                source.contains("Alignment.TopCenter") &&
+            "chrome overlays the body, top and bottom",
+            source.contains("Alignment.TopCenter") &&
                 source.contains("Alignment.BottomCenter")
+        )
+        assertTrue(
+            "the overlaying chrome pads itself",
+            source.contains("statusBarsPadding") &&
+                source.contains("navigationBarsPadding")
         )
     }
 }

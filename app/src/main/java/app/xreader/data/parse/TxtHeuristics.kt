@@ -208,7 +208,18 @@ object TxtHeuristics {
             winner = list4; type = 4
         }
         if (winner.size < 4) return Detector2Result(emptyList(), type)
-        if ((winner.size >= 10 && list5.size > 10) || list5.size > 4 * winner.size) {
+        // List 5 is the fallback list: it displaces the current
+        // winner only by OUTNUMBERING it (the second clause is
+        // the 4x landslide, which implies the first). Without
+        // the size comparison a smaller list 5 (19) could
+        // displace a larger list 4 (25 bare numerals) and the
+        // selection would end smaller than a candidate it had
+        // already beaten — the acceptance fixture
+        // (detector2WinsForBareNumeralHeadings) pins list 4's
+        // win on exactly that shape.
+        if ((winner.size >= 10 && list5.size > 10 && list5.size > winner.size) ||
+            list5.size > 4 * winner.size
+        ) {
             winner = list5; type = 5
         }
         var result: List<DetectedChapter> = winner

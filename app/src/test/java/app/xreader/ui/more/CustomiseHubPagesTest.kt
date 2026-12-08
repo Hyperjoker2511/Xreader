@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import app.xreader.di.AppContainer
 import app.xreader.ui.localreader.V159ComposeHarness
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -59,6 +60,19 @@ class CustomiseHubPagesTest {
         Dispatchers.resetMain()
     }
 
+    /** These pins are the NOCTURNE hub's. Since the design
+     * collapse (code 120–124, the owner's ruling) a fresh
+     * install defaults to Material 3, whose Customise is a
+     * different page — so the harness selects Nocturne
+     * explicitly, the design these tests were written for. */
+    private fun selectNocturne(container: AppContainer) {
+        runBlocking {
+            container.designPrefs.setDesign(
+                app.xreader.data.prefs.AppDesign.NOCTURNE
+            )
+        }
+    }
+
     /** Door titles in hub order, each with a text that is
      * composed ONLY on that door's page. */
     private val doorsAndMarkers = listOf(
@@ -90,6 +104,7 @@ class CustomiseHubPagesTest {
     @Test
     fun `hub renders the preview and all fourteen doors`() {
         val container = AppContainer(RuntimeEnvironment.getApplication())
+        selectNocturne(container)
         val viewModel = CustomiseViewModel(container)
         val handle = V159ComposeHarness.compose {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -130,6 +145,7 @@ class CustomiseHubPagesTest {
     @Test
     fun `every door opens its page and back returns to the hub`() {
         val container = AppContainer(RuntimeEnvironment.getApplication())
+        selectNocturne(container)
         val viewModel = CustomiseViewModel(container)
         val handle = V159ComposeHarness.compose {
             MaterialTheme(colorScheme = darkColorScheme()) {

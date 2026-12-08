@@ -270,10 +270,16 @@ class Patch3PrepareServiceTest {
     }
 
     @Test
-    fun fixedLayoutAndRtlAreNotEligible() = runBlocking {
+    fun fixedLayoutAndRtlConvertLikeEveryEpub() = runBlocking {
+        // v1.7 OE-2 (R6, the owner's FXL ruling): the
+        // fixed-layout / RTL refusal is DELETED — those books
+        // convert through the same pipeline as every EPUB and
+        // the detect flags are inert. This test previously
+        // pinned the refusal (NotEligible, place never
+        // migrates); it now pins the conversion: both flag
+        // shapes land chapters and a prepare record, exactly
+        // like an unflagged book.
         val book = bookRow(Patch3EpubFixtures.simpleBook())
-        // Item 3f: an FXL/RTL book's place NEVER migrates —
-        // its locator row stays exactly as it was.
         val locatorRow = ReadingProgress(
             bookId = book.id,
             chapterId = 0,
@@ -287,17 +293,16 @@ class Patch3PrepareServiceTest {
             anchorText = "One"
         )
         progressDao.upsert(locatorRow)
-        assertEquals(
-            EpubPrepareOutcome.NotEligible,
+        assertTrue(
             service().prepare(book, detect(emptyList(), fx = true))
+                is EpubPrepareOutcome.Redirect
         )
-        assertEquals(
-            EpubPrepareOutcome.NotEligible,
+        assertTrue(
             service().prepare(book, detect(emptyList(), rtl = true))
+                is EpubPrepareOutcome.Redirect
         )
-        assertTrue(chapterDao.forBook(book.id).isEmpty())
-        assertNull(localPrefs.epubPrepareRecord(book.id))
-        assertEquals(locatorRow, progressDao.getForBook(book.id))
+        assertTrue(chapterDao.forBook(book.id).isNotEmpty())
+        assertNotNull(localPrefs.epubPrepareRecord(book.id))
     }
 
     @Test
@@ -595,7 +600,12 @@ class Patch3PrepareServiceTest {
         assertEquals(
             chapter3.text.indexOf("the whole coast"), highlight.startOffset
         )
-        // The store itself was never written by prepare.
-        assertEquals(1, selectionStore.highlights(book.id).first().size)
+        // v1.7 OE-2 (R20/R21): prepare CONSUMES the store
+        // entries it processed — the converted entry is gone
+        // from the store, so a later re-prepare cannot convert
+        // (and double-count) the same entry twice. This test
+        // previously pinned the pre-OE-2 "store never written"
+        // shape; it now pins the consumption.
+        assertEquals(0, selectionStore.highlights(book.id).first().size)
     }
 }

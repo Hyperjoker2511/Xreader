@@ -20,6 +20,14 @@ import org.junit.Test
  * state flow synchronously and routes persistence through the
  * debounced saver rather than the old per-tick launch).
  *
+ * v1.7 OE-2 note: `updateEpubSettings` was deleted with the
+ * river (EPUB books read in the core reader now), so the
+ * structural assertion is re-seated on the surviving
+ * local-doc settings path, `updatePdfSettings` — the path
+ * F-4a always held up as the shape ("like the PDF path").
+ * The mechanism test above is unchanged: [DebouncedSettingsSave]
+ * still ships in the same file and its contract stands.
+ *
  * v1.5.10 gate adjudication (I6b): the structural slice is
  * bounded to `updateEpubSettings`' OWN body (up to the next
  * top-level function). The pre-fix slice ran to
@@ -65,21 +73,30 @@ class EpubSettingsPersistenceDebounceTest {
 
     @Test
     fun `view model applies state instantly and persists through the debounced saver`() {
+        // v1.7 OE-2 deleted the EPUB half of this ViewModel
+        // (updateEpubSettings and its epubSave saver went with
+        // the river; EPUB books read in the core reader now).
+        // The F-4a property — state applies instantly, the save
+        // is debounced 500 ms, no per-tick immediate save — is
+        // pinned on the surviving local-doc settings path,
+        // updatePdfSettings, whose body carries the same shape
+        // this test always asserted.
         val source = sourceFile("LocalDocReaderViewModel.kt").readText()
         val updateBody = source
-            .substringAfter("fun updateEpubSettings(")
+            .substringAfter("fun updatePdfSettings(")
             .substringBefore("\n    fun ")
         assertTrue(
             "state applies synchronously",
-            updateBody.contains("_epubSettings.value = next")
+            updateBody.contains("_pdfSettings.value = next")
         )
         assertTrue(
-            "persistence routes through the debounced saver",
-            updateBody.contains("epubSave.submit(next)")
+            "persistence is debounced (the save waits 500 ms)",
+            updateBody.contains("delay(500)")
         )
         assertTrue(
-            "the old per-tick DataStore launch is gone from this path",
-            !updateBody.contains("localPrefs.saveEpub")
+            "the only save on this path is the debounced one",
+            updateBody.indexOf("localPrefs.savePdf") >
+                updateBody.indexOf("delay(500)")
         )
     }
 

@@ -243,7 +243,7 @@ class TxtParserTest : ParserTestBase() {
             append("Another opening paragraph here, telling how the journey continued on.\n\n\n")
             append("Closing paragraph of this chapter, telling how the evening fell soft.\n\n")
             append("Chapter 3\n\n")
-            append("Final chapter paragraph.\n")
+            append("Final paragraph of the tale.\n")
         }
         val (staged, work) = stage("novel.txt", text.toByteArray())
         val parsed = TxtParser().parse(staged, work) {}.unwrap()
@@ -271,6 +271,12 @@ class TxtParserTest : ParserTestBase() {
 class MarkdownParserTest : ParserTestBase() {
 
     @Test fun splitsAtH1WithInlineEmphasis() {
+        // MR-4 (Moon+ Md copy): the first H1 is the book's
+        // title AND a titled chapter in its own right — a
+        // titled chapter is emitted even when its blocks are
+        // empty (two H1s in a row keep the first). The split
+        // below therefore lands THREE chapters; the emphasis
+        // claim rides on Chapter One's blocks, as before.
         val md = """
             # My Book
 
@@ -289,8 +295,15 @@ class MarkdownParserTest : ParserTestBase() {
         val (staged, work) = stage("book.md", md.toByteArray())
         val parsed = MarkdownParser().parse(staged, work) {}.unwrap()
         assertEquals("My Book", parsed.title)
-        assertEquals(2, parsed.chapters.size)
-        val blocks = firstChapterBlocks(parsed)
+        assertEquals(3, parsed.chapters.size)
+        assertEquals(
+            listOf("My Book", "Chapter One", "Chapter Two"),
+            parsed.chapters.map { it.title }
+        )
+        val chapterOneFile = File(
+            parsed.chaptersDir, parsed.chapters[1].contentFileName
+        )
+        val blocks = json.decodeChapter(chapterOneFile.readText()).blocks
         val paragraph = blocks.filterIsInstance<ChapterBlock.Paragraph>()
             .first { it.text.contains("bright") }
         assertTrue(paragraph.spans.any { it.bold && it.text.contains("very") })

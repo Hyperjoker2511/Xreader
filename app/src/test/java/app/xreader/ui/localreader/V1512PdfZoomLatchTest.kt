@@ -152,8 +152,12 @@ class V1512PdfZoomLatchTest {
 
     @Test
     fun `production pager and cells use the derived rules`() {
+        // v1.7 OE: the PDF surface moved into the core reader
+        // (PdfDocumentReader.kt is deleted); the census reads
+        // its successor, ui/reader/PdfPagesSurface.kt — every
+        // pinned string below was re-verified against it.
         val reader = sourceFile(
-            "app/src/main/java/app/xreader/ui/localreader/PdfDocumentReader.kt"
+            "app/src/main/java/app/xreader/ui/reader/PdfPagesSurface.kt"
         ).readText()
         // P3: scroll-enable is the derivation, not the latch.
         assertTrue(reader.contains("userScrollEnabled = pagerScrollEnabled"))

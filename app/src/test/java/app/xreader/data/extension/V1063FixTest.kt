@@ -290,7 +290,7 @@ class V1063FixTest {
     fun `image generation cascades past a quota 429`() = runBlocking {
         val transport = FakeTransport { request ->
             when {
-                request.url.contains("gemini-3.1-flash-image") ->
+                request.url.contains("gemini-3.1-flash-lite-image") ->
                     AppResult.Ok(FakeTransport.response(429, quotaBody))
                 else -> FakeTransport.ok(imageBody)
             }
@@ -299,7 +299,7 @@ class V1063FixTest {
         assertTrue("expected Ok, got $result", result is AppResult.Ok)
         assertEquals(2, transport.requests.size)
         assertTrue(
-            transport.requests[1].url.contains("gemini-2.5-flash-image")
+            transport.requests[1].url.contains("gemini-nano-banana-2.1")
         )
     }
 

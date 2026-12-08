@@ -94,23 +94,34 @@ class V1510ControlOptionsTest {
             ?: error("source file not found: $name")
     }
 
+    private fun sourceFilePath(pathFromMain: String): File {
+        val candidates = listOf(
+            File("src/main/java/app/xreader/$pathFromMain"),
+            File("app/src/main/java/app/xreader/$pathFromMain")
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("source file not found: $pathFromMain")
+    }
+
     @Test
     fun `volume key turning is served to both readers by the comfort host`() {
-        // The audit: ReaderComforts' LocalReaderComfortHost
-        // owns the volume keys, and BOTH readers wrap their
-        // content in it (EPUB in EpubBookReader, PDF inside
-        // PdfDocumentReader's Scaffold content) — no G2 build
-        // was needed here; this census keeps it true.
-        val epubText = sourceFile("EpubBookReader.kt").readText()
-        assertTrue(epubText.contains("LocalReaderComfortHost("))
-        assertTrue(epubText.contains("onVolumeKeyTurn"))
-
-        val pdfText = sourceFile("PdfDocumentReader.kt").readText()
-        assertTrue(pdfText.contains("LocalReaderComfortHost("))
-        assertTrue(pdfText.contains("onVolumeKeyTurn"))
+        // The audit, re-seated after v1.7 OE deleted the two
+        // local readers (EpubBookReader / PdfDocumentReader):
+        // the ONE core reader serves both formats through the
+        // tree's single VolumeKeyTurn registry — the text road
+        // registers the handler directly in ReaderScreen, and
+        // the PDF road is wrapped in ReaderComforts'
+        // LocalReaderComfortHost (its onVolumeTurn door),
+        // which registers the same handler. This census keeps
+        // both halves true.
+        val readerText = sourceFilePath("ui/reader/ReaderScreen.kt").readText()
+        assertTrue(readerText.contains("VolumeKeyTurn.handler"))
+        assertTrue(readerText.contains("LocalReaderComfortHost("))
+        assertTrue(readerText.contains("onVolumeTurn"))
 
         val hostText = sourceFile("ReaderComforts.kt").readText()
         assertTrue(hostText.contains("volumeKeyTurn"))
+        assertTrue(hostText.contains("VolumeKeyTurn.handler"))
 
         // Both formats carry the setting.
         val prefsText = sourceFile("LocalReaderPrefs.kt").readText()

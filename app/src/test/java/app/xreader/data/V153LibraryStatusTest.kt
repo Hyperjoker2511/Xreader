@@ -211,7 +211,7 @@ class V153LibraryStatusTest {
         assertEquals(
             listOf(
                 "All", "Favourites", "Downloaded", "Behind on",
-                "Reading", "On-Hold", "Plan to Read", "Completed",
+                "Reading", "On-Hold", "Plan to read", "Completed",
                 "Dropped"
             ),
             chips.map { it.name }

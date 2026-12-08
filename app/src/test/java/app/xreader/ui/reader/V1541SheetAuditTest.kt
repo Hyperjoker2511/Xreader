@@ -64,13 +64,37 @@ class V1541SheetAuditTest {
 
     @Test
     fun `epub sheet opens the wheel through two full width buttons`() {
-        val source = sourceFile("ui/localreader/EpubBookReader.kt").readText()
-        assertEquals(
-            2, occurrences(source, "PickExactColourButton(")
-        )
-        assertFalse(source.contains("Text(\"Exact colour…\")"))
-        assertTrue(source.contains("onClick = { wheelFor = \"text\" }"))
-        assertTrue(source.contains("onClick = { wheelFor = \"page\" }"))
+        // v1.7 OE deleted the EPUB sheet with the river
+        // (EpubBookReader.kt is gone): there is ONE reader
+        // sheet now — the core ReaderSheets above, whose two
+        // doors the novel-sheet census pins. What survives of
+        // this census is its negative half, at full strength:
+        // the old hidden chip entry exists NOWHERE in the UI
+        // tree, and no second sheet anywhere opens the wheel —
+        // PickExactColourButton call sites live only in the
+        // one sheet (the definition in ColourWheelPicker.kt
+        // aside).
+        val uiRoot = sourceFile("ui/reader/ReaderSheets.kt").parentFile
+            .parentFile
+        val ktFiles = uiRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
+        assertTrue("census must see the UI tree", ktFiles.size > 50)
+        for (file in ktFiles) {
+            val text = file.readText()
+            assertFalse(
+                "the hidden chip entry stays gone (${file.name})",
+                text.contains("Text(\"Exact colour…\")")
+            )
+            if (file.name != "ReaderSheets.kt" &&
+                file.name != "ColourWheelPicker.kt"
+            ) {
+                assertEquals(
+                    "no second wheel door (${file.name})",
+                    0, occurrences(text, "PickExactColourButton(")
+                )
+            }
+        }
     }
 
     @Test
