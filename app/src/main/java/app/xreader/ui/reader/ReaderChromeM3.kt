@@ -5,7 +5,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,21 +23,13 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,48 +48,48 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.xreader.data.prefs.M3ReaderChrome
-import app.xreader.domain.reader.WpmEstimator
 
 /**
- * Code 121 (design §3.6 R28 / S14, §8 Q3): the ONE reader
- * chrome family in the Material 3 design, for every format
- * (text S9, PDF Pages S10, PDF Reflow S11, CBZ S12).
+ * The Material 3 reader chrome — Dec-7 update (§B declutter,
+ * Goldfish C-11…C-14 + the owner's Q4 answer):
  *
- *  - A small top app bar on the scheme's `surface` ABOVE the
- *    page (never translucent over it): back, the book title
- *    (titleMedium), the chapter line beneath it (bodySmall),
- *    a bookmark toggle, and an overflow menu (Go to chapter ·
- *    Book page · Share — the last two render only when the
- *    host supplies the door; ReaderScreen supplies neither
- *    today, see the build log deviation D-121-W5-3).
- *  - At the bottom, the HorizontalFloatingToolbar
- *    (standard colours = surfaceContainerHigh, the component's
- *    own extraLarge container shape): Contents · Search ·
- *    Listen · Settings, the PDF page chip (S10) and the Reflow
- *    toggle (S10/S11) where a PDF is open. The seek slider
- *    rides as the chrome's second row when the toolbar is
- *    expanded, with the position line above it in labelMedium
- *    tabular figures ("Chapter 1 of 13 · 18% · ≈52 min in
- *    chapter · ≈6 h in book"); previous/next chapter are the
- *    toolbar's leading/trailing end buttons in that same
- *    expanded state. Tapping the expand toggle collapses the
- *    toolbar to its action row and hides the seek row.
- *  - Q3: there is NO docked-form alternative. The
- *    [chromeStyle] argument is retained only so existing call
- *    sites compile; the M3 path IGNORES it — the floating
- *    toolbar is the one chrome form in every format.
+ *  - The page is bare while reading. On the centre tap the
+ *    chrome is exactly three pieces:
+ *    1. a slim top strip — Back · the chapter title on ONE
+ *       line · Bookmark. No overflow ⋮ (its Go-to-chapter is
+ *       the Chapters sheet's new jump field, its Book page
+ *       door is a long-press on this title plus the Chapters
+ *       sheet header, and its Share was a duplicate of the
+ *       book page's share — the payload was the book title as
+ *       plain text, which the book page's share covers with
+ *       title + author — so the duplicate door is removed);
+ *    2. one slim seek strip — Previous chapter · slider ·
+ *       Next chapter, with ONE quiet position line
+ *       ("Chapter n of N · %"); the PDF page chip and the PDF
+ *       mode tile ride its right end, as before. The old
+ *       separate progress pill is deleted; the time estimates
+ *       moved into the Chapters sheet header and the Listen
+ *       sheet;
+ *    3. one floating dock of FIVE labelled actions —
+ *       Chapters · Translate · Listen · Ask AI · Settings
+ *       (Ask AI keeps its dock seat per the owner's Q4 answer;
+ *       Focus is the one tile that moved, into the settings
+ *       sheet's Options tab; in-book Search likewise lives
+ *       behind the Options tab's "Search in this book" door).
+ *  - CBZ page world: the text doors stay away (no text to
+ *    serve them) — the dock carries Settings alone, as the
+ *    shipped gating had it.
  *  - Chrome appears/vanishes with the page tap (the host owns
- *    [visible]) and moves on effect specs only — chrome never
- *    bounces over a page (§2.4). Colours are the scheme's;
- *    the page keeps the reader-local palette (§2.1.3).
- *  - Behaviour is unchanged from the shipped chrome: the same
- *    doors, counters and gating (CBZ page world hides the text
- *    doors, time estimates only when the chapter has timed
- *    words, the slider previews on drag and jumps on release).
+ *    [visible]) and moves on effect specs only.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalFoundationApi::class
+)
 @Composable
 fun M3ReaderChromeBar(
     visible: Boolean,
@@ -105,9 +100,6 @@ fun M3ReaderChromeBar(
     chapterCount: Int,
     chapterOwnNumber: Float? = null,
     bookFraction: Float,
-    minutesLeftInChapter: Int,
-    minutesLeftInBook: Int,
-    showTimeEstimates: Boolean = true,
     bookmarked: Boolean,
     hasPrevious: Boolean,
     hasNext: Boolean,
@@ -118,36 +110,29 @@ fun M3ReaderChromeBar(
     onSeekFraction: (Float) -> Unit,
     onOpenToc: () -> Unit,
     onOpenListen: () -> Unit,
-    onOpenFocus: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAi: () -> Unit,
-    onOpenSearch: () -> Unit = {},
+    /** §B/C-13: the dock's Translate door — whole-chapter
+     * translation through the existing chapter-translate
+     * pipeline, wired by the host. */
+    onOpenTranslate: () -> Unit = {},
     pdfPageLabel: String? = null,
     pdfModeLabel: String? = null,
     onTogglePdfMode: () -> Unit = {},
     cbzPageLabel: String? = null,
-    /** S10: tapping the PDF page chip opens the page grid
-     * sheet. Null hides the chip's action (the chip still
-     * shows the position). */
+    /** Tapping the PDF page chip (on the seek strip's right
+     * end) opens the page grid sheet. */
     onOpenPageGrid: (() -> Unit)? = null,
-    /** Overflow doors the host may supply (S14). Null = the
-     * door does not exist for this host and is not rendered —
-     * no dead menu items. */
+    /** The Book page door: a long-press on the top strip's
+     * title (and the Chapters sheet header). Null = the host
+     * supplies no door and the long-press does nothing. */
     onOpenBookPage: (() -> Unit)? = null,
-    onShare: (() -> Unit)? = null,
-    /** S22's door, kept on the toolbar beside Settings: the
-     * focus timer is reader chrome, not a settings row. */
-    showFocusDoor: Boolean = true,
     onTopBarHeight: (Int) -> Unit = {},
     onBottomBarHeight: (Int) -> Unit = {}
 ) {
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val effectsOffset =
         MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.unit.IntOffset>()
-    var overflowOpen by remember { mutableStateOf(false) }
-    // The toolbar's expanded state: expanded shows the
-    // prev/next end buttons and the seek second row.
-    var seekExpanded by remember { mutableStateOf(true) }
     val positionLine = buildString {
         when {
             pdfPageLabel != null -> append(pdfPageLabel)
@@ -159,12 +144,6 @@ fun M3ReaderChromeBar(
             )
         }
         append(" · ${(bookFraction * 100).toInt()}%")
-        if (showTimeEstimates) {
-            append(
-                " · ≈${WpmEstimator.formatMinutes(minutesLeftInChapter)} in chapter" +
-                    " · ≈${WpmEstimator.formatMinutes(minutesLeftInBook)} in book"
-            )
-        }
     }
     Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -174,20 +153,22 @@ fun M3ReaderChromeBar(
         ) {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            bookTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1
+                    // One line only: the chapter title. The book
+                    // title lives in the Chapters sheet header;
+                    // a long-press here is the second Book page
+                    // door (§B row 14).
+                    Box(
+                        Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = { onOpenBookPage?.invoke() }
                         )
-                        if (chapterTitle.isNotBlank()) {
-                            Text(
-                                chapterTitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
+                    ) {
+                        Text(
+                            chapterTitle.ifBlank { bookTitle },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 },
                 navigationIcon = {
@@ -203,39 +184,6 @@ fun M3ReaderChromeBar(
                                 else Icons.Filled.BookmarkBorder,
                                 if (bookmarked) "Remove bookmark" else "Bookmark here",
                                 tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                    IconButton(onClick = { overflowOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, "More")
-                    }
-                    DropdownMenu(
-                        expanded = overflowOpen,
-                        onDismissRequest = { overflowOpen = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Go to chapter") },
-                            onClick = {
-                                overflowOpen = false
-                                onOpenToc()
-                            }
-                        )
-                        if (onOpenBookPage != null) {
-                            DropdownMenuItem(
-                                text = { Text("Book page") },
-                                onClick = {
-                                    overflowOpen = false
-                                    onOpenBookPage()
-                                }
-                            )
-                        }
-                        if (onShare != null) {
-                            DropdownMenuItem(
-                                text = { Text("Share") },
-                                onClick = {
-                                    overflowOpen = false
-                                    onShare()
-                                }
                             )
                         }
                     }
@@ -263,32 +211,20 @@ fun M3ReaderChromeBar(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (seekExpanded) {
-                    // The toolbar's second row: the position
-                    // line over the seek slider, in the same
-                    // tonal family as the toolbar itself.
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface
+                // The seek strip: prev · (quiet line + slider) ·
+                // next, with the PDF page chip / mode tile on
+                // its right end.
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        M3SeekRow(
-                            positionLine = positionLine,
-                            bookFraction = bookFraction,
-                            onSeekFraction = onSeekFraction,
-                            modifier = Modifier.padding(
-                                horizontal = 16.dp, vertical = 8.dp
-                            )
-                        )
-                    }
-                }
-                HorizontalFloatingToolbar(
-                    expanded = seekExpanded,
-                    colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                        toolbarContainerColor =
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                    ),
-                    leadingContent = {
                         IconButton(
                             onClick = onPreviousChapter,
                             enabled = hasPrevious
@@ -298,44 +234,87 @@ fun M3ReaderChromeBar(
                                 "Previous chapter"
                             )
                         }
-                    },
-                    trailingContent = {
+                        M3SeekColumn(
+                            positionLine = positionLine,
+                            bookFraction = bookFraction,
+                            onSeekFraction = onSeekFraction,
+                            modifier = Modifier.weight(1f)
+                        )
                         IconButton(onClick = onNextChapter, enabled = hasNext) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowForward,
                                 "Next chapter"
                             )
                         }
-                    },
-                    content = {
-                        M3ChromeActions(
-                            cbzPageLabel = cbzPageLabel,
-                            pdfPageLabel = pdfPageLabel,
-                            pdfModeLabel = pdfModeLabel,
-                            seekExpanded = seekExpanded,
-                            showFocusDoor = showFocusDoor,
-                            onOpenToc = onOpenToc,
-                            onOpenSearch = onOpenSearch,
-                            onOpenListen = onOpenListen,
-                            onOpenAi = onOpenAi,
-                            onOpenFocus = onOpenFocus,
-                            onTogglePdfMode = onTogglePdfMode,
-                            onOpenPageGrid = onOpenPageGrid,
-                            onToggleSeekExpanded = { seekExpanded = !seekExpanded },
-                            onOpenSettings = onOpenSettings
+                        if (pdfPageLabel != null) {
+                            AssistChip(
+                                onClick = { onOpenPageGrid?.invoke() },
+                                label = { Text(pdfPageLabel) }
+                            )
+                        }
+                        if (pdfModeLabel != null) {
+                            IconButton(onClick = onTogglePdfMode) {
+                                Icon(Icons.Filled.Description, pdfModeLabel)
+                            }
+                        }
+                    }
+                }
+                // The five-action dock.
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (cbzPageLabel == null) {
+                            M3DockAction(
+                                icon = Icons.Filled.List,
+                                label = "Chapters",
+                                onClick = onOpenToc,
+                                modifier = Modifier.weight(1f)
+                            )
+                            M3DockAction(
+                                icon = Icons.Filled.Translate,
+                                label = "Translate",
+                                onClick = onOpenTranslate,
+                                modifier = Modifier.weight(1f)
+                            )
+                            M3DockAction(
+                                icon = Icons.Filled.Headphones,
+                                label = "Listen",
+                                onClick = onOpenListen,
+                                modifier = Modifier.weight(1f)
+                            )
+                            M3DockAction(
+                                icon = Icons.Filled.AutoAwesome,
+                                label = "Ask AI",
+                                onClick = onOpenAi,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        M3DockAction(
+                            icon = Icons.Filled.Settings,
+                            label = "Settings",
+                            onClick = onOpenSettings,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                )
+                }
             }
         }
     }
 }
 
-/** The seek second row: the position line (labelMedium,
- * tabular figures) over the stock slider — drag previews,
- * the jump lands on release (the shipped contract). */
+/** The seek strip's middle: the ONE quiet position line
+ * (labelMedium, tabular figures) over the stock slider — drag
+ * previews, the jump lands on release (the shipped contract). */
 @Composable
-private fun M3SeekRow(
+private fun M3SeekColumn(
     positionLine: String,
     bookFraction: Float,
     onSeekFraction: (Float) -> Unit,
@@ -346,7 +325,7 @@ private fun M3SeekRow(
     LaunchedEffect(bookFraction) {
         if (!sliderDragging) sliderFraction = bookFraction
     }
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier) {
         Text(
             positionLine,
             style = TextStyle(
@@ -373,75 +352,33 @@ private fun M3SeekRow(
     }
 }
 
-/** The toolbar's action row — the same doors and gating as
- * the shipped chrome: Contents · Search · Listen · Ask AI
- * in the text world, the PDF page chip + Reflow toggle in
- * a PDF's world, then Focus · seek expand · Settings. Focus
- * rides in every world (Patch B gap 23), CBZ included.
- * Code 124 (A7 + the owner's feature-parity rule): Ask AI
- * is a visible chrome door here, as it is in Nocturne's
- * chrome — never in the overflow menu. (The 121 note that
- * this design carries no AI door is superseded.) */
+/** One labelled dock action: icon over a small label — the
+ * owner's plain-words rule (a dock tile says what it is). */
 @Composable
-private fun M3ChromeActions(
-    cbzPageLabel: String?,
-    pdfPageLabel: String?,
-    pdfModeLabel: String?,
-    seekExpanded: Boolean,
-    showFocusDoor: Boolean,
-    onOpenToc: () -> Unit,
-    onOpenSearch: () -> Unit,
-    onOpenListen: () -> Unit,
-    onOpenAi: () -> Unit,
-    onOpenFocus: () -> Unit,
-    onTogglePdfMode: () -> Unit,
-    onOpenPageGrid: (() -> Unit)?,
-    onToggleSeekExpanded: () -> Unit,
-    onOpenSettings: () -> Unit
+private fun M3DockAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    if (cbzPageLabel == null) {
-        IconButton(onClick = onOpenToc) {
-            Icon(Icons.Filled.List, "Contents")
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
+        ) {
+            Icon(icon, label)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
         }
-        IconButton(onClick = onOpenSearch) {
-            Icon(Icons.Filled.Search, "Search")
-        }
-        IconButton(onClick = onOpenListen) {
-            Icon(Icons.Filled.Headphones, "Listen")
-        }
-        IconButton(onClick = onOpenAi) {
-            Icon(Icons.Filled.AutoAwesome, "Ask AI")
-        }
-    }
-    if (pdfPageLabel != null) {
-        AssistChip(
-            onClick = { onOpenPageGrid?.invoke() },
-            label = { Text(pdfPageLabel) }
-        )
-    }
-    if (pdfModeLabel != null) {
-        IconButton(onClick = onTogglePdfMode) {
-            Icon(Icons.Filled.Description, pdfModeLabel)
-        }
-    }
-    // Patch B (gap 23): the Focus door shows in EVERY world,
-    // including the CBZ/CBR page world — Nocturne renders its
-    // Focus tile unconditionally, and the host's focus sheet
-    // (ReaderScreen's ActiveSheet.FOCUS) is format-agnostic.
-    // The text-only doors above (Contents · Search · Listen ·
-    // Ask AI) stay CBZ-gated; Focus is not one of them.
-    if (showFocusDoor) {
-        IconButton(onClick = onOpenFocus) {
-            Icon(Icons.Filled.Timer, "Focus timer")
-        }
-    }
-    IconButton(onClick = onToggleSeekExpanded) {
-        Icon(
-            if (seekExpanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-            if (seekExpanded) "Hide position" else "Show position"
-        )
-    }
-    IconButton(onClick = onOpenSettings) {
-        Icon(Icons.Filled.Settings, "Settings")
     }
 }

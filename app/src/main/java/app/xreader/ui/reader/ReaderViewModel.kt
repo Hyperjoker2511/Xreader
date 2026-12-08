@@ -303,6 +303,17 @@ data class ReaderUiState(
     /** True when the text on screen is the RAW translation, not the
      * book's own text (Phase 5). The original is never overwritten. */
     val showingTranslation: Boolean = false,
+    /** Dec-7 update (§D3, Goldfish C-20): the one-shot achievement
+     * toast line for the reader — set from a settle result's
+     * newAchievements at BOTH settle sites, consumed by the screen
+     * after it shows. Null = no toast. */
+    val achievementToast: String? = null,
+    /** Dec-7 update (§D3): private (Incognito) reading suppresses
+     * the achievement toast — Incognito keeps no stats. No
+     * Incognito entry point exists in the tree yet, so nothing
+     * sets this today; the guard stands ready at the publish
+     * site and defaults to ordinary reading. */
+    val incognitoReading: Boolean = false,
     /** v1.0.6 (W3.4): one-shot plain note when this book's source
      * reads through the browser view — shown once per source per
      * session via the reader's transient notice, then consumed. */
@@ -4846,7 +4857,12 @@ class ReaderViewModel(
         }
         // Phase 6: pay out EXP for what was just recorded (the
         // settle is idempotent — re-entry changes nothing).
-        runCatching { container.expService.settle() }
+        // Dec-7 update (§D3, C-20): the result is no longer
+        // discarded — its new achievements surface as the
+        // reader's one quiet toast.
+        publishSettleAchievements(
+            runCatching { container.expService.settle() }.getOrNull()
+        )
         // A new segment begins with the next chapter load.
         finishedChapterIds.clear()
         completedSessionWords = 0L
@@ -4966,7 +4982,13 @@ class ReaderViewModel(
                 }
                 if (snapshot != null) {
                     container.sessionRecorder.record(sessionBookId, snapshot)
-                    runCatching { container.expService.settle() }
+                    // Dec-7 update (§D3, C-20): the second settle
+                    // site surfaces its achievements the same way
+                    // as the first — one toast per settle.
+                    publishSettleAchievements(
+                        runCatching { container.expService.settle() }
+                            .getOrNull()
+                    )
                 }
             }
         }
@@ -5160,6 +5182,58 @@ class ReaderViewModel(
                     stateNow.chapterIndex,
                     stateNow.positionOffset,
                     stateNow.chapterFraction
+                )
+            }
+        }
+    }
+
+    /**
+     * Dec-7 update (§D3, Goldfish C-20): turn one settle's result
+     * into the reader's achievement toast — ONE line per settle,
+     * naming the first unlock and "+N more" when a settle unlocked
+     * several (the Profile shelf carries the rest). Suppressed in
+     * Incognito (no stats are kept there). EXP, levels and the
+     * achievement set themselves are untouched.
+     */
+    private fun publishSettleAchievements(
+        result: app.xreader.data.game.ExpService.SettleResult?
+    ) {
+        val unlocked = result?.newAchievements.orEmpty()
+        if (unlocked.isEmpty()) return
+        if (_state.value.incognitoReading) return
+        val firstName = app.xreader.domain.game.Achievements.ALL
+            .firstOrNull { it.id == unlocked.first() }?.title
+            ?: unlocked.first()
+        val line = if (unlocked.size > 1) {
+            "Achievement unlocked — $firstName · +${unlocked.size - 1} more"
+        } else {
+            "Achievement unlocked — $firstName"
+        }
+        _state.value = _state.value.copy(achievementToast = line)
+    }
+
+    /** The screen calls this once the toast has shown. */
+    fun consumeAchievementToast() {
+        if (_state.value.achievementToast != null) {
+            _state.value = _state.value.copy(achievementToast = null)
+        }
+    }
+
+    /**
+     * Dec-7 update (§C, Goldfish C-16): the plate colour filter's
+     * write door for the settings sheet's Theme tab. This is the
+     * per-book EPUB plate filter (LocalReaderPrefs epubSettings —
+     * the same stored value the plate viewer reads), NOT
+     * [ReaderConfig.imageMode]: the two are different settings
+     * with different homes (filter → Theme, imageMode → Layout).
+     */
+    fun setPlateFilter(filter: app.xreader.ui.localreader.EpubPlateFilter) {
+        _plateFilter.value = filter
+        viewModelScope.launch {
+            runCatching {
+                val current = localReaderPrefs.epubSettings(bookId).first()
+                localReaderPrefs.saveEpub(
+                    bookId, current.copy(plateFilter = filter)
                 )
             }
         }

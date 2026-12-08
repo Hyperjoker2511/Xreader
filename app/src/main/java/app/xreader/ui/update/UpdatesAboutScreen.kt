@@ -68,7 +68,6 @@ fun UpdatesAboutScreen(
     onBack: () -> Unit,
     onCheckNow: () -> Unit,
     onAutoCheckChange: (Boolean) -> Unit,
-    onOpenWhatsNew: () -> Unit,
     onOpenAbout: () -> Unit,
     onUpdateNow: () -> Unit,
     onInstall: () -> Unit,
@@ -77,15 +76,14 @@ fun UpdatesAboutScreen(
     // Code 121 (R38): under Material 3 this page is a list of
     // M3 rows — Check for updates (with the last-checked line),
     // the Auto-check switch, the update state (S36's card lives
-    // here too when present), and doors to What's New and
-    // About. The Nocturne form below is untouched.
+    // here too when present), and a door to About. The
+    // Nocturne form below is untouched.
     if (app.xreader.ui.theme.isM3FamilyDesign()) {
         UpdatesAboutScreenM3(
             state = state,
             onBack = onBack,
             onCheckNow = onCheckNow,
             onAutoCheckChange = onAutoCheckChange,
-            onOpenWhatsNew = onOpenWhatsNew,
             onOpenAbout = onOpenAbout,
             onUpdateNow = onUpdateNow,
             onInstall = onInstall,
@@ -132,19 +130,9 @@ fun UpdatesAboutScreen(
                 }
             }
         )
-        if (state.release != null) {
-            UpdateRow(
-                icon = Icons.Filled.NewReleases,
-                title = "What's new in ${state.release.version}",
-                subtitle = "Read the release notes and update",
-                onClick = onOpenWhatsNew,
-                trailing = { Chevron() }
-            )
-        }
         // v1.5.42: the direct action lives HERE too —
         // Update / Install per phase, on the same
-        // manager state as the card, not only a link
-        // onward to the What's New screen.
+        // manager state as the card.
         // v1.7 Patch 1 (item 4): "Update now" is ALWAYS
         // here, not only once a release is known — with
         // none known yet it runs the same check the
@@ -324,7 +312,6 @@ private fun UpdatesAboutScreenM3(
     onBack: () -> Unit,
     onCheckNow: () -> Unit,
     onAutoCheckChange: (Boolean) -> Unit,
-    onOpenWhatsNew: () -> Unit,
     onOpenAbout: () -> Unit,
     onUpdateNow: () -> Unit,
     onInstall: () -> Unit,
@@ -476,15 +463,6 @@ private fun UpdatesAboutScreenM3(
                     )
                 }
             )
-            if (state.release != null) {
-                M3UpdateRow(
-                    icon = Icons.Filled.NewReleases,
-                    title = "What's new in ${state.release.version}",
-                    subtitle = "Read the release notes and update",
-                    onClick = onOpenWhatsNew,
-                    trailing = { Chevron() }
-                )
-            }
 
             androidx.compose.material3.HorizontalDivider(
                 Modifier.padding(vertical = 8.dp)
@@ -529,15 +507,6 @@ private fun UpdatesAboutScreenM3(
                 title = "Licence",
                 subtitle = "MIT Licence — and the libraries inside",
                 onClick = onOpenAbout,
-                trailing = { Chevron() }
-            )
-            M3UpdateRow(
-                icon = Icons.Filled.NewReleases,
-                title = "What's new",
-                subtitle = state.release?.let {
-                    "What's new in ${it.version}"
-                } ?: "Release notes for this version",
-                onClick = onOpenWhatsNew,
                 trailing = { Chevron() }
             )
             Spacer(

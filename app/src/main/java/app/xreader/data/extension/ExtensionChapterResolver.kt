@@ -17,6 +17,7 @@ import app.xreader.data.extension.player.MihonSourceAdapter
 import app.xreader.data.files.BookStorage
 import app.xreader.data.parse.ZipPaths
 import app.xreader.domain.content.ChapterContent
+import android.graphics.BitmapFactory
 import app.xreader.extensionapi.SourceChapter
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -504,14 +505,30 @@ class ExtensionChapterFetcher(
             // had the parsed document); other kinds go through the
             // fragment converter here. (Order preserved from the
             // pre-image code: the engine's conversion wins first.)
+            // §E3: with no storage there is no fragment clone or
+            // image pass to clean, but Layer 2 (block stage) still
+            // applies — this is a fetched chapter, never a local
+            // book. A breaker trip here keeps the content exactly
+            // as converted (nothing else was removed).
             (handle.source as? DeclarativeSource)?.contentOf(candidate.locator)
-                ?.let { return it }
+                ?.let {
+                    return finishCleaning(
+                        it, candidate,
+                        ChapterFurnitureCleaner.Layer1Result.NONE,
+                        emptyMap(), restore = null
+                    )
+                }
             val looksHtml = html.trimStart().take(64).contains('<')
-            return if (looksHtml) {
+            val raw = if (looksHtml) {
                 HtmlToContent.fromFragment(html, handle.source.baseUrl)
             } else {
                 HtmlToContent.plainTextFallback(html)
             }
+            return finishCleaning(
+                raw, candidate,
+                ChapterFurnitureCleaner.Layer1Result.NONE,
+                emptyMap(), restore = null
+            )
         }
         val looksHtml = html.trimStart().take(64).contains('<')
         if (!looksHtml) return HtmlToContent.plainTextFallback(html)
@@ -581,23 +598,139 @@ class ExtensionChapterFetcher(
         } else {
             readImageFailureRecord(failureFile)
         }
+        // §E3 Layer 1 (fragment stage): furniture elements are
+        // stripped from the prepared clone — the same clone the
+        // lazy-image promotion above already worked on — BEFORE
+        // the image pass, so furniture images are never even
+        // downloaded. A pristine clone is kept: if the 5%
+        // circuit-breaker trips after conversion, the chapter is
+        // rebuilt from it untouched (the chapter wins).
+        val pristineDoc = workDoc.clone()
+        val layer1 = ChapterFurnitureCleaner.stripFurniture(workDoc)
         val pass = downloadImages(
             handle, workDoc.html(), base, store, workDoc,
             skipUrls = recordedFailures
         )
+        val content = convertWithPass(
+            workDoc, pass, store, base, failureFile, candidate.locator
+        )
+        // §E3 Layer 2 (block stage) + the circuit-breaker. This
+        // runs BEFORE the user's own cleaner rules (applyCleaners
+        // is called by fetch() on what contentOf returns) — user
+        // rules keep working exactly as today, after E3.
+        return finishCleaning(
+            content, candidate, layer1, pass.furnitureByClass
+        ) {
+            val restorePass = downloadImages(
+                handle, pristineDoc.html(), base, store, pristineDoc,
+                skipUrls = recordedFailures, applyImageRule = false
+            )
+            convertWithPass(
+                pristineDoc, restorePass, store, base,
+                failureFile, candidate.locator
+            )
+        }
+    }
+
+    /** One image pass → converted content: failed genuine images
+     * bind to the shared placeholder (v1.5.4 WS-5) and refresh
+     * the failure record; furniture-skipped images bind NOTHING —
+     * the resolver returns null for them, so the converter emits
+     * no block at all (nothing failed; there was nothing to
+     * show). */
+    private fun convertWithPass(
+        doc: Document,
+        pass: ImagePassResult,
+        store: BookStorage,
+        base: String,
+        failureFile: File,
+        locator: String
+    ): ChapterContent {
         val imageNames = pass.stored.toMutableMap()
         if (pass.failed.isNotEmpty()) {
             ensurePlaceholderImage(store)
             for (url in pass.failed) {
                 imageNames[url] = PlaceholderImage.FILE_NAME
             }
-            writeImageFailureRecord(failureFile, candidate.locator, pass.failed)
+            writeImageFailureRecord(failureFile, locator, pass.failed)
         } else if (failureFile.exists()) {
             runCatching { failureFile.delete() }
         }
-        return HtmlToContent.fromDocument(workDoc, base) { src ->
+        return HtmlToContent.fromDocument(doc, base) { src ->
             resolveImageKey(src, base)?.let { key -> imageNames[key] }
         }
+    }
+
+    /**
+     * §E3's finish line for one fetched chapter: run Layer 2 +
+     * the circuit-breaker over [content] (with Layer 1's and the
+     * image pass's counts folded into the breaker's totals),
+     * record the outcome in [ChapterCleaningLog] for Diagnostics,
+     * and — on a breaker trip — return [restore]'s untouched
+     * rebuild instead (or [content] itself on roads where nothing
+     * else was removed, where unchanged IS untouched). A trip is
+     * also recorded in the session's problem history
+     * ([DiagnosticLog]): when in doubt, the chapter wins, and it
+     * says so where problems are reported.
+     */
+    private suspend fun finishCleaning(
+        content: ChapterContent,
+        candidate: ChapterCandidate,
+        layer1: ChapterFurnitureCleaner.Layer1Result,
+        furnitureImageCounts: Map<FurnitureClass, Int>,
+        restore: (suspend () -> ChapterContent)?
+    ): ChapterContent {
+        val outcome = ChapterFurnitureCleaner.cleanBlocks(
+            content, layer1, furnitureImageCounts
+        )
+        if (!outcome.breakerTripped) {
+            if (outcome.removedTotal > 0) {
+                ChapterCleaningLog.record(
+                    ChapterCleaningReport(
+                        bookId = bookId,
+                        chapterKey = candidate.locator,
+                        totalBlocks = outcome.totalBlocks,
+                        removedByClass = mergeCounts(
+                            layer1.counts, furnitureImageCounts,
+                            outcome.counts
+                        )
+                    )
+                )
+            }
+            return outcome.content
+        }
+        val attempted = mergeCounts(
+            layer1.counts, furnitureImageCounts, outcome.attemptedCounts
+        )
+        ChapterCleaningLog.record(
+            ChapterCleaningReport(
+                bookId = bookId,
+                chapterKey = candidate.locator,
+                totalBlocks = outcome.totalBlocks,
+                removedByClass = emptyMap(),
+                attemptedByClass = attempted,
+                breakerTripped = true
+            )
+        )
+        DiagnosticLog.record(
+            "Chapter cleaning",
+            "Kept a chapter exactly as fetched: cleaning would " +
+                "have removed too much of it.",
+            "book $bookId · ${attempted.entries.joinToString(", ") { "${it.key} ×${it.value}" }}"
+        )
+        return restore?.invoke() ?: content
+    }
+
+    private fun mergeCounts(
+        vararg maps: Map<FurnitureClass, Int>
+    ): Map<FurnitureClass, Int> {
+        val merged = mutableMapOf<FurnitureClass, Int>()
+        for (map in maps) {
+            for ((kind, count) in map) {
+                merged[kind] = (merged[kind] ?: 0) + count
+            }
+        }
+        return merged
     }
 
     /** v1.5.4 (WS-5, item 22): the per-chapter failure record's
@@ -714,7 +847,11 @@ class ExtensionChapterFetcher(
         base: String,
         store: BookStorage,
         parsedDoc: Document? = null,
-        skipUrls: Set<String> = emptySet()
+        skipUrls: Set<String> = emptySet(),
+        /** §E3: false only on the circuit-breaker's restore pass
+         * — the chapter is being rebuilt exactly as fetched, so
+         * no image is classified as furniture on that pass. */
+        applyImageRule: Boolean = true
     ): ImagePassResult {
         val doc = parsedDoc ?: runCatching {
             Jsoup.parseBodyFragment(html, base)
@@ -728,6 +865,23 @@ class ExtensionChapterFetcher(
             lazyImageUrl(element)
         }.distinct().take(UrlChapterFetcher.MAX_CHAPTER_IMAGES)
         if (urls.isEmpty()) return ImagePassResult(emptyMap(), emptyList())
+        // §E3 (C-24): per-URL repeat counts in this chapter —
+        // a co-signal for the furniture classification ONLY;
+        // a repeat alone never convicts an image (scene-break
+        // divider ornaments repeat legitimately).
+        val occurrences: Map<String, Int> = if (applyImageRule) {
+            doc.select("img").mapNotNull { element ->
+                lazyImageUrl(element)
+            }.groupingBy { it }.eachCount()
+        } else {
+            emptyMap()
+        }
+        val furnitureSkipped = mutableListOf<String>()
+        val furnitureByClass = mutableMapOf<FurnitureClass, Int>()
+        fun noteFurniture(url: String, kind: FurnitureClass) {
+            furnitureSkipped += url
+            furnitureByClass[kind] = (furnitureByClass[kind] ?: 0) + 1
+        }
         // v1.2.0 (B1/B2): names are assigned UP FRONT, in page
         // order (the used-names set is order-sensitive), so the
         // fetches below can run in parallel without the result
@@ -740,6 +894,20 @@ class ExtensionChapterFetcher(
         val planned = mutableListOf<PlannedImage>()
         val stored = LinkedHashMap<String, String>()
         for (url in urls) {
+            // §E3 name class, checked before everything else —
+            // even before the failure record: a URL whose name
+            // is provably furniture (placeholder/spacer class)
+            // is never fetched, never stored and never bound to
+            // the failed-image slot; a stale failure record for
+            // it simply stops being rewritten.
+            if (applyImageRule) {
+                ChapterFurnitureCleaner.imageFurnitureClass(
+                    url, occurrences = occurrences[url] ?: 1
+                )?.let { kind ->
+                    noteFurniture(url, kind)
+                    continue
+                }
+            }
             // v1.5.4 (WS-5, item 22): a recorded failure is not
             // planned, not fetched and not name-assigned on the
             // streamed road — it falls into the failed set below
@@ -750,7 +918,34 @@ class ExtensionChapterFetcher(
             val name = ZipPaths.assetFileName(uri.path ?: url, usedNames)
             val target = File(contentDir, "img-$name")
             if (target.isFile && target.length() > 0L) {
-                stored[url] = name
+                // §E3 tiny class, for an image stored by an
+                // earlier (pre-E3 or restore) pass: provably
+                // tiny bytes already on disk are furniture too —
+                // the file is left in place (the storage sweep
+                // owns files) but it is not resolved into the
+                // chapter, so it emits no block.
+                val tinyClass = if (applyImageRule) {
+                    val size = target.length()
+                    if (size < 8 * 1024L) {
+                        val dims = decodeImageBounds(target)
+                        ChapterFurnitureCleaner.imageFurnitureClass(
+                            url,
+                            byteSize = size.toInt(),
+                            width = dims?.first,
+                            height = dims?.second,
+                            occurrences = occurrences[url] ?: 1
+                        )
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
+                if (tinyClass != null) {
+                    noteFurniture(url, tinyClass)
+                } else {
+                    stored[url] = name
+                }
             } else {
                 planned += PlannedImage(url, name, target)
             }
@@ -761,7 +956,7 @@ class ExtensionChapterFetcher(
             // limiter inside the client (60 ms) still paces the
             // starts. Every failure stays per-image.
             val semaphore = Semaphore(MAX_PARALLEL_IMAGE_FETCHES)
-            val fetched: List<Pair<String, String>?> = coroutineScope {
+            val fetched: List<ImageFetchOutcome?> = coroutineScope {
                 planned.map { image ->
                     async {
                         semaphore.withPermit {
@@ -784,12 +979,39 @@ class ExtensionChapterFetcher(
                             val okBytes = bytes?.takeIf { it.isNotEmpty() }
                             if (okBytes == null) {
                                 null
-                            } else if (
-                                writeBytesAtomic(image.target, okBytes)
-                            ) {
-                                image.url to image.name
                             } else {
-                                null
+                                // §E3 tiny class: decoded-tiny
+                                // bytes are furniture — never
+                                // written, never stored, and NOT
+                                // a failure (no slot is bound).
+                                val furnitureClass = if (applyImageRule) {
+                                    val dims = decodeImageBounds(okBytes)
+                                    ChapterFurnitureCleaner
+                                        .imageFurnitureClass(
+                                            image.url,
+                                            byteSize = okBytes.size,
+                                            width = dims?.first,
+                                            height = dims?.second,
+                                            occurrences =
+                                                occurrences[image.url] ?: 1
+                                        )
+                                } else {
+                                    null
+                                }
+                                if (furnitureClass != null) {
+                                    ImageFetchOutcome(
+                                        image.url,
+                                        furnitureClass = furnitureClass
+                                    )
+                                } else if (
+                                    writeBytesAtomic(image.target, okBytes)
+                                ) {
+                                    ImageFetchOutcome(
+                                        image.url, name = image.name
+                                    )
+                                } else {
+                                    null
+                                }
                             }
                         }
                     }
@@ -798,14 +1020,51 @@ class ExtensionChapterFetcher(
             // Deterministic result: page order, not the order
             // the parallel fetches happened to finish in.
             for (entry in fetched) {
-                if (entry != null) stored[entry.first] = entry.second
+                if (entry == null) continue
+                val kind = entry.furnitureClass
+                if (kind != null) {
+                    noteFurniture(entry.url, kind)
+                } else if (entry.name != null) {
+                    stored[entry.url] = entry.name
+                }
             }
         }
         // v1.5.4 (WS-5, item 21): whatever was collected but not
         // stored FAILED — the caller binds it to the placeholder
         // and records it; nothing is dropped silently any more.
-        val failed = urls.filter { it !in stored }
-        return ImagePassResult(stored, failed)
+        // §E3: furniture-skipped URLs are NOT failures — nothing
+        // failed, and no slot is bound for them.
+        val furnitureSet = furnitureSkipped.toSet()
+        val failed = urls.filter { it !in stored && it !in furnitureSet }
+        return ImagePassResult(stored, failed, furnitureSkipped, furnitureByClass)
+    }
+
+    /** §E3: an image's decoded dimensions (bounds only — no
+     * bitmap is allocated), or null when the payload doesn't
+     * decode as an image with known dimensions. An undecodable
+     * payload is never "provably tiny". */
+    private fun decodeImageBounds(bytes: ByteArray): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        return if (options.outWidth > 0 && options.outHeight > 0) {
+            options.outWidth to options.outHeight
+        } else {
+            null
+        }
+    }
+
+    private fun decodeImageBounds(file: File): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeFile(file.absolutePath, options)
+        return if (options.outWidth > 0 && options.outHeight > 0) {
+            options.outWidth to options.outHeight
+        } else {
+            null
+        }
     }
 
     /**
@@ -913,6 +1172,15 @@ class ExtensionChapterFetcher(
         val target: File
     )
 
+    /** §E3: one planned fetch's outcome — either it stored
+     * under [name], or its bytes convicted it as furniture
+     * ([furnitureClass]); neither means the fetch failed. */
+    private data class ImageFetchOutcome(
+        val url: String,
+        val name: String? = null,
+        val furnitureClass: FurnitureClass? = null
+    )
+
     /** The converter hands over the raw src attribute; resolve it
      * against the chapter URL exactly as the download pass's jsoup
      * resolution did, so the stored-name lookup hits. (Same helper
@@ -977,10 +1245,17 @@ class ExtensionChapterFetcher(
 
 /** v1.5.4 (WS-5, items 21–22): one image pass's outcome — the
  * stored map (resolved URL → bare file name) plus every
- * collected URL that did NOT land in it. */
+ * collected URL that did NOT land in it.
+ *
+ * §E3: [furnitureSkipped] carries the URLs the furniture rule
+ * convicted (by class in [furnitureByClass]) — they are in
+ * NEITHER [stored] nor [failed]: no block is emitted for them
+ * and no failed-image slot is bound. */
 internal class ImagePassResult(
     val stored: Map<String, String>,
-    val failed: List<String>
+    val failed: List<String>,
+    val furnitureSkipped: List<String> = emptyList(),
+    val furnitureByClass: Map<FurnitureClass, Int> = emptyMap()
 )
 
 /**

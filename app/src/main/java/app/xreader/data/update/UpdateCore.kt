@@ -36,8 +36,7 @@ import kotlinx.serialization.json.jsonObject
  *    `## What's new` section in the release body whose bullet
  *    lines are written for a normal person, NOT a changelog.
  *    The card shows at most [ReleaseParsing.MAX_SUMMARY_LINES]
- *    of those bullets and never anything else from the body;
- *    the full body is one "Read more" away, inside the app.
+ *    of those bullets and never anything else from the body.
  */
 
 /** One downloadable file attached to a GitHub release. */

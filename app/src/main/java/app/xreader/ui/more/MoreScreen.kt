@@ -51,7 +51,7 @@ import app.xreader.ui.theme.effectiveBottomPadding
 
 /**
  * Me hub (PLAN §3; v1.1.0 §5.15 Nocturne pass): identity mini-card,
- * the What's-new and heal-note banners, then the ten doors.
+ * the heal-note banner, then the ten doors.
  * Patch 7: the doors render as an Orion-style card dashboard
  * (see MeDoorCard) instead of the old one-line rows.
  *
@@ -86,19 +86,6 @@ fun MoreScreen(
     meLevel: Int = 1,
     meTitle: String = "",
     meStreak: Int = 0,
-    /** v1.0.2 (R28): one dismissible What's New note per release. */
-    whatsNewVisible: Boolean = false,
-    /** Fix batch (2026-12-01): the "New" badge on the What's
-     * New card — true only while the SHOWCASE for the
-     * installed version is unseen (the shell computes it
-     * from ShowcasePrefs, hidden while unknown, so a cold
-     * start never flashes it). The note's own visibility
-     * keeps its separate GamePrefs record; the badge
-     * follows the showcase's record, on BOTH faces
-     * (owner's parity ruling, 2026-11-27). */
-    whatsNewUnseen: Boolean = false,
-    onOpenWhatsNew: () -> Unit = {},
-    onDismissWhatsNew: () -> Unit = {},
     /** v1.0.5 (E1): the heal sweep's one calm report line, shown
      * once after it fixed something, then dismissed for good. */
     healNote: String? = null,
@@ -132,12 +119,7 @@ fun MoreScreen(
         app.xreader.data.prefs.AppDesign.NOCTURNE
     // Code 121 (R5): under Material 3 the Me hub is the spec's
     // page — medium top app bar, identity header, doors as a
-    // divider list, the heal note as a filled tonal card, and
-    // the What's-New row only while an unseen note exists.
-    // The note's seen-state is its OWN (the shell's
-    // whatsNewSeen store): this screen only receives the
-    // visibility boolean and the open/dismiss doors — it
-    // neither reads nor writes the update reveal's record.
+    // divider list, and the heal note as a filled tonal card.
     // Nocturne renders the shipped hub below, untouched.
     if (isM3Me) {
         M3MeHub(
@@ -145,13 +127,6 @@ fun MoreScreen(
             meLevel = meLevel,
             meTitle = meTitle,
             meStreak = meStreak,
-            whatsNewVisible = whatsNewVisible,
-            whatsNewUnseen = whatsNewUnseen,
-            onOpenWhatsNew = onOpenWhatsNew,
-            // Patch B (gap 52): Nocturne's Dismiss door —
-            // the same callback the shell wires to the
-            // whatsNewSeen store.
-            onDismissWhatsNew = onDismissWhatsNew,
             healNote = healNote,
             onDismissHealNote = onDismissHealNote,
             artCount = artCount,
@@ -225,70 +200,6 @@ fun MoreScreen(
                     onClick = null,
                     modifier = Modifier.fillMaxWidth()
                 )
-            }
-        }
-        if (whatsNewVisible) {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        horizontalArrangement =
-                            Arrangement.spacedBy(8.dp),
-                        verticalAlignment =
-                            androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "What's new in this version",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        // Fix batch (2026-12-01): the "New"
-                        // badge reaches Nocturne too — the
-                        // same showcase seen-record rule as
-                        // the Material 3 face (owner's
-                        // parity ruling, 2026-11-27), in
-                        // Nocturne's own pill language.
-                        if (whatsNewUnseen) {
-                            androidx.compose.foundation.layout.Box(
-                                modifier = Modifier
-                                    .background(
-                                        color = MaterialTheme
-                                            .colorScheme.primary,
-                                        shape = androidx.compose
-                                            .foundation.shape
-                                            .RoundedCornerShape(50)
-                                    )
-                                    .padding(
-                                        horizontal = 8.dp,
-                                        vertical = 2.dp
-                                    )
-                            ) {
-                                Text(
-                                    "New",
-                                    style = MaterialTheme
-                                        .typography.labelSmall,
-                                    color = MaterialTheme
-                                        .colorScheme.onPrimary
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        "The design is now named Material 3, the " +
-                            "book page's download and AI doors are " +
-                            "back, PDF selection is rebuilt, and the " +
-                            "Lore map is readable. The full list " +
-                            "lives in About.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.TextButton(
-                            onClick = onOpenWhatsNew
-                        ) { Text("See what's new") }
-                        androidx.compose.material3.TextButton(
-                            onClick = onDismissWhatsNew
-                        ) { Text("Dismiss") }
-                    }
-                }
             }
         }
         if (healNote != null) {
@@ -615,9 +526,8 @@ private fun MeDoorListRow(door: MeDoorData, modifier: Modifier = Modifier) {
  * medium top app bar ("Profile"), the heal note as a filled
  * tonal card at the top (its own dismiss, its own state), the
  * identity header (shape-cropped avatar, emphasized name,
- * title/level line), the What's-New row ONLY while an unseen
- * note exists, and the doors as a divider list. No door grid,
- * no showpiece card.
+ * title/level line), and the doors as a divider list. No door
+ * grid, no showpiece card.
  */
 @OptIn(
     androidx.compose.material3.ExperimentalMaterial3Api::class,
@@ -629,10 +539,6 @@ private fun M3MeHub(
     meLevel: Int,
     meTitle: String,
     meStreak: Int,
-    whatsNewVisible: Boolean,
-    whatsNewUnseen: Boolean,
-    onOpenWhatsNew: () -> Unit,
-    onDismissWhatsNew: () -> Unit,
     healNote: String?,
     onDismissHealNote: () -> Unit,
     artCount: Int,
@@ -749,74 +655,6 @@ private fun M3MeHub(
                     ),
                 modifier = Modifier.clickable(onClick = onProfile)
             )
-            if (whatsNewVisible) {
-                // Code 122 (Settings V2, Option A language for
-                // R5): the What's-New note is a filled card above
-                // the doors card, like the heal note — its
-                // seen-state rules are untouched.
-                // Patch B (gap 52): the card no longer swallows
-                // the tap as its only door — Nocturne's two
-                // actions ride inside it: "See what's new"
-                // (the same open door) and "Dismiss" (the
-                // shell's whatsNewSeen write), as M3 text
-                // buttons under the row.
-                androidx.compose.material3.Card(
-                    colors = androidx.compose.material3.CardDefaults
-                        .cardColors(
-                            containerColor = MaterialTheme
-                                .colorScheme.surfaceContainerLow
-                        ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    androidx.compose.material3.ListItem(
-                        headlineContent = {
-                            Text("What's new in this version")
-                        },
-                        supportingContent = {
-                            Text("See what this update brought")
-                        },
-                        leadingContent = {
-                            Icon(
-                                Icons.Filled.SystemUpdate,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        trailingContent = {
-                            // Fix batch (2026-12-01): the
-                            // badge follows the showcase's
-                            // seen-record — it renders only
-                            // while the current version's
-                            // showcase is unseen (before
-                            // this fix it showed for as long
-                            // as the note itself was visible,
-                            // which is a different record).
-                            if (whatsNewUnseen) {
-                                androidx.compose.material3.Badge {
-                                    Text("New")
-                                }
-                            }
-                        },
-                        colors = androidx.compose.material3
-                            .ListItemDefaults.colors(
-                                containerColor = androidx.compose.ui
-                                    .graphics.Color.Transparent
-                            )
-                    )
-                    Row(
-                        Modifier.padding(start = 8.dp, bottom = 4.dp),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(8.dp)
-                    ) {
-                        androidx.compose.material3.TextButton(
-                            onClick = onOpenWhatsNew
-                        ) { Text("See what's new") }
-                        androidx.compose.material3.TextButton(
-                            onClick = onDismissWhatsNew
-                        ) { Text("Dismiss") }
-                    }
-                }
-            }
             androidx.compose.material3.HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant
             )

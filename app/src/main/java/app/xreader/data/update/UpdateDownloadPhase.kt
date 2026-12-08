@@ -2,8 +2,8 @@ package app.xreader.data.update
 
 /**
  * The update download's phases (v1.3.5, moved out of
- * AppUpdateViewModel in v1.5.42): the state the card, the
- * What's New screen and the Settings section all present.
+ * AppUpdateViewModel in v1.5.42): the state the card and
+ * the Settings section both present.
  * The phases live in the data layer now because their owner
  * is [UpdateDownloadManager] — the ViewModel only mirrors
  * them into its UI state.

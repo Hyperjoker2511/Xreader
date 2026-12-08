@@ -10,7 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +68,7 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -134,7 +137,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-private enum class ActiveSheet { SETTINGS, LISTEN, TOC, FOCUS, SEARCH }
+private enum class ActiveSheet { SETTINGS, LISTEN, TOC, FOCUS, SEARCH, TRANSLATE }
 
 private val EInkPalette = ReaderPalette(
     name = "e-Ink",
@@ -168,6 +171,13 @@ fun ReaderScreen(
     onOpenBookTerms: () -> Unit = {},
     /** v1.0.6.2 (F9b): Ask AI is a full page, not a sheet. */
     onOpenAiPage: () -> Unit = {},
+    /** Dec-7 update (§B, C-13): the Translate sheet's key-setup
+     * door (Providers & keys). Null = the host wired none; the
+     * sheet then doors to the Ask AI page, whose own NO_KEY card
+     * carries the same plain words and the path to Providers.
+     * CROSS-WORKSTREAM NEED: MainScaffold should pass
+     * navigate("providers") here. */
+    onOpenProviders: (() -> Unit)? = null,
     /** Code 121 W8 (D-121-W5-3 retired): the M3 chrome
      * overflow's "Book page" door — the host navigates to this
      * book's page. Null = the door is not rendered. */
@@ -304,6 +314,7 @@ fun ReaderScreen(
     val searchHits by viewModel.searchHits.collectAsStateWithLifecycle()
     val searchBusy by viewModel.searchBusy.collectAsStateWithLifecycle()
     val plateFilter by viewModel.plateFilter.collectAsStateWithLifecycle()
+    val preparedEpub by viewModel.preparedEpub.collectAsStateWithLifecycle()
     val footnotesInText by viewModel.footnotesInText
         .collectAsStateWithLifecycle()
     val migrationNote by viewModel.migrationNote.collectAsStateWithLifecycle()
@@ -392,6 +403,18 @@ fun ReaderScreen(
         val chapter = state.chapter
         if (chapter != null) {
             aiViewModel.bind(state.chapterIndex, chapter.id, state.positionOffset)
+        }
+    }
+    // Dec-7 update (§B, C-13): the dock Translate sheet reads
+    // the same AI state the Ask AI page reads (hasKey, feature
+    // gate, progress, errors) — one pipeline, two doors.
+    val aiState by aiViewModel.state.collectAsStateWithLifecycle()
+    // Dec-7 update (§D3, C-20): the achievement toast auto-
+    // dismisses; it never blocks the page.
+    LaunchedEffect(state.achievementToast) {
+        if (state.achievementToast != null) {
+            delay(4_000L)
+            viewModel.consumeAchievementToast()
         }
     }
     // v1.7 document engine: the windowed build's activation
@@ -768,6 +791,7 @@ fun ReaderScreen(
     // -- Eye tracking (Labs): permission + pipeline -------------------------
     val eyeState by viewModel.eyeTracker.state.collectAsStateWithLifecycle()
     val eyeMessage by viewModel.eyeTracker.message.collectAsStateWithLifecycle()
+    val eyeModelState by viewModel.eyeTracker.modelState.collectAsStateWithLifecycle()
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -1656,12 +1680,6 @@ fun ReaderScreen(
                 }
             },
             bookFraction = pdfReady?.bookFraction ?: state.bookFraction,
-            minutesLeftInChapter = state.minutesLeftInChapter,
-            minutesLeftInBook = state.minutesLeftInBook,
-            showTimeEstimates = pdfReady == null &&
-                ReaderCounters.showTimeEstimates(
-                    state.chapterText?.content
-                ),
             bookmarked = if (pdfReady != null) {
                 viewModel.pdfBookmarkedHere(bookmarks)
             } else {
@@ -1740,38 +1758,25 @@ fun ReaderScreen(
                 }
             },
             onOpenToc = { activeSheet = ActiveSheet.TOC },
-            onOpenSearch = { activeSheet = ActiveSheet.SEARCH },
             onOpenListen = { activeSheet = ActiveSheet.LISTEN },
-            onOpenFocus = { activeSheet = ActiveSheet.FOCUS },
             onOpenSettings = {
                 settingsInitialPage = "index"
                 activeSheet = ActiveSheet.SETTINGS
             },
             onOpenAi = { onOpenAiPage() },
+            // Dec-7 update (§B, C-13): the dock's Translate door.
+            onOpenTranslate = { activeSheet = ActiveSheet.TRANSLATE },
             // Code 121 (S10): the M3 page chip reads
             // "112 / 640" (the spec's form of the settled pill).
             pdfPageLabel = pdfReady?.let { "${it.page + 1} / ${it.pageCount}" },
             onOpenPageGrid = { pdfPageGridOpen = true },
-            // W8 (D-121-W5-3 retired): the overflow's Book page
-            // door (host-supplied) + Share (the book page's own
-            // share form: title as plain text via the chooser).
+            // Dec-7 update (§B row 14): the Book page door is
+            // the top strip title's long-press now (the ⋮ menu
+            // and its duplicate Share door are gone — the ⋮
+            // Share shared only the book title as plain text,
+            // which the book page's share covers with title +
+            // author; see ReaderChromeM3's header note).
             onOpenBookPage = onOpenBookPage,
-            onShare = {
-                val shareIntent = android.content.Intent(
-                    android.content.Intent.ACTION_SEND
-                ).apply {
-                    type = "text/plain"
-                    putExtra(
-                        android.content.Intent.EXTRA_TEXT,
-                        state.bookTitle
-                    )
-                }
-                context.startActivity(
-                    android.content.Intent.createChooser(
-                        shareIntent, "Share book"
-                    )
-                )
-            },
             // OE-1 (R13, OQ4): the mode switch on the bar —
             // the label names the mode a tap enters; a book
             // with no text layer carries the honest line
@@ -1948,14 +1953,17 @@ fun ReaderScreen(
                 }
             },
             onOpenToc = { activeSheet = ActiveSheet.TOC },
-            onOpenSearch = { activeSheet = ActiveSheet.SEARCH },
             onOpenListen = { activeSheet = ActiveSheet.LISTEN },
-            onOpenFocus = { activeSheet = ActiveSheet.FOCUS },
             onOpenSettings = {
                 settingsInitialPage = "index"
                 activeSheet = ActiveSheet.SETTINGS
             },
             onOpenAi = { onOpenAiPage() },
+            // Dec-7 update (§B, C-13): the dock's Translate door.
+            onOpenTranslate = { activeSheet = ActiveSheet.TRANSLATE },
+            // §B row 14: the Book page door (long-press on the
+            // top strip's title pill).
+            onOpenBookPage = onOpenBookPage,
             pdfPageLabel = pdfPageLabel,
             // OE-1 (R13, OQ4): the mode switch on the bar —
             // the label names the mode a tap enters; a book
@@ -2015,7 +2023,7 @@ fun ReaderScreen(
                     Text(
                         text = when (eyeState) {
                             EyeState.ACTIVE -> "Eye tracking on — double-blink for next page"
-                            else -> eyeStatusText(eyeState, eyeMessage)
+                            else -> eyeStatusText(eyeState, eyeMessage, eyeModelState)
                         },
                         style = MaterialTheme.typography.labelMedium
                     )
@@ -2071,6 +2079,35 @@ fun ReaderScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             )
         }
+        // Dec-7 update (§D3, C-20): the achievement toast — one
+        // quiet card at the TOP of the reader per settle,
+        // auto-dismissed by the effect above, never blocking
+        // the page. Reduced motion = fade only (no slide),
+        // like every other reader surface's motion gate.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = state.achievementToast != null,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = palette.background.copy(alpha = 0.94f),
+                contentColor = palette.text,
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.45f)),
+                shadowElevation = 6.dp
+            ) {
+                Text(
+                    state.achievementToast ?: "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.text,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                )
+            }
+        }
         notice?.let { text ->
             Surface(
                 shape = RoundedCornerShape(50),
@@ -2100,6 +2137,20 @@ fun ReaderScreen(
     } // CompositionLocalProvider (palette ink for the reader subtree)
 
     // -- Sheets ---------------------------------------------------------------
+    // Dec-7 update (§B): the time estimates that rode the deleted
+    // progress pill now live in the Chapters sheet header and the
+    // Listen sheet — computed once here, only when the chapter
+    // has timed words (the same honesty gate the pill used).
+    val sheetTimeEstimateLine = if (pdfReady == null &&
+        ReaderCounters.showTimeEstimates(state.chapterText?.content)
+    ) {
+        "≈${app.xreader.domain.reader.WpmEstimator.formatMinutes(state.minutesLeftInChapter)}" +
+            " in chapter · " +
+            "≈${app.xreader.domain.reader.WpmEstimator.formatMinutes(state.minutesLeftInBook)}" +
+            " in book"
+    } else {
+        null
+    }
     activeSheet?.let { sheet ->
         ModalBottomSheet(
             onDismissRequest = {
@@ -2130,6 +2181,7 @@ fun ReaderScreen(
                     userFonts = container.userFonts.list(),
                     eyeState = eyeState,
                     eyeMessage = eyeMessage,
+                    eyeModelState = eyeModelState,
                     onUpdate = { transform -> viewModel.updateConfig(transform) },
                     onOpenCustomise = {
                         activeSheet = null
@@ -2146,6 +2198,22 @@ fun ReaderScreen(
                         activeSheet = null
                         onOpenBookTerms()
                     },
+                    // Dec-7 update (§B/§C): the Options tab's
+                    // doors — Search opens BookSearchSheet by
+                    // name (C-11), Focus and Listen swap to
+                    // their own sheets, Ask AI opens its page.
+                    onOpenSearchInBook = { activeSheet = ActiveSheet.SEARCH },
+                    onOpenAskAi = {
+                        activeSheet = null
+                        onOpenAiPage()
+                    },
+                    onOpenFocus = { activeSheet = ActiveSheet.FOCUS },
+                    onOpenListenSheet = { activeSheet = ActiveSheet.LISTEN },
+                    // §C/C-16: the plate colour filter (Theme
+                    // tab) — prepared EPUBs only; every other
+                    // book passes null and the section hides.
+                    plateFilter = if (preparedEpub) plateFilter else null,
+                    onPlateFilterChange = { viewModel.setPlateFilter(it) },
                     previewFontFamily = fontFamily,
                     // v1.5.0 (Part C): the manga section rides
                     // the same sheet for image chapters.
@@ -2231,6 +2299,10 @@ fun ReaderScreen(
                     // the same TtsAudioCache.clear() the
                     // Customise → Storage Clear calls.
                     listeningCacheBytes = listenCacheBytes,
+                    // Dec-7 update (§B): the time estimates'
+                    // second home (the Chapters header is the
+                    // first) — off the page, in the sheet.
+                    timeLeftLine = sheetTimeEstimateLine,
                     onClearListeningCache = {
                         scope.launch {
                             kotlinx.coroutines.withContext(
@@ -2290,6 +2362,16 @@ fun ReaderScreen(
                     onDismissRedetectNote = { viewModel.clearRedetectNote() },
                     tocEntries = state.tocEntries,
                     currentTocEntryIndex = currentTocIndex,
+                    // Dec-7 update (§B): the header's book title,
+                    // Book page door and time estimates.
+                    headerBookTitle = state.bookTitle,
+                    timeEstimateLine = sheetTimeEstimateLine,
+                    onOpenBookPage = onOpenBookPage?.let { door ->
+                        {
+                            activeSheet = null
+                            door()
+                        }
+                    },
                     bookmarks = bookmarks,
                     highlights = allHighlights,
                     onJumpChapter = { index ->
@@ -2385,6 +2467,17 @@ fun ReaderScreen(
                         }
                     )
                 }
+                ActiveSheet.TRANSLATE -> ChapterTranslateSheet(
+                    aiState = aiState,
+                    showingTranslation = state.showingTranslation,
+                    onTranslate = { aiViewModel.translateChapter() },
+                    onShowTranslation = { viewModel.showTranslatedChapter() },
+                    onShowOriginal = { viewModel.showOriginalChapter() },
+                    onSetUpKey = {
+                        activeSheet = null
+                        (onOpenProviders ?: onOpenAiPage)()
+                    }
+                )
                 ActiveSheet.FOCUS -> FocusSheet(
                     focus = focus,
                     onStart = { minutes, soundscape ->
@@ -2582,6 +2675,7 @@ fun ReaderScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReaderChrome(
     visible: Boolean,
@@ -2611,11 +2705,15 @@ private fun ReaderChrome(
     onSeekFraction: (Float) -> Unit,
     onOpenToc: () -> Unit,
     onOpenListen: () -> Unit,
-    onOpenFocus: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAi: () -> Unit,
-    /** v1.7 Patch 3 (Item 4b): the in-book search sheet door. */
-    onOpenSearch: () -> Unit = {},
+    /** Dec-7 update (§B, C-13): the dock's Translate door —
+     * whole-chapter translation, wired by the host. */
+    onOpenTranslate: () -> Unit = {},
+    /** Dec-7 update (§B row 14): the Book page door — a
+     * long-press on the top strip's title pill (the Chapters
+     * sheet header carries the other door). */
+    onOpenBookPage: (() -> Unit)? = null,
     /** v1.7 OE-1 (R7): for a PDF in this reader, the page
      * label ("p. 41 / 212") — when present, the footer
      * speaks in pages beside the book percentage, in both
@@ -2670,29 +2768,33 @@ private fun ReaderChrome(
                     GlassChipButton(palette = palette, onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                     }
+                    // Dec-7 update (§B): the top strip is slim —
+                    // ONE line, the chapter title (the book title
+                    // lives in the Chapters sheet header now);
+                    // a long-press on the pill is the Book page
+                    // door. Listen and Settings no longer ride
+                    // the top strip — they are dock actions.
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = palette.background.copy(alpha = 0.85f),
                         contentColor = palette.text,
                         border = BorderStroke(1.dp, palette.text.copy(alpha = 0.12f)),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = { onOpenBookPage?.invoke() }
+                            )
                     ) {
-                        Column(
-                            Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                bookTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.text,
-                                maxLines = 1
+                        Text(
+                            chapterTitle.ifBlank { bookTitle },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.text,
+                            maxLines = 1,
+                            modifier = Modifier.padding(
+                                horizontal = 14.dp, vertical = 10.dp
                             )
-                            Text(
-                                chapterTitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.muted,
-                                maxLines = 1
-                            )
-                        }
+                        )
                     }
                     // v1.6.2-mr10 (audit B2): in the CBZ page
                     // world the bookmark chip is gated off,
@@ -2711,14 +2813,6 @@ private fun ReaderChrome(
                                 tint = palette.accent
                             )
                         }
-                    }
-                    if (cbzPageLabel == null) {
-                        GlassChipButton(palette = palette, onClick = onOpenListen) {
-                            Icon(Icons.Filled.Headphones, "Listen", tint = palette.text)
-                        }
-                    }
-                    GlassChipButton(palette = palette, onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, "Reading settings", tint = palette.text)
                     }
                 }
             }
@@ -2782,47 +2876,37 @@ private fun ReaderChrome(
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous chapter")
                         }
                         Column(Modifier.weight(1f)) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    if (pdfPageLabel != null) {
-                                        // OE-1 (R7): a PDF's
-                                        // status speaks in
-                                        // pages, in both
-                                        // modes — never a
-                                        // fabricated chapter
-                                        // count.
-                                        "$pdfPageLabel · " +
-                                            "${(bookFraction * 100).toInt()}%"
-                                    } else if (cbzPageLabel != null) {
-                                        // v1.7 OE-4: a comic's
-                                        // status speaks in
-                                        // pages too.
-                                        "$cbzPageLabel · " +
-                                            "${(bookFraction * 100).toInt()}%"
-                                    } else {
-                                        ReaderCounters.footerLine(
-                                            chapterIndex, chapterCount,
-                                            chapterOwnNumber
-                                        ) + " · ${(bookFraction * 100).toInt()}%"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.muted,
-                                    maxLines = 1
-                                )
-                                if (showTimeEstimates) {
-                                    Text(
-                                        "${WpmEstimator.formatMinutes(minutesLeftInChapter)} in chapter · " +
-                                            "${WpmEstimator.formatMinutes(minutesLeftInBook)} in book",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.muted,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
+                            // Dec-7 update (§B): ONE quiet line —
+                            // chapter n of N · % (pages for PDF /
+                            // CBZ). The time estimates that shared
+                            // this line moved into the Chapters
+                            // sheet header and the Listen sheet.
+                            Text(
+                                if (pdfPageLabel != null) {
+                                    // OE-1 (R7): a PDF's
+                                    // status speaks in
+                                    // pages, in both
+                                    // modes — never a
+                                    // fabricated chapter
+                                    // count.
+                                    "$pdfPageLabel · " +
+                                        "${(bookFraction * 100).toInt()}%"
+                                } else if (cbzPageLabel != null) {
+                                    // v1.7 OE-4: a comic's
+                                    // status speaks in
+                                    // pages too.
+                                    "$cbzPageLabel · " +
+                                        "${(bookFraction * 100).toInt()}%"
+                                } else {
+                                    ReaderCounters.footerLine(
+                                        chapterIndex, chapterCount,
+                                        chapterOwnNumber
+                                    ) + " · ${(bookFraction * 100).toInt()}%"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted,
+                                maxLines = 1
+                            )
                             // Patch 13 (Elastic Slider): the
                             // seek slider gains the rubber-band
                             // feel; the contract is unchanged —
@@ -2845,6 +2929,20 @@ private fun ReaderChrome(
                         IconButton(onClick = onNextChapter, enabled = hasNext) {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, "Next chapter")
                         }
+                        if (pdfModeLabel != null) {
+                            // Dec-7 update (§B row 16): the PDF
+                            // mode tile rides the seek strip's
+                            // right end — one tap, never buried
+                            // in a sheet (OE-1 R13, kept).
+                            GlassChipButton(
+                                palette = palette, onClick = onTogglePdfMode
+                            ) {
+                                Icon(
+                                    Icons.Filled.Description, pdfModeLabel,
+                                    tint = palette.text
+                                )
+                            }
+                        }
                     }
                     // ONE row of action tiles. Contents / Search /
                     // Listen / Ask AI / Focus keep their doors (the
@@ -2864,35 +2962,33 @@ private fun ReaderChrome(
                     // opens that sheet's index, so each folded
                     // control is at most one extra tap away and
                     // nothing was removed.
+                    // Dec-7 update (§B + the owner's Q4 answer):
+                    // the dock is FIVE labelled actions —
+                    // Chapters · Translate · Listen · Ask AI ·
+                    // Settings. Search and Focus moved into the
+                    // settings sheet's Options tab (their doors
+                    // live there); the PDF mode tile moved to the
+                    // seek strip's right end above. In the CBZ
+                    // page world the text doors stay away, as
+                    // shipped — Settings alone rides.
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (cbzPageLabel == null) {
                             ChromeAction(
-                                Icons.Filled.List, "Contents", palette, onOpenToc,
+                                Icons.Filled.List, "Chapters", palette, onOpenToc,
                                 modifier = Modifier.weight(1f)
                             )
                             ChromeAction(
-                                Icons.Filled.Search, "Search", palette, onOpenSearch,
+                                Icons.Filled.Translate, "Translate", palette,
+                                onOpenTranslate,
                                 modifier = Modifier.weight(1f)
                             )
                             ChromeAction(
                                 Icons.Filled.Headphones, "Listen", palette, onOpenListen,
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                        if (pdfModeLabel != null) {
-                            // OE-1 (R13, OQ4): the mode
-                            // switch, one tap on the bar —
-                            // never buried in a sheet.
-                            ChromeAction(
-                                Icons.Filled.Description, pdfModeLabel,
-                                palette,
-                                onTogglePdfMode,
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else if (cbzPageLabel == null) {
                             ChromeAction(
                                 Icons.Filled.AutoAwesome, "Ask AI",
                                 palette,
@@ -2901,10 +2997,6 @@ private fun ReaderChrome(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        ChromeAction(
-                            Icons.Filled.Timer, "Focus", palette, onOpenFocus,
-                            modifier = Modifier.weight(1f)
-                        )
                         ChromeAction(
                             Icons.Filled.Settings, "Settings", palette, onOpenSettings,
                             modifier = Modifier.weight(1f)

@@ -6,6 +6,7 @@ import app.xreader.core.motion.toSpec
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -283,6 +284,26 @@ private fun EditorialBookDetailContent(
     // state — Whole book / Next 10 / Up to latest unread,
     // the shared page's three ranges.
     var downloadSheetOpen by remember { mutableStateOf(false) }
+    // D4 (Dec-7 update, Q7): Kaiw's Chapters / For You tab
+    // pair — the same pair the Nocturne page carries, over
+    // this face's Contents list.
+    var bookTab by remember(state.book?.id) {
+        mutableStateOf(BookPageTab.CHAPTERS)
+    }
+    // D4: chapter multi-select — a long-press on a chapter
+    // row enters it; taps then toggle instead of opening.
+    var selectedChapterIds by remember(state.book?.id) {
+        mutableStateOf<Set<Long>>(emptySet())
+    }
+    fun toggleChapterSelection(chapter: app.xreader.data.db.Chapter) {
+        selectedChapterIds = if (chapter.id in selectedChapterIds) {
+            selectedChapterIds - chapter.id
+        } else {
+            selectedChapterIds + chapter.id
+        }
+    }
+    val forYouBooks by viewModel.forYouBooks
+        .collectAsStateWithLifecycle()
     // Patch B (gaps 4–5): the chapter list's own state —
     // the jump scrolls this list, and its window + sentinel
     // grow the rendered rows exactly as the shared page's
@@ -335,6 +356,7 @@ private fun EditorialBookDetailContent(
     // so re-entry is free.
     LaunchedEffect(book?.id) {
         if (book != null) {
+            viewModel.loadForYou()
             viewModel.loadEnrichment()
             // Patch B (gap 61): the cover palette + seed —
             // the shared page calls loadPalette() after its
@@ -518,6 +540,9 @@ private fun EditorialBookDetailContent(
     // status, encoding door, alerts, remove, synopsis,
     // local-readd offer, contents head, contents tools).
     val chapterRowPrefixCount = 9 +
+        // D4: +1 — the Chapters / For You tab bar item, which
+        // rides directly above the Contents head.
+        1 +
         (if (book.sourceType == SourceType.EXTENSION) 1 else 0) +
         (if (encodingDoor.visible) 1 else 0) +
         (if (!book.description.isNullOrBlank()) 1 else 0) +
@@ -1455,7 +1480,91 @@ private fun EditorialBookDetailContent(
                 }
             }
 
+            // ── D4 (Q7): the Chapters / For You tab bar ─────
+            // The lower page's switch, directly above the
+            // Contents head (Kaiw's position). The Contents
+            // head, tools and rows below belong to the
+            // Chapters tab; the For You tab carries this
+            // book's local pool plus the AI "More like this"
+            // block, re-homed here from the page's tail.
+            item(key = "ed-book-tabs") {
+                Box(
+                    Modifier.padding(
+                        start = 20.dp, end = 20.dp, top = 28.dp
+                    )
+                ) {
+                    BookPageTabBar(
+                        selected = bookTab,
+                        onSelect = { bookTab = it }
+                    )
+                }
+            }
+            if (bookTab == BookPageTab.FOR_YOU) {
+                if (forYouBooks.isEmpty()) {
+                    item(key = "ed-foryou-empty") {
+                        Box(
+                            Modifier.padding(
+                                start = 20.dp, end = 20.dp,
+                                top = 16.dp
+                            )
+                        ) {
+                            ForYouEmptyLine()
+                        }
+                    }
+                } else {
+                    items(
+                        forYouBooks.chunked(2),
+                        key = { rowBooks ->
+                            "ed-foryou-${rowBooks.first().identityKey}"
+                        }
+                    ) { rowBooks ->
+                        Box(
+                            Modifier.padding(
+                                start = 20.dp, end = 20.dp,
+                                top = 12.dp
+                            )
+                        ) {
+                            ForYouPosterRow(
+                                books = rowBooks,
+                                onOpen = { poolBook ->
+                                    viewModel.openPoolBook(
+                                        poolBook
+                                    ) { id -> onOpenRelated(id) }
+                                }
+                            )
+                        }
+                    }
+                }
+                // The AI block keeps its own label, and shows
+                // only when an AI key exists (D4).
+                if (state.aiSuggestionsState !=
+                    AiSuggestionsState.NO_KEY
+                ) {
+                    item(key = "ed-ai-suggestions") {
+                        Column(
+                            Modifier.padding(
+                                start = 20.dp, end = 20.dp,
+                                top = 24.dp
+                            )
+                        ) {
+                            AiSuggestionsSection(
+                                state = state,
+                                engineLabel = engineLabel,
+                                onAsk = {
+                                    viewModel.askAiSuggestions()
+                                },
+                                onDismiss = {
+                                    viewModel.dismissAiSuggestion(it)
+                                },
+                                onFind = onFindTitle
+                            )
+                        }
+                    }
+                }
+            }
+
             // ── Contents: the book's own TOC ───────────────────
+            if (bookTab == BookPageTab.CHAPTERS) {
             item(key = "contents-head") {
                 Column(
                     Modifier.padding(
@@ -1615,12 +1724,48 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+            }
             // Code 124 (D1): the chapter tools — search, the
             // All / Unread / Downloaded filters, part chips,
             // the order toggle and Jump to chapter, over the
             // shared page's ChapterListFilter logic.
-            if (localOutline.isEmpty() && state.chapters.isNotEmpty()) {
+            if (localOutline.isEmpty() && state.chapters.isNotEmpty() &&
+                bookTab == BookPageTab.CHAPTERS
+            ) {
                 item(key = "contents-tools") {
+                    // D4: while chapters are selected, the
+                    // tools ARE the selection bar (the shared
+                    // page's swap, this face's seat).
+                    if (selectedChapterIds.isNotEmpty()) {
+                        Box(
+                            Modifier.padding(
+                                start = 20.dp, end = 20.dp,
+                                top = 16.dp
+                            )
+                        ) {
+                            ChapterSelectionBar(
+                                count = selectedChapterIds.size,
+                                onDownload = {
+                                    viewModel.downloadChapters(
+                                        selectedChapterIds
+                                    )
+                                },
+                                onMarkRead = {
+                                    viewModel.setChaptersRead(
+                                        selectedChapterIds, true
+                                    )
+                                },
+                                onMarkUnread = {
+                                    viewModel.setChaptersRead(
+                                        selectedChapterIds, false
+                                    )
+                                },
+                                onCancel = {
+                                    selectedChapterIds = emptySet()
+                                }
+                            )
+                        }
+                    } else {
                     Column(
                         Modifier.padding(
                             start = 20.dp, end = 20.dp, top = 16.dp
@@ -1885,6 +2030,7 @@ private fun EditorialBookDetailContent(
                             }
                         }
                     }
+                    }
                 }
             }
             // Patch B (gap 6): the "no chapters match" empty
@@ -1893,7 +2039,8 @@ private fun EditorialBookDetailContent(
             // before the chapter items; it renders only when
             // the filtered list is empty, so it never shifts
             // the jump's row-prefix count on a real jump.)
-            if (section.kind == ChaptersSectionKind.LIST &&
+            if (bookTab == BookPageTab.CHAPTERS &&
+                section.kind == ChaptersSectionKind.LIST &&
                 visibleChapters.isEmpty() &&
                 state.chapters.isNotEmpty() &&
                 localOutline.isEmpty()
@@ -1925,6 +2072,10 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+            // D4: the Contents/chapter rows belong to the
+            // Chapters tab (the jump prefix count above only
+            // ever runs against this tab).
+            if (bookTab == BookPageTab.CHAPTERS) {
             if (localOutline.isNotEmpty()) {
                 items(localOutline, key = { "toc-${it.id}" }) { entry ->
                     EditorialContentsRow(
@@ -1992,8 +2143,21 @@ private fun EditorialBookDetailContent(
                         downloadState = chapter.downloadState,
                         canDownload = !chapter.remoteId.isNullOrBlank(),
                         dateText = chapter.dateText,
+                        // D4: multi-select — a tap toggles
+                        // while selecting, opens otherwise; a
+                        // long press enters selection.
+                        selected = chapter.id in selectedChapterIds,
+                        onLongClick = {
+                            toggleChapterSelection(chapter)
+                        },
                         onDownload = { viewModel.downloadChapter(chapter) },
-                        onClick = { onReadChapter(chapter.index) }
+                        onClick = {
+                            if (selectedChapterIds.isNotEmpty()) {
+                                toggleChapterSelection(chapter)
+                            } else {
+                                onReadChapter(chapter.index)
+                            }
+                        }
                     )
                 }
                 // Patch B (gap 5): the window's end is a
@@ -2020,7 +2184,10 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
-            if (section.showRecoveryDoors && localOutline.isEmpty()) {
+            }
+            if (bookTab == BookPageTab.CHAPTERS &&
+                section.showRecoveryDoors && localOutline.isEmpty()
+            ) {
                 item(key = "contents-recovery") {
                     val uriHandler = androidx.compose.ui.platform
                         .LocalUriHandler.current
@@ -2157,7 +2324,8 @@ private fun EditorialBookDetailContent(
                         }
                     }
                 }
-            } else if (state.chaptersError != null &&
+            } else if (bookTab == BookPageTab.CHAPTERS &&
+                state.chaptersError != null &&
                 localOutline.isEmpty() &&
                 // Patch B (gap 5): a failed grow on a partial
                 // list is carried by the "Try again" row in
@@ -2262,21 +2430,10 @@ private fun EditorialBookDetailContent(
                     )
                 }
             }
-            item(key = "ed-ai-suggestions") {
-                Column(
-                    Modifier.padding(
-                        start = 20.dp, end = 20.dp, top = 24.dp
-                    )
-                ) {
-                    AiSuggestionsSection(
-                        state = state,
-                        engineLabel = engineLabel,
-                        onAsk = { viewModel.askAiSuggestions() },
-                        onDismiss = { viewModel.dismissAiSuggestion(it) },
-                        onFind = onFindTitle
-                    )
-                }
-            }
+            // D4: the AI "More like this" item that used to
+            // sit here is re-homed into the For You tab (see
+            // the "ed-ai-suggestions" item under the tab bar)
+            // — it is not duplicated at the page's tail.
             item(key = "ed-book-tools") {
                 Column(
                     Modifier.padding(
@@ -3240,6 +3397,7 @@ private fun EditorialDetailTile(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun EditorialContentsRow(
     number: Int,
@@ -3279,19 +3437,32 @@ private fun EditorialContentsRow(
      * all (never an invented date). The shared page's
      * ChapterRow and M3ChapterRow already carried it; this
      * row is the one that didn't. */
-    dateText: String? = null
+    dateText: String? = null,
+    /** D4 (Dec-7 update): chapter multi-select — this row is
+     * in the selection (its number chip takes the picked
+     * fill and a check rides the row), and a long press
+     * enters selection. The click rides combinedClickable —
+     * the same gesture pair the shared page's ChapterRow
+     * uses — so a long press never also fires the tap. */
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            color = if (current || highlighted) {
+            color = if (selected) {
+                colors.primary
+            } else if (current || highlighted) {
                 colors.primaryContainer
             } else {
                 colors.surfaceContainerHigh
@@ -3305,7 +3476,9 @@ private fun EditorialContentsRow(
                     fontFamily = FrauncesSerif,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
-                    color = if (current || highlighted) {
+                    color = if (selected) {
+                        colors.onPrimary
+                    } else if (current || highlighted) {
                         colors.onPrimaryContainer
                     } else {
                         colors.onSurfaceVariant
@@ -3426,6 +3599,14 @@ private fun EditorialContentsRow(
                 contentDescription = "Read",
                 tint = colors.tertiary,
                 modifier = Modifier.size(16.dp)
+            )
+        }
+        if (selected) {
+            Icon(
+                Icons.Filled.CheckCircle,
+                contentDescription = "Selected",
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp)
             )
         }
         // A2: the per-chapter download button, on every

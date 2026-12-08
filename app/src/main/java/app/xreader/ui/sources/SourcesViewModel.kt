@@ -276,6 +276,127 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         MutableStateFlow<Map<Long, String>>(emptyMap())
     private val _instanceDefaultsTick = MutableStateFlow(0)
 
+    // ── D1 (Dec-7 update): the Explore For You pool ─────────
+    // The pool itself (snapshots + the background fill-in)
+    // lives in the process-shared ForYouPoolService (C-18:
+    // there is no catalogue cache to ride — the service owns
+    // a persisted per-source Popular snapshot). This model
+    // only ranks what the service holds against the reader's
+    // taste, reactively: follows, book tags, statuses, the
+    // library (C-19 exclusion) and Explore's Novels | Manga
+    // side all re-rank the moment any of them moves.
+    private val forYouService
+        get() = app.xreader.data.foryou.ForYouPoolService
+            .shared(container)
+
+    private val _forYouOpenedBook =
+        MutableSharedFlow<Long>(extraBufferCapacity = 4)
+    /** A For You poster's tap opened a book — the screen
+     * routes it exactly like a search result's open. */
+    val forYouOpenedBook: SharedFlow<Long> =
+        _forYouOpenedBook.asSharedFlow()
+
+    val forYouState: StateFlow<ForYouUiState> = combine(
+        forYouService.snapshots,
+        forYouService.progress,
+        container.database.tagDao().observeFollows(),
+        container.database.tagDao().observeAllBookTags(),
+        container.bookMetaPrefs.all,
+        container.database.bookDao().observeAllBooks(),
+        container.libraryPrefs.librarySide
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val snapshots = values[0] as List<
+            app.xreader.data.foryou.SourceSnapshot>
+        val progress = values[1] as
+            app.xreader.data.foryou.PoolProgress
+        val followed = (values[2] as List<
+            app.xreader.data.db.TagFollow>)
+            .map { it.slug }.toSet()
+        val bookTags = (values[3] as List<
+            app.xreader.data.db.BookTag>)
+            .filter { !it.suppressed }
+            .groupBy({ it.bookId }, { it.slug })
+        val metas = values[4] as Map<Long,
+            app.xreader.data.library.BookMeta>
+        val books = values[5] as List<app.xreader.data.db.Book>
+        val side = values[6] as
+            app.xreader.data.extension.MediaKind
+        // D1.3: taste = followed tags + the tags of books the
+        // reader is Reading or has Completed.
+        val taste = followed + bookTags.filterKeys { bookId ->
+            metas[bookId]?.status ==
+                app.xreader.data.library.ReadingStatus.READING ||
+                metas[bookId]?.status ==
+                app.xreader.data.library.ReadingStatus.COMPLETED
+        }.values.flatten()
+        ForYouUiState(
+            started = progress.started,
+            hasTaste = taste.isNotEmpty(),
+            ranked = app.xreader.data.foryou.ForYouRanker.rank(
+                snapshots = snapshots,
+                taste = taste,
+                library = app.xreader.data.foryou.ForYouRanker
+                    .buildLibraryIndex(books),
+                side = side
+            ),
+            fillingIn = progress.fillingIn,
+            failedSources = progress.failedSources,
+            followedTags = followed
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        ForYouUiState()
+    )
+
+    /** Explore opened (or returned to): make sure the pool is
+     * loaded and its stale snapshots are filling in. Cheap to
+     * call on every visit — the service starts once and only
+     * stale sources re-fetch. */
+    fun onExploreVisible() {
+        forYouService.start()
+    }
+
+    /** A For You poster tap: open the book through the same
+     * source-book path the catalogue uses (identity-safe by
+     * construction), then hand the screen its row id. */
+    fun openForYouBook(book: app.xreader.data.foryou.PoolBook) {
+        viewModelScope.launch {
+            val handle = when (
+                val found = container.extensionService.source(
+                    book.extensionId, book.sourceId
+                )
+            ) {
+                is AppResult.Ok -> found.value
+                is AppResult.Err -> {
+                    _messages.tryEmit(
+                        ErrorText.displayText(found.error)
+                    )
+                    return@launch
+                }
+            }
+            when (
+                val opened = container.sourceBookSync.openBook(
+                    handle, book.toSourceBook()
+                )
+            ) {
+                is AppResult.Ok ->
+                    _forYouOpenedBook.tryEmit(opened.value.id)
+                is AppResult.Err ->
+                    _messages.tryEmit(
+                        ErrorText.displayText(opened.error)
+                    )
+            }
+        }
+    }
+
+    /** The empty state's follow-tags door: follow/unfollow in
+     * place (the same writes the tag page makes). */
+    fun setForYouTagFollowed(slug: String, followed: Boolean) {
+        forYouService.setTagFollowed(slug, followed)
+    }
+
     val state: StateFlow<SourcesUiState> = combine(
         container.database.extensionRepoDao().observeAll(),
         container.database.installedExtensionDao().observeAll(),

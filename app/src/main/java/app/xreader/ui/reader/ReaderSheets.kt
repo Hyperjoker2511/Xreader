@@ -29,8 +29,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FindReplace
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
@@ -77,6 +81,7 @@ import app.xreader.ui.localreader.withFilter
 import app.xreader.data.db.Bookmark
 import app.xreader.data.db.Chapter
 import app.xreader.data.db.Highlight
+import app.xreader.data.reader.EyeModelState
 import app.xreader.data.reader.OverlayPlayer
 import app.xreader.data.reader.ReadAloudController
 import app.xreader.domain.reader.EyeState
@@ -119,6 +124,7 @@ fun ReaderSettingsSheet(
     userFonts: List<String>,
     eyeState: EyeState,
     eyeMessage: String?,
+    eyeModelState: EyeModelState = EyeModelState.UNKNOWN,
     onUpdate: ((ReaderConfig) -> ReaderConfig) -> Unit,
     onImportFont: () -> Unit,
     /** v1.0.1: jumps to the Customise screen's reader part. */
@@ -140,6 +146,21 @@ fun ReaderSettingsSheet(
      * book's own text is never changed. */
     bookTerms: List<TermPair> = emptyList(),
     onOpenBookTerms: () -> Unit = {},
+    /** Dec-7 update (§B/§C): the Options tab's doors — Search in
+     * this book (C-11: opens BookSearchSheet, the full-text
+     * search), Ask AI (the full page), Focus (its own sheet) and
+     * Listen (its own sheet; speech rate's home, C-15). */
+    onOpenSearchInBook: () -> Unit = {},
+    onOpenAskAi: () -> Unit = {},
+    onOpenFocus: () -> Unit = {},
+    onOpenListenSheet: () -> Unit = {},
+    /** Dec-7 update (§C, C-16): the plate colour filter — a
+     * per-book EPUB plate choice (LocalReaderPrefs), shown in
+     * the Theme tab only when the host passes a value (prepared
+     * EPUBs). NOT ReaderConfig.imageMode — that manga reading
+     * mode lives in Layout's manga set. */
+    plateFilter: app.xreader.ui.localreader.EpubPlateFilter? = null,
+    onPlateFilterChange: (app.xreader.ui.localreader.EpubPlateFilter) -> Unit = {},
     /** Nocturne §5.11: the reader chrome's Theme tile opens this
      * sheet straight on the "page" sub-page. */
     initialPage: String = "index",
@@ -196,19 +217,24 @@ fun ReaderSettingsSheet(
     trimPageTopBlanks: Boolean = false,
     onTrimPageTopBlanksChange: (Boolean) -> Unit = {}
 ) {
-    // v1.0.6.2 (F8c): the sheet is a short INDEX of plainly-named
-    // groups now — not one long scroll. Each group is its own
-    // small page inside the sheet; every control below is the
-    // same control with the same stored value, regrouped, with
-    // the explanation paragraphs cut to at most one short line.
-    var page by remember(initialPage) { mutableStateOf(initialPage) }
-    // Code 122 (Settings V2, S16): under Material 3 this sheet
-    // speaks the redesign's sheet language — the index doors
-    // ride in one tonal card of segmented rows, the Scope
-    // choice is a spec segmented row in the sheet's last card,
-    // and a sub-page's groups sit on one tonal card a rung
-    // above the sheet. Every setting and every wire below is
-    // unchanged; Nocturne renders exactly as shipped.
+    // Dec-7 update (§C, Goldfish C-15…C-17): the sheet is ONE
+    // sheet with four tabs — Text · Layout · Theme · Options —
+    // Kaiw's shape. Every control below is the same control with
+    // the same stored value and the same prefs key, re-homed;
+    // no default moved. The scope control stays pinned ABOVE
+    // the tabs, labelled with its partial meaning exactly as
+    // before: it covers colours & text size only — the rest of
+    // the sheet is global by design (C-17).
+    var page by remember(initialPage) {
+        mutableStateOf(
+            when (initialPage) {
+                "reading" -> "reading"
+                "theme" -> "theme"
+                "extras" -> "extras"
+                else -> "page"
+            }
+        )
+    }
     val isM3Settings = app.xreader.ui.theme.LocalDesignState
         .current.design !=
         app.xreader.data.prefs.AppDesign.NOCTURNE
@@ -219,63 +245,88 @@ fun ReaderSettingsSheet(
             .padding(
                 horizontal = if (isM3Settings) 16.dp else 24.dp,
                 vertical = 8.dp
-            )
-            .then(
-                if (isM3Settings && page != "index") {
-                    Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainer
-                        )
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                } else {
-                    Modifier
-                }
             ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (page != "index") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { page = "index" }
-                    .padding(vertical = 4.dp)
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to settings",
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    when (page) {
-                        "reading" -> "Reading"
-                        "page" -> "Text & colours"
-                        "manga" -> "Manga — this series"
-                        else -> "Extras"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
-        }
-        when (page) {
-            "index" -> {
-                if (isM3Settings) {
-                    Text(
-                        "Reading settings",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                } else {
-                    SectionHeader(title = "Reading settings", eyebrow = "Reader",
+        if (isM3Settings) {
+            Text(
+                "Reading settings",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        } else {
+            SectionHeader(title = "Reading settings", eyebrow = "Reader",
     modifier = Modifier,
     actionText = null,
     onAction = null,
 
-                    )
-                }
+            )
+        }
+        // C-17: the pinned scope control — its label keeps
+        // saying what it covers (colours & text size); nothing
+        // about its meaning widened with the tab move.
+        SheetSection("Apply colours & text size to") {
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SheetChip(
+                    label = "All books",
+                    selected = settingsScope == ReaderSettingsScope.ALL_BOOKS,
+                    onClick = { onScopeChange(ReaderSettingsScope.ALL_BOOKS) },
+                    modifier = Modifier,
+                    dotColor = null,
 
+                )
+                SheetChip(
+                    label = "This book only",
+                    selected = settingsScope == ReaderSettingsScope.THIS_BOOK,
+                    onClick = { onScopeChange(ReaderSettingsScope.THIS_BOOK) },
+                    modifier = Modifier,
+                    dotColor = null,
+
+                )
+            }
+            Text(
+                "Colours & text size only — everything else in " +
+                    "this sheet applies to every book.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (hasBookOverride) {
+                Text(
+                    "This book has its own colours/text size.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onClearBookOverride) {
+                    Text("Use the global look for this book")
+                }
+            }
+        }
+        TabRow(
+            selectedTabIndex = when (page) {
+                "page" -> 0
+                "reading" -> 1
+                "theme" -> 2
+                else -> 3
+            }
+        ) {
+            listOf(
+                "Text" to "page",
+                "Layout" to "reading",
+                "Theme" to "theme",
+                "Options" to "extras"
+            ).forEach { (label, target) ->
+                Tab(
+                    selected = page == target,
+                    onClick = { page = target },
+                    text = { Text(label) }
+                )
+            }
+        }
+        when (page) {
+            "reading" -> {
                 // v1.7 OE-1 (R21): a PDF's page settings
                 // stand at the TOP of the index — one
                 // sheet-open, no door-hunting (the F1
@@ -540,318 +591,6 @@ fun ReaderSettingsSheet(
                     }
                 }
 
-                // R18 scope: at the TOP of the index, as before.
-                // Code 122 (M3): under Material 3 the scope is
-                // the sheet's LAST card in segmented-row form
-                // (Settings V2 §2) — rendered at the end of this
-                // index branch; this top section is Nocturne's.
-                if (!isM3Settings) {
-                SheetSection("Apply colours & text size to") {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SheetChip(
-                            label = "All books",
-                            selected = settingsScope == ReaderSettingsScope.ALL_BOOKS,
-                            onClick = { onScopeChange(ReaderSettingsScope.ALL_BOOKS) },
-                            modifier = Modifier,
-                            dotColor = null,
-                        
-                        )
-                        SheetChip(
-                            label = "This book only",
-                            selected = settingsScope == ReaderSettingsScope.THIS_BOOK,
-                            onClick = { onScopeChange(ReaderSettingsScope.THIS_BOOK) },
-                            modifier = Modifier,
-                            dotColor = null,
-                        
-                        )
-                    }
-                    if (hasBookOverride) {
-                        Text(
-                            "This book has its own colours/text size.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        TextButton(onClick = onClearBookOverride) {
-                            Text("Use the global look for this book")
-                        }
-                    }
-                }
-                }
-
-                // v1.5.40: "Text & colours" is the FIRST row —
-                // the community-feedback lesson (a reader could
-                // not find text size, paragraph spacing or font
-                // colour) was that these controls sat behind the
-                // wrong door. Text size, paragraph gap and the
-                // colours lead this page now; "Reading" below it
-                // keeps only reading behaviour.
-                // Code 122 (M3): the index doors ride in ONE
-                // tonal card (surfaceContainerLow) as a joined
-                // segmented list; Nocturne keeps the plain
-                // column, spacing unchanged.
-                Column(
-                    Modifier.then(
-                        if (isM3Settings) {
-                            Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(
-                                    MaterialTheme.colorScheme
-                                        .surfaceContainerLow
-                                )
-                                .padding(8.dp)
-                        } else {
-                            Modifier
-                        }
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(
-                        if (isM3Settings) 2.dp else 12.dp
-                    )
-                ) {
-                RowItem(
-                    icon = Icons.Filled.Palette,
-                    label = "Text & colours",
-                    value = "Size · spacing · colours · ${config.paletteName}",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { page = "page" },
-                    badge = null,
-
-                )
-                RowItem(
-                    icon = Icons.Filled.MenuBook,
-                    label = "Reading",
-                    value = if (config.mode == ReaderMode.SCROLL) "Scroll" else "Pages",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { page = "reading" },
-                    badge = null,
-
-                )
-                RowItem(
-                    icon = Icons.Filled.Science,
-                    label = "Extras",
-                    value = "Words · Eye-tracking",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { page = "extras" },
-                    badge = null,
-
-                )
-                RowItem(
-                    icon = Icons.Filled.FindReplace,
-                    label = "Terms for this book",
-                    value = if (bookTerms.isEmpty()) {
-                        "Name fixes for this book"
-                    } else {
-                        "${bookTerms.size} saved"
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenBookTerms,
-                    badge = null,
-
-                )
-                if (mangaSettings != null) {
-                    RowItem(
-                        icon = Icons.Filled.Image,
-                        label = "Manga reading",
-                        value = mangaSettings.mode.label,
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { page = "manga" },
-                        badge = null,
-
-                    )
-                }
-                }
-                TextButton(onClick = onOpenCustomise) {
-                    Text("Open the Customise screen — colours, glass, layout and more")
-                }
-                if (isM3Settings) {
-                    // Code 122 (Settings V2 §2): the Scope choice
-                    // is the M3 sheet's LAST card — a spec
-                    // segmented row (filled picked state +
-                    // check), the stated override line intact.
-                    androidx.compose.material3.Card(
-                        colors = androidx.compose.material3
-                            .CardDefaults.cardColors(
-                                containerColor = MaterialTheme
-                                    .colorScheme.surfaceContainer
-                            ),
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            Modifier.padding(16.dp),
-                            verticalArrangement =
-                                Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "Apply colours & text size to",
-                                style = MaterialTheme.typography
-                                    .bodyLarge
-                            )
-                            androidx.compose.material3
-                                .SingleChoiceSegmentedButtonRow(
-                                    Modifier.fillMaxWidth()
-                                ) {
-                                    val scopeOptions = listOf(
-                                        ReaderSettingsScope.ALL_BOOKS
-                                            to "All books",
-                                        ReaderSettingsScope.THIS_BOOK
-                                            to "This book only"
-                                    )
-                                    scopeOptions.forEachIndexed {
-                                        index, (scope, label) ->
-                                        SegmentedButton(
-                                                selected =
-                                                    settingsScope == scope,
-                                                onClick = {
-                                                    onScopeChange(scope)
-                                                },
-                                                shape = androidx
-                                                    .compose.material3
-                                                    .SegmentedButtonDefaults
-                                                    .itemShape(
-                                                        index = index,
-                                                        count =
-                                                            scopeOptions.size
-                                                    ),
-                                                colors = androidx
-                                                    .compose.material3
-                                                    .SegmentedButtonDefaults
-                                                    .colors(
-                                                        activeContainerColor =
-                                                            MaterialTheme
-                                                                .colorScheme
-                                                                .secondaryContainer,
-                                                        activeContentColor =
-                                                            MaterialTheme
-                                                                .colorScheme
-                                                                .onSecondaryContainer
-                                                    ),
-                                                icon = {
-                                                    androidx.compose
-                                                        .material3
-                                                        .SegmentedButtonDefaults
-                                                        .Icon(
-                                                            active =
-                                                                settingsScope ==
-                                                                    scope
-                                                        )
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                            ) {
-                                                Text(label)
-                                            }
-                                    }
-                                }
-                            if (hasBookOverride) {
-                                Text(
-                                    "This book has its own " +
-                                        "colours/text size.",
-                                    style = MaterialTheme.typography
-                                        .bodySmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                                TextButton(
-                                    onClick = onClearBookOverride
-                                ) {
-                                    Text(
-                                        "Use the global look for " +
-                                            "this book"
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            "manga" -> {
-                val manga = mangaSettings
-                if (manga != null) {
-                    Text(
-                        "These apply to this series only. The " +
-                            "defaults for every series live in " +
-                            "Settings → Customise.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    SheetSection("Reading mode") {
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            for (option in app.xreader.domain.reader
-                                .ImageReaderMode.entries) {
-                                SheetChip(
-                                    label = option.label,
-                                    selected = manga.mode == option,
-                                    onClick = { onMangaModeChange(option) },
-                                    modifier = Modifier,
-                                    dotColor = null,
-
-                                )
-                            }
-                        }
-                    }
-                    SheetSection("Tap zones") {
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            for (option in app.xreader.domain.reader
-                                .MangaTapLayout.entries) {
-                                SheetChip(
-                                    label = option.label,
-                                    selected = manga.tapLayout == option,
-                                    onClick = {
-                                        onMangaTapLayoutChange(option)
-                                    },
-                                    modifier = Modifier,
-                                    dotColor = null,
-
-                                )
-                            }
-                        }
-                    }
-                    SheetSection("Screen direction") {
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            for (option in app.xreader.domain.reader
-                                .MangaOrientation.entries) {
-                                SheetChip(
-                                    label = option.label,
-                                    selected = manga.orientation == option,
-                                    onClick = {
-                                        onMangaOrientationChange(option)
-                                    },
-                                    modifier = Modifier,
-                                    dotColor = null,
-
-                                )
-                            }
-                        }
-                    }
-                    SheetSection("Page edges") {
-                        SheetSwitch(
-                            label = "Crop white/black borders",
-                            checked = manga.cropBorders,
-                            onChange = { onMangaCropChange(it) }
-                        )
-                    }
-                    if (mangaHasOverrides) {
-                        TextButton(onClick = onResetMangaOverrides) {
-                            Text("Reset this series' manga settings")
-                        }
-                    }
-                }
-            }
-
-            "reading" -> {
                 SheetSection("Reading mode") {
                     androidx.compose.foundation.layout.FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -924,11 +663,6 @@ fun ReaderSettingsSheet(
                             )
                         }
                     }
-                    SheetSwitch(
-                        label = "Clock on the page",
-                        checked = config.showPageOverlay,
-                        onChange = { v -> onUpdate { it.copy(showPageOverlay = v) } }
-                    )
                     Text(
                         "Keyboard control",
                         style = MaterialTheme.typography.bodyMedium
@@ -952,26 +686,6 @@ fun ReaderSettingsSheet(
                             )
                         }
                     }
-                    SheetSwitch(
-                        label = "Reading line",
-                        checked = config.readingLine,
-                        onChange = { v -> onUpdate { it.copy(readingLine = v) } }
-                    )
-                }
-
-                SheetSection("Auto-scroll") {
-                    SheetSwitch(
-                        label = "Auto-scroll / auto page-turn",
-                        checked = config.autoScrollEnabled,
-                        onChange = { v -> onUpdate { it.copy(autoScrollEnabled = v) } }
-                    )
-                    SheetSlider(
-                        label = "Speed — ${autoScrollSpeedLabel(config.autoScrollSpeed)}",
-                        valueText = "%.1f×".format(config.autoScrollSpeed),
-                        value = config.autoScrollSpeed,
-                        range = 0.25f..3f,
-                        onChange = { v -> onUpdate { it.copy(autoScrollSpeed = v) } }
-                    )
                 }
 
                 SheetSection("Page turns") {
@@ -1095,29 +809,9 @@ fun ReaderSettingsSheet(
                         )
                     }
                     SheetSwitch(
-                        label = "Volume keys turn pages",
-                        checked = config.volumeKeyTurn,
-                        onChange = { v -> onUpdate { it.copy(volumeKeyTurn = v) } }
-                    )
-                    SheetSwitch(
-                        label = "Bionic reading (bold word starts)",
-                        checked = config.bionicReading,
-                        onChange = { v -> onUpdate { it.copy(bionicReading = v) } }
-                    )
-                    SheetSwitch(
-                        label = "Keep the screen on while reading",
-                        checked = config.keepScreenOn,
-                        onChange = { v -> onUpdate { it.copy(keepScreenOn = v) } }
-                    )
-                    SheetSwitch(
                         label = "Two-page spread on wide screens",
                         checked = config.twoPageSpread,
                         onChange = { v -> onUpdate { it.copy(twoPageSpread = v) } }
-                    )
-                    SheetSwitch(
-                        label = "e-Ink mode (no animation, instant turns)",
-                        checked = config.eInkMode,
-                        onChange = { v -> onUpdate { it.copy(eInkMode = v) } }
                     )
                 }
 
@@ -1136,46 +830,99 @@ fun ReaderSettingsSheet(
                     )
                 }
 
-                // MR-6 (Items 8/9): display-time text display —
-                // the Simplified↔Traditional render toggle and
-                // the TXT trim switches. Display only: the book's
-                // stored text never changes.
-                SheetSection("Text display") {
+                SheetSlider(
+                    label = "Side margins",
+                    valueText = "${config.marginHorizontalDp.roundToInt()} dp",
+                    value = config.marginHorizontalDp,
+                    range = 0f..72f,
+                    onChange = { v -> onUpdate { it.copy(marginHorizontalDp = v) } }
+                )
+                SheetSlider(
+                    label = "Top & bottom margins",
+                    valueText = "${config.marginVerticalDp.roundToInt()} dp",
+                    value = config.marginVerticalDp,
+                    range = 0f..64f,
+                    onChange = { v -> onUpdate { it.copy(marginVerticalDp = v) } }
+                )
+
+                val manga = mangaSettings
+                if (manga != null) {
                     Text(
-                        "Chinese script",
-                        style = MaterialTheme.typography.bodyMedium
+                        "These apply to this series only. The " +
+                            "defaults for every series live in " +
+                            "Settings → Customise.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            app.xreader.data.prefs.ScriptMode.OFF to "As written",
-                            app.xreader.data.prefs.ScriptMode.TO_TRADITIONAL to
-                                "Traditional",
-                            app.xreader.data.prefs.ScriptMode.TO_SIMPLIFIED to
-                                "Simplified"
-                        ).forEach { (value, label) ->
-                            SheetChip(
-                                label = label,
-                                selected = scriptMode == value,
-                                onClick = { onScriptModeChange(value) },
-                                modifier = Modifier,
-                                dotColor = null,
-                            )
+                    SheetSection("Reading mode") {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (option in app.xreader.domain.reader
+                                .ImageReaderMode.entries) {
+                                SheetChip(
+                                    label = option.label,
+                                    selected = manga.mode == option,
+                                    onClick = { onMangaModeChange(option) },
+                                    modifier = Modifier,
+                                    dotColor = null,
+
+                                )
+                            }
                         }
                     }
-                    if (showTxtTrims) {
+                    SheetSection("Tap zones") {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (option in app.xreader.domain.reader
+                                .MangaTapLayout.entries) {
+                                SheetChip(
+                                    label = option.label,
+                                    selected = manga.tapLayout == option,
+                                    onClick = {
+                                        onMangaTapLayoutChange(option)
+                                    },
+                                    modifier = Modifier,
+                                    dotColor = null,
+
+                                )
+                            }
+                        }
+                    }
+                    SheetSection("Screen direction") {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (option in app.xreader.domain.reader
+                                .MangaOrientation.entries) {
+                                SheetChip(
+                                    label = option.label,
+                                    selected = manga.orientation == option,
+                                    onClick = {
+                                        onMangaOrientationChange(option)
+                                    },
+                                    modifier = Modifier,
+                                    dotColor = null,
+
+                                )
+                            }
+                        }
+                    }
+                    SheetSection("Page edges") {
                         SheetSwitch(
-                            label = "Trim blank lines and spaces (TXT)",
-                            checked = trimBlankLines,
-                            onChange = onTrimBlankLinesChange
+                            label = "Crop white/black borders",
+                            checked = manga.cropBorders,
+                            onChange = { onMangaCropChange(it) }
                         )
-                        SheetSwitch(
-                            label = "Trim blank lines at the top of the page (TXT)",
-                            checked = trimPageTopBlanks,
-                            onChange = onTrimPageTopBlanksChange
-                        )
+                    }
+                    if (mangaHasOverrides) {
+                        TextButton(onClick = onResetMangaOverrides) {
+                            Text("Reset this series' manga settings")
+                        }
                     }
                 }
             }
@@ -1185,11 +932,8 @@ fun ReaderSettingsSheet(
                 // reaches for — text size, paragraph spacing
                 // and the colours (presets + the colour wheel);
                 // themes and fonts sit below them.
-                SheetSlider(
-                    label = "Text size",
-                    valueText = "${config.fontSizeSp.roundToInt()} sp",
-                    value = config.fontSizeSp,
-                    range = 12f..34f,
+                DottedFontSizeSlider(
+                    fontSizeSp = config.fontSizeSp,
                     onChange = { v -> onUpdate { it.copy(fontSizeSp = v) } }
                 )
 
@@ -1286,6 +1030,228 @@ fun ReaderSettingsSheet(
                         )
                     }
                 }
+                SheetSection("Font") {
+                    // v1.3.2 (item 86): a live preview in the
+                    // currently chosen font — the shelf answers
+                    // "what will it look like" before a tap.
+                    val previewFamily = previewFontFamily
+                    Text(
+                        text = "The night was cold, and the river " +
+                            "carried the lantern light a long way " +
+                            "downstream.",
+                        fontFamily = previewFamily,
+                        fontSize = config.fontSizeSp.sp,
+                        lineHeight = (config.fontSizeSp *
+                            config.lineHeightMultiplier).sp,
+                        color = primaryTextColor(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        for ((label, choice) in listOf(
+                            "Literata" to ReaderFontChoice.LITERATA,
+                            "Lora" to ReaderFontChoice.LORA,
+                            "Merriweather" to ReaderFontChoice.MERRIWEATHER,
+                            "Noto Serif" to ReaderFontChoice.NOTO_SERIF,
+                            "Jakarta" to ReaderFontChoice.JAKARTA,
+                            "Inter" to ReaderFontChoice.INTER
+                        )) {
+                            SheetChip(
+                                label = label,
+                                selected = config.fontChoice == choice,
+                                onClick = {
+                                    onUpdate { it.copy(fontChoice = choice) }
+                                },
+                                modifier = Modifier,
+                                dotColor = null,
+                            )
+                        }
+                    }
+                    for (fontName in userFonts) {
+                        SheetChip(
+                            label = fontName,
+                            selected = config.fontChoice == ReaderFontChoice.USER &&
+                                config.userFontName == fontName,
+                            onClick = {
+                                onUpdate {
+                                    it.copy(
+                                        fontChoice = ReaderFontChoice.USER,
+                                        userFontName = fontName
+                                    )
+                                }
+                            },
+                            modifier = Modifier.padding(top = 6.dp),
+                            dotColor = null,
+                        
+                        )
+                    }
+                    Text(
+                        "Import a font (.ttf / .otf)",
+                        color = primaryTextColor(),
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier
+                            .clickable { onImportFont() }
+                            .padding(top = 8.dp)
+                    )
+                }
+
+                SheetSlider(
+                    label = "Line height",
+                    valueText = "%.2f×".format(config.lineHeightMultiplier),
+                    value = config.lineHeightMultiplier,
+                    range = 1.1f..2.2f,
+                    onChange = { v -> onUpdate { it.copy(lineHeightMultiplier = v) } }
+                )
+                SheetSection("Alignment") {
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SheetChip(
+                            label = "Left",
+                            selected = config.alignment == ReaderAlignment.LEFT,
+                            onClick = { onUpdate { it.copy(alignment = ReaderAlignment.LEFT) } },
+                            modifier = Modifier,
+                            dotColor = null,
+                        
+                        )
+                        SheetChip(
+                            label = "Justified",
+                            selected = config.alignment == ReaderAlignment.JUSTIFY,
+                            onClick = {
+                                onUpdate { it.copy(alignment = ReaderAlignment.JUSTIFY) }
+                            },
+                            modifier = Modifier,
+                            dotColor = null,
+                        
+                        )
+                    }
+                }
+
+                    SheetSwitch(
+                        label = "Bionic reading (bold word starts)",
+                        checked = config.bionicReading,
+                        onChange = { v -> onUpdate { it.copy(bionicReading = v) } }
+                    )
+                // MR-6 (Items 8/9): display-time text display —
+                // the Simplified↔Traditional render toggle and
+                // the TXT trim switches. Display only: the book's
+                // stored text never changes.
+                SheetSection("Text display") {
+                    Text(
+                        "Chinese script",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            app.xreader.data.prefs.ScriptMode.OFF to "As written",
+                            app.xreader.data.prefs.ScriptMode.TO_TRADITIONAL to
+                                "Traditional",
+                            app.xreader.data.prefs.ScriptMode.TO_SIMPLIFIED to
+                                "Simplified"
+                        ).forEach { (value, label) ->
+                            SheetChip(
+                                label = label,
+                                selected = scriptMode == value,
+                                onClick = { onScriptModeChange(value) },
+                                modifier = Modifier,
+                                dotColor = null,
+                            )
+                        }
+                    }
+                    if (showTxtTrims) {
+                        SheetSwitch(
+                            label = "Trim blank lines and spaces (TXT)",
+                            checked = trimBlankLines,
+                            onChange = onTrimBlankLinesChange
+                        )
+                        SheetSwitch(
+                            label = "Trim blank lines at the top of the page (TXT)",
+                            checked = trimPageTopBlanks,
+                            onChange = onTrimPageTopBlanksChange
+                        )
+                    }
+                }
+            }
+
+            "theme" -> {
+                SheetSection("Page theme") {
+                    // v1.0.6.2 (F8c): exactly THREE cards in ONE
+                    // visible row — AMOLED (default), Sepia, Paper.
+                    // Ember dark is gone; the custom colours live
+                    // in the "Custom colours" row below the cards.
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ReaderPalettes.forEach { palette ->
+                            val effective = palette.maxContrast(config.highContrastText)
+                            val selected = config.paletteName == palette.name
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(118.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(effective.background)
+                                        .border(
+                                            width = if (selected) 3.dp else 1.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outline
+                                            },
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                        .clickable {
+                                            onUpdate { it.copy(paletteName = palette.name) }
+                                        }
+                                        .padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        "The Moon Gate",
+                                        color = effective.text,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        "The gate opened at dawn, and the river ran silver beneath it.",
+                                        color = effective.text,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 3
+                                    )
+                                    Text(
+                                        "Chapter 12",
+                                        color = effective.muted,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    palette.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    SheetSwitch(
+                        label = "High contrast text",
+                        checked = config.highContrastText,
+                        onChange = { v -> onUpdate { it.copy(highContrastText = v) } }
+                    )
+                }
+
                 SheetSection("Custom colours") {
                     // v1.5.40: which colour the wheel is picking
                     // ("page" / "words"), or null when it is shut.
@@ -1402,145 +1368,6 @@ fun ReaderSettingsSheet(
                     }
                 }
 
-                SheetSection("Page theme") {
-                    // v1.0.6.2 (F8c): exactly THREE cards in ONE
-                    // visible row — AMOLED (default), Sepia, Paper.
-                    // Ember dark is gone; the custom colours live
-                    // in the "Custom colours" row below the cards.
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ReaderPalettes.forEach { palette ->
-                            val effective = palette.maxContrast(config.highContrastText)
-                            val selected = config.paletteName == palette.name
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(118.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(effective.background)
-                                        .border(
-                                            width = if (selected) 3.dp else 1.dp,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.outline
-                                            },
-                                            shape = RoundedCornerShape(16.dp)
-                                        )
-                                        .clickable {
-                                            onUpdate { it.copy(paletteName = palette.name) }
-                                        }
-                                        .padding(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        "The Moon Gate",
-                                        color = effective.text,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        "The gate opened at dawn, and the river ran silver beneath it.",
-                                        color = effective.text,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 3
-                                    )
-                                    Text(
-                                        "Chapter 12",
-                                        color = effective.muted,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1
-                                    )
-                                }
-                                Text(
-                                    palette.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    SheetSwitch(
-                        label = "High contrast text",
-                        checked = config.highContrastText,
-                        onChange = { v -> onUpdate { it.copy(highContrastText = v) } }
-                    )
-                }
-
-                SheetSection("Font") {
-                    // v1.3.2 (item 86): a live preview in the
-                    // currently chosen font — the shelf answers
-                    // "what will it look like" before a tap.
-                    val previewFamily = previewFontFamily
-                    Text(
-                        text = "The night was cold, and the river " +
-                            "carried the lantern light a long way " +
-                            "downstream.",
-                        fontFamily = previewFamily,
-                        fontSize = config.fontSizeSp.sp,
-                        lineHeight = (config.fontSizeSp *
-                            config.lineHeightMultiplier).sp,
-                        color = primaryTextColor(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp)
-                    )
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        for ((label, choice) in listOf(
-                            "Literata" to ReaderFontChoice.LITERATA,
-                            "Lora" to ReaderFontChoice.LORA,
-                            "Merriweather" to ReaderFontChoice.MERRIWEATHER,
-                            "Noto Serif" to ReaderFontChoice.NOTO_SERIF,
-                            "Jakarta" to ReaderFontChoice.JAKARTA,
-                            "Inter" to ReaderFontChoice.INTER
-                        )) {
-                            SheetChip(
-                                label = label,
-                                selected = config.fontChoice == choice,
-                                onClick = {
-                                    onUpdate { it.copy(fontChoice = choice) }
-                                },
-                                modifier = Modifier,
-                                dotColor = null,
-                            )
-                        }
-                    }
-                    for (fontName in userFonts) {
-                        SheetChip(
-                            label = fontName,
-                            selected = config.fontChoice == ReaderFontChoice.USER &&
-                                config.userFontName == fontName,
-                            onClick = {
-                                onUpdate {
-                                    it.copy(
-                                        fontChoice = ReaderFontChoice.USER,
-                                        userFontName = fontName
-                                    )
-                                }
-                            },
-                            modifier = Modifier.padding(top = 6.dp),
-                            dotColor = null,
-                        
-                        )
-                    }
-                    Text(
-                        "Import a font (.ttf / .otf)",
-                        color = primaryTextColor(),
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier
-                            .clickable { onImportFont() }
-                            .padding(top = 8.dp)
-                    )
-                }
-
                 SheetSection("Brightness") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -1572,54 +1399,6 @@ fun ReaderSettingsSheet(
                 }
 
                 SheetSlider(
-                    label = "Line height",
-                    valueText = "%.2f×".format(config.lineHeightMultiplier),
-                    value = config.lineHeightMultiplier,
-                    range = 1.1f..2.2f,
-                    onChange = { v -> onUpdate { it.copy(lineHeightMultiplier = v) } }
-                )
-                SheetSlider(
-                    label = "Side margins",
-                    valueText = "${config.marginHorizontalDp.roundToInt()} dp",
-                    value = config.marginHorizontalDp,
-                    range = 0f..72f,
-                    onChange = { v -> onUpdate { it.copy(marginHorizontalDp = v) } }
-                )
-                SheetSlider(
-                    label = "Top & bottom margins",
-                    valueText = "${config.marginVerticalDp.roundToInt()} dp",
-                    value = config.marginVerticalDp,
-                    range = 0f..64f,
-                    onChange = { v -> onUpdate { it.copy(marginVerticalDp = v) } }
-                )
-
-                SheetSection("Alignment") {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SheetChip(
-                            label = "Left",
-                            selected = config.alignment == ReaderAlignment.LEFT,
-                            onClick = { onUpdate { it.copy(alignment = ReaderAlignment.LEFT) } },
-                            modifier = Modifier,
-                            dotColor = null,
-                        
-                        )
-                        SheetChip(
-                            label = "Justified",
-                            selected = config.alignment == ReaderAlignment.JUSTIFY,
-                            onClick = {
-                                onUpdate { it.copy(alignment = ReaderAlignment.JUSTIFY) }
-                            },
-                            modifier = Modifier,
-                            dotColor = null,
-                        
-                        )
-                    }
-                }
-
-                SheetSlider(
                     label = "Warm light",
                     valueText = if (config.warmLight == 0f) "Off"
                     else "${(config.warmLight * 100).roundToInt()}%",
@@ -1627,9 +1406,150 @@ fun ReaderSettingsSheet(
                     range = 0f..0.6f,
                     onChange = { v -> onUpdate { it.copy(warmLight = v) } }
                 )
+                // Dec-7 update (§C, C-16): the plate colour
+                // filter — a per-book EPUB plate choice, NOT
+                // ReaderConfig.imageMode (the manga reading mode,
+                // which lives in Layout's manga set). Rendered only
+                // when the host passes a value (prepared EPUBs).
+                if (plateFilter != null) {
+                    SheetSection("Illustrations") {
+                        Text(
+                            "Plate colour filter — how this book's " +
+                                "pictures are shown in the plate viewer.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                app.xreader.ui.localreader.EpubPlateFilter.ORIGINAL
+                                    to "As printed",
+                                app.xreader.ui.localreader.EpubPlateFilter.DARKEN
+                                    to "Darken",
+                                app.xreader.ui.localreader.EpubPlateFilter.INVERT
+                                    to "Invert"
+                            ).forEach { (filter, label) ->
+                                SheetChip(
+                                    label = label,
+                                    selected = plateFilter == filter,
+                                    onClick = { onPlateFilterChange(filter) },
+                                    modifier = Modifier,
+                                    dotColor = null,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
-            else -> {
+            else -> {                // Dec-7 update (§B/§C): the doors that used to
+                // ride the dock and the old index — Search in
+                // this book (C-11: opens BookSearchSheet, the
+                // full-text search, by name), Ask AI (the full
+                // page), Focus (its own sheet), Listen (its own
+                // sheet — speech rate lives there, C-15), Terms,
+                // and the Customise jump.
+                SheetSection("Doors") {
+                    RowItem(
+                        icon = Icons.Filled.Search,
+                        label = "Search in this book",
+                        value = "Find words anywhere in this book",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenSearchInBook,
+                        badge = null,
+
+                    )
+                    RowItem(
+                        icon = Icons.Filled.AutoAwesome,
+                        label = "Ask AI",
+                        value = "Summary · catch-up · lore chat",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenAskAi,
+                        badge = null,
+
+                    )
+                    RowItem(
+                        icon = Icons.Filled.Timer,
+                        label = "Focus",
+                        value = "Timer · soundscape",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenFocus,
+                        badge = null,
+
+                    )
+                    RowItem(
+                        icon = Icons.Filled.Headphones,
+                        label = "Listen settings",
+                        value = "Voice · speed · sleep timer",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenListenSheet,
+                        badge = null,
+
+                    )
+                    RowItem(
+                        icon = Icons.Filled.FindReplace,
+                        label = "Terms for this book",
+                        value = if (bookTerms.isEmpty()) {
+                            "Name fixes for this book"
+                        } else {
+                            "${bookTerms.size} saved"
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenBookTerms,
+                        badge = null,
+
+                    )
+                }
+                TextButton(onClick = onOpenCustomise) {
+                    Text("Open the Customise screen — colours, glass, layout and more")
+                }
+                SheetSection("On the page") {
+                    SheetSwitch(
+                        label = "Clock on the page",
+                        checked = config.showPageOverlay,
+                        onChange = { v -> onUpdate { it.copy(showPageOverlay = v) } }
+                    )
+                    SheetSwitch(
+                        label = "Reading line",
+                        checked = config.readingLine,
+                        onChange = { v -> onUpdate { it.copy(readingLine = v) } }
+                    )
+                }
+                SheetSection("Auto-scroll") {
+                    SheetSwitch(
+                        label = "Auto-scroll / auto page-turn",
+                        checked = config.autoScrollEnabled,
+                        onChange = { v -> onUpdate { it.copy(autoScrollEnabled = v) } }
+                    )
+                    SheetSlider(
+                        label = "Speed — ${autoScrollSpeedLabel(config.autoScrollSpeed)}",
+                        valueText = "%.1f×".format(config.autoScrollSpeed),
+                        value = config.autoScrollSpeed,
+                        range = 0.25f..3f,
+                        onChange = { v -> onUpdate { it.copy(autoScrollSpeed = v) } }
+                    )
+                }
+
+                SheetSection("Keys & screen") {
+                    SheetSwitch(
+                        label = "Volume keys turn pages",
+                        checked = config.volumeKeyTurn,
+                        onChange = { v -> onUpdate { it.copy(volumeKeyTurn = v) } }
+                    )
+                    SheetSwitch(
+                        label = "Keep the screen on while reading",
+                        checked = config.keepScreenOn,
+                        onChange = { v -> onUpdate { it.copy(keepScreenOn = v) } }
+                    )
+                    SheetSwitch(
+                        label = "e-Ink mode (no animation, instant turns)",
+                        checked = config.eInkMode,
+                        onChange = { v -> onUpdate { it.copy(eInkMode = v) } }
+                    )
+                }
+
                 SheetSection("Words I'm learning") {
                     var wordText by remember { mutableStateOf("") }
                     var wordSavedNote by remember { mutableStateOf(false) }
@@ -1679,7 +1599,19 @@ fun ReaderSettingsSheet(
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Text(
-                                eyeStatusText(eyeState, eyeMessage),
+                                // A3: while the one-time pack is
+                                // not on the device yet, the toggle's
+                                // subtitle says what turning it on
+                                // will do instead of just "Off".
+                                if (eyeState == EyeState.OFF &&
+                                    (eyeModelState == EyeModelState.NOT_DOWNLOADED ||
+                                        eyeModelState == EyeModelState.UNKNOWN)
+                                ) {
+                                    "Turning this on downloads a one-time " +
+                                        "pack from Google Play services."
+                                } else {
+                                    eyeStatusText(eyeState, eyeMessage, eyeModelState)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1718,14 +1650,30 @@ fun tierLabel(tier: PageTurnTier): String = when (tier) {
     PageTurnTier.EINK -> "e-Ink instant"
 }
 
-fun eyeStatusText(state: EyeState, message: String?): String = when (state) {
-    EyeState.OFF -> "Off"
-    EyeState.WAITING_PERMISSION -> "Waiting for camera permission…"
-    EyeState.STARTING -> "Starting the camera…"
-    EyeState.ACTIVE -> "On — double-blink, nod, or look down to turn"
-    EyeState.UNAVAILABLE -> message ?: "Not available on this device"
-    EyeState.PERMISSION_DENIED -> message ?: "Camera permission was not given"
-    EyeState.FAILED -> message ?: "Stopped after an error"
+fun eyeStatusText(
+    state: EyeState,
+    message: String?,
+    modelState: EyeModelState
+): String = when {
+    // A3: the one-time pack's state takes precedence over the
+    // generic STARTING line — a first use is waiting on the
+    // download, not on the camera.
+    modelState == EyeModelState.DOWNLOADING ->
+        "Downloading the eye-tracking pack (one time only)…"
+    modelState == EyeModelState.UNAVAILABLE_NO_GMS ->
+        "Eye tracking needs Google Play services to download its " +
+            "one-time pack; this device doesn't have it."
+    modelState == EyeModelState.NOT_DOWNLOADED && state == EyeState.STARTING ->
+        "Eye tracking will start when its one-time pack has downloaded."
+    else -> when (state) {
+        EyeState.OFF -> "Off"
+        EyeState.WAITING_PERMISSION -> "Waiting for camera permission…"
+        EyeState.STARTING -> "Starting the camera…"
+        EyeState.ACTIVE -> "On — double-blink, nod, or look down to turn"
+        EyeState.UNAVAILABLE -> message ?: "Not available on this device"
+        EyeState.PERMISSION_DENIED -> message ?: "Camera permission was not given"
+        EyeState.FAILED -> message ?: "Stopped after an error"
+    }
 }
 
 // Code 128 (audit X1): the reader sheets' choice chip and
@@ -1844,6 +1792,75 @@ private fun SheetSlider(
     }
 }
 
+/**
+ * Dec-7 update (§C): Kaiw's font-size interaction — a slider
+ * with DOTS at the preset sizes readers actually use
+ * (14/16/18/20/24) and preset chips beneath it. The interaction
+ * is Kaiw's; the RANGE and step are Xreader's own (12–34 sp,
+ * continuous, the ReaderValidation range) and the default does
+ * not move — a value between presets lights no chip, exactly
+ * like the paragraph-gap custom state.
+ */
+@Composable
+private fun DottedFontSizeSlider(
+    fontSizeSp: Float,
+    onChange: (Float) -> Unit
+) {
+    val presets = listOf(14f, 16f, 18f, 20f, 24f)
+    val range = app.xreader.domain.reader.ReaderValidation.FONT_SIZE_RANGE
+    Column {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Text size", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "${fontSizeSp.roundToInt()} sp",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        ElasticSlider(
+            value = fontSizeSp,
+            onValueChange = onChange,
+            valueRange = range
+        )
+        // The dots: one per preset, positioned on the slider's
+        // own scale.
+        Box(Modifier.fillMaxWidth().height(8.dp)) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                val span = range.endInclusive - range.start
+                presets.forEach { preset ->
+                    val fraction = (preset - range.start) / span
+                    drawCircle(
+                        color = androidx.compose.ui.graphics.Color.Gray,
+                        radius = 3.dp.toPx(),
+                        center = androidx.compose.ui.geometry.Offset(
+                            x = fraction * size.width,
+                            y = size.height / 2f
+                        )
+                    )
+                }
+            }
+        }
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            presets.forEach { preset ->
+                SheetChip(
+                    label = "${preset.roundToInt()}",
+                    selected = fontSizeSp == preset,
+                    onClick = { onChange(preset) },
+                    modifier = Modifier,
+                    dotColor = null,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SheetSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1892,7 +1909,12 @@ fun ListenSheet(
     // container); null (the default) = the host supplied no
     // cache door and the section is not drawn — no dead button.
     listeningCacheBytes: Long? = null,
-    onClearListeningCache: (() -> Unit)? = null
+    onClearListeningCache: (() -> Unit)? = null,
+    /** Dec-7 update (§B): the time-left line that used to ride
+     * the reader's deleted progress pill ("≈52 min left in this
+     * chapter · ≈6 h in the book") — looked for here and in the
+     * Chapters sheet header now. Null = no honest estimate. */
+    timeLeftLine: String? = null
 ) {
     // Code 121 (S17): under M3 the transport's play/pause is a
     // FAB; Nocturne keeps its shipped icon-button transport.
@@ -1911,6 +1933,13 @@ fun ListenSheet(
     onAction = null,
 
         )
+        if (timeLeftLine != null) {
+            Text(
+                timeLeftLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         if (hasOverlay) {
             SheetSection("This book's own audio") {
@@ -2348,6 +2377,149 @@ private fun formatClock(totalSeconds: Double): String {
 }
 
 // ---------------------------------------------------------------------------
+// Chapter translation (Dec-7 update §B, Goldfish C-13)
+// ---------------------------------------------------------------------------
+
+/**
+ * The dock Translate door's sheet: whole-chapter translation
+ * through the EXISTING pipeline — the host wires
+ * [app.xreader.ui.ai.AiSheetViewModel.translateChapter] (the
+ * RawTranslator with its glossary/lore inputs) and the reader's
+ * showTranslatedChapter/showOriginalChapter toggle. Progress
+ * (with the live preview tail), errors and calm notes all ride
+ * the AI view model's own state — the same words the Ask AI
+ * page shows.
+ *
+ * NO-KEY behaviour (C-13 — the tile is never dead): with no AI
+ * key, or with the translation feature switched off, the sheet
+ * says so in plain words (the tree's existing NO_KEY pattern
+ * from the Ask AI surface) and offers the door to set up the
+ * key — it never renders a Translate button that cannot work.
+ */
+@Composable
+fun ChapterTranslateSheet(
+    aiState: app.xreader.ui.ai.AiSheetUiState,
+    showingTranslation: Boolean,
+    onTranslate: () -> Unit,
+    onShowTranslation: () -> Unit,
+    onShowOriginal: () -> Unit,
+    onSetUpKey: () -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        SectionHeader(title = "Translate this chapter", eyebrow = "Reader",
+    modifier = Modifier,
+    actionText = null,
+    onAction = null,
+
+        )
+        val featureOn = app.xreader.data.prefs.AiFeature.RAW_TRANSLATION in
+            aiState.featuresOn
+        when {
+            !aiState.hasKey -> {
+                Text(
+                    "Translation needs an AI provider",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    "Add a free Gemini key (aistudio.google.com) or any " +
+                        "other provider in More → Providers & keys. Keys stay " +
+                        "encrypted on this device and are never synced. " +
+                        "Reading works fully without one.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onSetUpKey) {
+                    Text("Set up an AI key")
+                }
+            }
+            !featureOn -> {
+                Text(
+                    "Chapter translation is switched off",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    "Turn on “Raw translation” for your AI provider in " +
+                        "More → Providers & keys, then this door translates " +
+                        "the chapter you're reading.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = onSetUpKey) {
+                    Text("Open Providers & keys")
+                }
+            }
+            else -> {
+                Text(
+                    "Detected: ${aiState.detectedLanguage} — uses the " +
+                        "book's glossary and lore. The original is " +
+                        "never overwritten.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = onTranslate,
+                    enabled = !aiState.translating
+                ) {
+                    Text(
+                        if (aiState.translating) {
+                            "Translating…"
+                        } else if (aiState.translationExists) {
+                            "Translate again"
+                        } else {
+                            "Translate this chapter"
+                        }
+                    )
+                }
+                if (aiState.translating) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (aiState.translationPreview.isNotBlank()) {
+                        Text(
+                            "…" + aiState.translationPreview,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                aiState.translationError?.let { error ->
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = errorTextColor()
+                    )
+                }
+                aiState.translationNote?.let { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (aiState.translationExists) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = onShowTranslation,
+                            enabled = !showingTranslation
+                        ) { Text("Show translation") }
+                        TextButton(
+                            onClick = onShowOriginal,
+                            enabled = showingTranslation
+                        ) { Text("Show original") }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Chapters / Bookmarks / Highlights (PLAN §2.4 #7)
 // ---------------------------------------------------------------------------
 
@@ -2394,7 +2566,19 @@ fun TocSheet(
     redetectAvailable: Boolean = false,
     redetectBusy: Boolean = false,
     redetectNote: String? = null,
-    onDismissRedetectNote: () -> Unit = {}
+    onDismissRedetectNote: () -> Unit = {},
+    /** Dec-7 update (§B): the book title for this sheet's
+     * header — the top strip no longer carries it, so the
+     * Chapters sheet is where the book is named. */
+    headerBookTitle: String? = null,
+    /** Dec-7 update (§B): the time estimates that used to ride
+     * the deleted progress pill ("≈52 min in chapter · ≈6 h in
+     * book") — they live in this header now (and in the Listen
+     * sheet). Null = the host has no honest estimate. */
+    timeEstimateLine: String? = null,
+    /** Dec-7 update (§B row 14): the Book page door in this
+     * header (the top-strip title's long-press is the other). */
+    onOpenBookPage: (() -> Unit)? = null
 ) {
     // Code 120 (§2.11 Reader): in the Material 3 design the
     // sheet opens on the design's Contents-tab knob; Nocturne
@@ -2422,6 +2606,36 @@ fun TocSheet(
     onAction = null,
 
         )
+        // Dec-7 update (§B): the sheet header carries the book
+        // title (the top strip shows the chapter only), the
+        // Book page door, and the time estimates that left the
+        // page with the deleted progress pill.
+        if (!headerBookTitle.isNullOrBlank()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    headerBookTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onOpenBookPage != null) {
+                    TextButton(onClick = onOpenBookPage) {
+                        Text("Book page")
+                    }
+                }
+            }
+        }
+        if (timeEstimateLine != null) {
+            Text(
+                timeEstimateLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(Modifier.height(8.dp))
         TabRow(selectedTabIndex = tab) {
             // Code 121 (S18): the M3 sheet's tabs are
@@ -2494,6 +2708,51 @@ fun TocSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
+                // Dec-7 update (§B row 13, Goldfish C-12): the
+                // numeric Go-to-chapter field — NEW here (the
+                // ⋮ menu's item rehomed; no jump field existed
+                // in this sheet before). It jumps by the row
+                // number the list itself shows: a chapter row
+                // jumps straight to it; a TOC entry jumps to
+                // the entry's own position.
+                var jumpText by remember { mutableStateOf("") }
+                val jumpTarget = jumpText.trim().toIntOrNull()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = jumpText,
+                        onValueChange = { value ->
+                            jumpText = value.filter { it.isDigit() }
+                        },
+                        label = { Text("Go to chapter") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.ui.text.input.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            val target = jumpTarget ?: return@TextButton
+                            val rowIndex = target - 1
+                            if (tocEntries.isNotEmpty()) {
+                                tocEntries.getOrNull(rowIndex)?.let { entry ->
+                                    onJumpToPosition(
+                                        entry.chapterIndex, entry.charOffset
+                                    )
+                                }
+                            } else if (rowIndex in chapters.indices) {
+                                onJumpChapter(rowIndex)
+                            }
+                            jumpText = ""
+                        },
+                        enabled = jumpTarget != null &&
+                            jumpTarget in 1..contentsRowCount
+                    ) { Text("Go") }
+                }
                 // MR-6 Item 7: the re-detect door (TXT only —
                 // the host passes the callback only there).
                 if (onRedetectChapters != null) {

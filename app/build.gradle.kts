@@ -36,8 +36,8 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 137
-        versionName = "1.7.2"
+        versionCode = 138
+        versionName = "1.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -235,10 +235,20 @@ dependencies {
     implementation(libs.quickjs.android)
 
     // Phase 4 reader canvas (PLAN §6): ML Kit face detection for the
-    // Labs eye-tracking page turns (bundled model, fully on-device),
-    // fed by CameraX image analysis. Camera permission is requested
-    // only when the Labs toggle is enabled.
-    implementation(libs.mlkit.face.detection)
+    // Labs eye-tracking page turns, fed by CameraX image analysis.
+    // Camera permission is requested only when the Labs toggle is
+    // enabled.
+    // A3 size diet (Dec 7 update, Goldfish C-10): the UNBUNDLED
+    // client (play-services-mlkit-face-detection 17.1.0, Google's
+    // paired thin variant of the bundled 16.1.7) — the face model
+    // (~23 MB of native libs in the old APK) is NOT shipped; Google
+    // Play services downloads it on demand when a user first turns
+    // eye tracking on (ModuleInstall, see MlKitEyeTracker). The
+    // bundled libs.mlkit.face.detection must NOT come back beside
+    // this line — the two artifacts are the same API, pick one.
+    // play-services-base carries the ModuleInstall API itself.
+    implementation(libs.play.services.mlkit.face.detection)
+    implementation(libs.play.services.base)
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

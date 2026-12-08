@@ -38,6 +38,7 @@ import app.xreader.data.prefs.AppDesign
 import app.xreader.data.prefs.DesignState
 import app.xreader.data.prefs.M3BookAction
 import app.xreader.data.prefs.M3BookHeader
+import app.xreader.data.prefs.M3CatalogueColumns
 import app.xreader.data.prefs.M3ColourSource
 import app.xreader.data.prefs.M3ColourStyle
 import app.xreader.data.prefs.M3ContentsTab
@@ -1570,6 +1571,15 @@ fun M3CustomisePage(
                             ),
                             selected = design.exploreDensity,
                             onPick = viewModel::setM3ExploreDensity
+                        )
+                        M3SegmentedRow(
+                            label = "Catalogue posters",
+                            options = listOf(
+                                M3CatalogueColumns.TWO to "Two",
+                                M3CatalogueColumns.THREE to "Three"
+                            ),
+                            selected = design.catalogueColumns,
+                            onPick = viewModel::setM3CatalogueColumns
                         )
                     }
                     Spacer(Modifier.height(16.dp))

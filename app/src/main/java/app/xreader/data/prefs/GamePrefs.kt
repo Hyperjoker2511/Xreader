@@ -40,23 +40,9 @@ class GamePrefs(private val store: DataStore<Preferences>) {
         store.edit { it[KEY_GOAL_CELEBRATION] = dateIso }
     }
 
-    /** v1.0.2 (R28): the newest version code whose "What's new"
-     * note the user has dismissed on Me. The note shows while the
-     * installed version is newer than this. */
-    val whatsNewSeenCode: Flow<Int> =
-        store.data.map { it[KEY_WHATS_NEW_SEEN] ?: 0 }
-
-    suspend fun setWhatsNewSeen(code: Int) {
-        store.edit { it[KEY_WHATS_NEW_SEEN] = code }
-    }
-
     private companion object {
         val KEY_LORE_CHAT = booleanPreferencesKey("game.lore_chat_used")
         val KEY_GOAL_CELEBRATION = stringPreferencesKey("game.goal_celebration")
         val KEY_AVATAR_COLOUR = stringPreferencesKey("game.avatar_colour")
-        val KEY_WHATS_NEW_SEEN =
-            androidx.datastore.preferences.core.intPreferencesKey(
-                "game.whats_new_seen_code"
-            )
     }
 }

@@ -91,6 +91,19 @@ fun SourceCatalogScreen(
     onOpenSourceSettings: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // D5 (Dec-7 update, C-22/Q6): the Nocturne catalogue reads
+    // the SAME shared catalogueColumns DesignState knob the
+    // Material 3 face reads — fixed 2-up big posters by
+    // default (M3CatalogueColumns.TWO), Three when the reader
+    // picks it in Customise. One knob, both faces, no new
+    // prefs key. (Before this the Nocturne branch gridded
+    // Adaptive(118.dp) — three narrow covers on the owner's
+    // phone — while the other face defaulted to two big ones.)
+    val designState = app.xreader.ui.theme.LocalDesignState.current
+    val nocturneColumns = when (designState.catalogueColumns) {
+        M3CatalogueColumns.TWO -> 2
+        M3CatalogueColumns.THREE -> 3
+    }
     // v1.0.6.2 (F8a): search opens from an icon, like the Library —
     // the field itself only takes room while searching.
     var searchOpen by androidx.compose.runtime.remember {
@@ -393,7 +406,7 @@ fun SourceCatalogScreen(
                 // with designed placeholders, not a text list.
                 androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                     columns = androidx.compose.foundation.lazy.grid
-                        .GridCells.Adaptive(minSize = 118.dp),
+                        .GridCells.Fixed(nocturneColumns),
                     modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

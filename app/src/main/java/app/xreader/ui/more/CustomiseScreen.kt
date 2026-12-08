@@ -355,6 +355,53 @@ class CustomiseViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Dec7 update (§A4): automatic maintenance's state for
+     * the Storage page — the switch (default ON), the last
+     * pass's record, and the one-time sweep's report. */
+    val maintenance: StateFlow<app.xreader.data.maintenance.MaintenanceSettings> =
+        container.maintenancePrefs.settings.stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            app.xreader.data.maintenance.MaintenanceSettings()
+        )
+
+    /** "Run maintenance now"'s plain-words result line. */
+    val maintenanceNote =
+        kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun setMaintenanceEnabled(value: Boolean) {
+        viewModelScope.launch {
+            container.maintenancePrefs.setAutoEnabled(value)
+        }
+    }
+
+    fun runMaintenanceNow() {
+        viewModelScope.launch(container.ioDispatcher) {
+            val result = runCatching {
+                container.maintenancePass.runPass(
+                    app.xreader.data.maintenance.MaintenancePass.Trigger.MANUAL,
+                    notify = false
+                )
+            }.getOrNull()
+            maintenanceNote.value = when {
+                result == null -> "Maintenance couldn't run just now."
+                result.bytesFreed > 0L ->
+                    "Cleaned up " +
+                        app.xreader.data.files.StorageMeter
+                            .formatBytes(result.bytesFreed) + "."
+                else -> "Nothing needed cleaning."
+            }
+            refreshStorage()
+        }
+    }
+
+    /** The sweep's report is shown ONCE: the Storage page
+     * calls this when it displays the line. */
+    fun markSweepNoteShown() {
+        viewModelScope.launch {
+            container.maintenancePrefs.markSweepNoteShown()
+        }
+    }
+
     fun setColourScheme(name: String) {
         viewModelScope.launch { container.appearancePrefs.setColourScheme(name) }
     }
@@ -469,6 +516,10 @@ class CustomiseViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setM3ExploreDensity(value: app.xreader.data.prefs.M3DensityChoice) {
         viewModelScope.launch { container.designPrefs.setExploreDensity(value) }
+    }
+
+    fun setM3CatalogueColumns(value: app.xreader.data.prefs.M3CatalogueColumns) {
+        viewModelScope.launch { container.designPrefs.setCatalogueColumns(value) }
     }
 
     fun setM3ExploreStoreView(value: app.xreader.data.prefs.M3ListView) {
@@ -3079,6 +3130,109 @@ fun CustomiseScreen(viewModel: CustomiseViewModel, onBack: () -> Unit) {
                     "Listening cache",
                     app.xreader.data.files.StorageMeter.formatBytes(voiceBytes ?: 0L)
                 )
+                // Dec7 update (§A4 + Amendment 1): automatic
+                // maintenance — the one-time sweep's report
+                // (shown once, in plain words), the switch
+                // (default ON), the last pass's record, the
+                // run-now door, and the notifications ask
+                // (C-26: maintenance runs regardless; without
+                // the permission its telling lives HERE).
+                val maintenance by viewModel.maintenance
+                    .collectAsStateWithLifecycle()
+                if (maintenance.sweepDone &&
+                    !maintenance.sweepNoteShown &&
+                    maintenance.sweepBytes > 0L
+                ) {
+                    LaunchedEffect(Unit) {
+                        viewModel.markSweepNoteShown()
+                    }
+                    Text(
+                        "This update cleaned up " +
+                            "${maintenance.sweepFiles} old chapter " +
+                            "pictures that were left behind — " +
+                            app.xreader.data.files.StorageMeter
+                                .formatBytes(maintenance.sweepBytes) +
+                            " reclaimed.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                CustomiseSwitch(
+                    label = "Automatic maintenance",
+                    description = "Once a day, Xreader tidies old " +
+                        "chapter pictures and cache it no longer " +
+                        "needs. Books, downloads and your places " +
+                        "are never touched.",
+                    checked = maintenance.autoEnabled,
+                    onChange = viewModel::setMaintenanceEnabled
+                )
+                Text(
+                    if (maintenance.lastPassAtMillis > 0L) {
+                        "Last cleanup: " +
+                            java.text.SimpleDateFormat(
+                                "d MMM, HH:mm", java.util.Locale.ROOT
+                            ).format(
+                                java.util.Date(maintenance.lastPassAtMillis)
+                            ) +
+                            if (maintenance.lastPassBytes > 0L) {
+                                " — freed " +
+                                    app.xreader.data.files.StorageMeter
+                                        .formatBytes(maintenance.lastPassBytes)
+                            } else {
+                                " — nothing needed cleaning"
+                            }
+                    } else {
+                        "No cleanup has run yet."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { viewModel.runMaintenanceNow() }) {
+                    Text("Run maintenance now")
+                }
+                val maintenanceNote by viewModel.maintenanceNote
+                    .collectAsStateWithLifecycle()
+                if (maintenanceNote != null) {
+                    Text(
+                        maintenanceNote!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                // C-26: on Android 13+, if notifications are
+                // not allowed, maintenance still runs — its
+                // telling is the last-cleanup line above, and
+                // this row is the one place that asks.
+                val notifContext = LocalContext.current
+                var notifGranted by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    notifGranted = app.xreader.data.maintenance
+                        .MaintenanceNotifier(notifContext).canNotify()
+                }
+                val notifLauncher =
+                    androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract
+                            .ActivityResultContracts.RequestPermission()
+                    ) { granted -> notifGranted = granted }
+                if (android.os.Build.VERSION.SDK_INT >=
+                    android.os.Build.VERSION_CODES.TIRAMISU &&
+                    !notifGranted
+                ) {
+                    TextButton(onClick = {
+                        notifLauncher.launch(
+                            android.Manifest.permission.POST_NOTIFICATIONS
+                        )
+                    }) {
+                        Text("Allow notifications")
+                    }
+                    Text(
+                        "Maintenance can then tell you what it " +
+                            "cleaned up. Without this, its results " +
+                            "are shown here instead.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 var confirmClear by remember { mutableStateOf(false) }
                 var confirmVoiceClear by remember { mutableStateOf(false) }
                 TextButton(onClick = { confirmClear = true }) {

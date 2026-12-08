@@ -65,7 +65,6 @@ fun UpdateCard(
     state: AppUpdateViewModel.UiState,
     onUpdateNow: () -> Unit,
     onDismiss: () -> Unit,
-    onReadMore: () -> Unit,
     onInstall: () -> Unit,
     onCancelDownload: () -> Unit,
     onOpenInstallSettings: () -> Unit,
@@ -82,7 +81,6 @@ fun UpdateCard(
             state = state,
             onUpdateNow = onUpdateNow,
             onDismiss = onDismiss,
-            onReadMore = onReadMore,
             onInstall = onInstall,
             onCancelDownload = onCancelDownload,
             onOpenInstallSettings = onOpenInstallSettings,
@@ -226,9 +224,8 @@ fun UpdateCard(
                 }
             }
 
-            // ── Read more + the quiet provenance line ─────
+            // ── The quiet provenance line ─────
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onReadMore) { Text("Read more") }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "From GitHub Releases · ${release.tagName}",
@@ -287,7 +284,7 @@ const val GENERIC_SUMMARY = "A new version of Xreader is ready."
  * Patch B gap 67: the card carries the SAME information
  * as Nocturne's — the "What's new" summary bullets and
  * the "From GitHub Releases · tag" provenance line are
- * on the card itself, not only behind "Read more".
+ * on the card itself.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -295,7 +292,6 @@ private fun UpdateCardM3(
     state: AppUpdateViewModel.UiState,
     onUpdateNow: () -> Unit,
     onDismiss: () -> Unit,
-    onReadMore: () -> Unit,
     onInstall: () -> Unit,
     onCancelDownload: () -> Unit,
     onOpenInstallSettings: () -> Unit,
@@ -429,9 +425,8 @@ private fun UpdateCardM3(
                 }
             }
 
-            // ── Read more + the provenance line (gap 67) ───
+            // ── The provenance line (gap 67) ───
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onReadMore) { Text("Read more") }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "From GitHub Releases · ${release.tagName}",

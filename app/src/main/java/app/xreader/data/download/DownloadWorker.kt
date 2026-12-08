@@ -39,6 +39,14 @@ class DownloadWorker(
                     container.downloadEngine.runQueue()
                 }
             }
+            // Dec7 update (§A2.4(b)): the download-batch
+            // completion enforcement point — bodies and images
+            // a batch landed join the cap check now, not at the
+            // next chapter landing. Contained: eviction failing
+            // never fails the drain that already succeeded, and
+            // CacheEviction152 itself skips any book with a
+            // write still in flight (C-8).
+            runCatching { container.cacheEviction152.enforce() }
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

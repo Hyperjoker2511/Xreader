@@ -523,13 +523,47 @@ class AppContainer(
             isOnline = { networkGate.hasNetwork() }
         )
     }
+    /** Dec7 update (§A2): the shared chapter-image reference
+     * index — eviction, Clean cache and maintenance all read
+     * the same per-book reference scans (C-5…C-8). */
+    val chapterImageIndex: app.xreader.data.download.ChapterImageIndex by lazy {
+        app.xreader.data.download.ChapterImageIndex(bookStorage)
+    }
+
     /** v1.5.2 fix (FIX-6b): the production eviction enforcer. */
     val cacheEviction152: app.xreader.data.download.CacheEviction152 by lazy {
         app.xreader.data.download.CacheEviction152(
             bookDao = database.bookDao(),
             chapterDao = database.chapterDao(),
             extensionDao = database.installedExtensionDao(),
-            storage = bookStorage
+            storage = bookStorage,
+            imageIndex = chapterImageIndex
+        )
+    }
+
+    /** Dec7 update (§A4): automatic maintenance's persisted
+     * state (switch, last pass, the one-time sweep's report). */
+    val maintenancePrefs: app.xreader.data.maintenance.MaintenancePrefs =
+        app.xreader.data.maintenance.MaintenancePrefs(appContext)
+
+    /** Dec7 update (§A4 + Amendment 1, C-26): THE maintenance
+     * pass — the one-time reconciliation sweep and the routine
+     * automatic cleanup are this one implementation, reached
+     * from app start, the periodic worker and the Storage
+     * screen's "Run maintenance now". */
+    val maintenancePass: app.xreader.data.maintenance.MaintenancePass by lazy {
+        app.xreader.data.maintenance.MaintenancePass(
+            context = appContext,
+            bookDao = database.bookDao(),
+            chapterDao = database.chapterDao(),
+            downloadQueueDao = database.downloadQueueDao(),
+            storage = bookStorage,
+            imageIndex = chapterImageIndex,
+            eviction = cacheEviction152,
+            prefs = maintenancePrefs,
+            sweepStaleUpdaterApks = {
+                updateDownloadManager.sweepOrphanedDownloads()
+            }
         )
     }
 
@@ -553,7 +587,32 @@ class AppContainer(
         var bodyFailure = false
         runCatching {
             for (book in database.bookDao().allBooks()) {
-                for (chapter in database.chapterDao().forBook(book.id)) {
+                val chapters = database.chapterDao().forBook(book.id)
+                // Dec7 update (§A2): clearing an AUTOMATIC body
+                // now unlinks its images in the same act — the
+                // scan (C-5's reference definition) is taken
+                // BEFORE any body of this book goes, and an image
+                // dies only when no surviving body (USER
+                // downloads included) references it. A frozen
+                // (C-6) or busy (C-8) book keeps its images: the
+                // bodies clear exactly as before, the pictures
+                // wait for a pass that can see the whole book.
+                val hasAutoBodies = chapters.any {
+                    it.bodyOrigin ==
+                        app.xreader.data.download.BodyOrigin152.AUTOMATIC &&
+                        it.contentPath != null
+                }
+                val scan = if (hasAutoBodies) {
+                    runCatching {
+                        chapterImageIndex.scan(book.id, chapters)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                val unlinkImages = scan != null && !scan.frozen &&
+                    !chapterImageIndex.isBusy(book.id, chapters)
+                val clearedIds = HashSet<Long>()
+                for (chapter in chapters) {
                     if (chapter.bodyOrigin ==
                         app.xreader.data.download.BodyOrigin152.AUTOMATIC &&
                         chapter.contentPath != null
@@ -568,8 +627,24 @@ class AppContainer(
                             runCatching { file.delete() }.getOrDefault(false)
                         if (deleted) {
                             database.chapterDao().clearBody(chapter.id)
+                            clearedIds += chapter.id
                         } else {
                             bodyFailure = true
+                        }
+                    }
+                }
+                if (unlinkImages && clearedIds.isNotEmpty()) {
+                    val keep = HashSet<String>(scan!!.translationRefs)
+                    for ((otherId, otherRefs) in scan.referencedByChapter) {
+                        if (otherId !in clearedIds) keep += otherRefs
+                    }
+                    for (clearedId in clearedIds) {
+                        for (name in scan.refsOf(clearedId)) {
+                            if (name !in keep) {
+                                runCatching {
+                                    chapterImageIndex.deleteImage(book.id, name)
+                                }
+                            }
                         }
                     }
                 }
@@ -1741,10 +1816,10 @@ class AppContainer(
     // sequence, hosted HERE on [appScope] instead of the shell's
     // composition scope (CONVICTION-CODE121-SOURCE-REGRESSION).
     // It used to ride MainScaffold's rememberCoroutineScope, so a
-    // design switch in the first seconds after launch (code 121's
-    // R39 reveal Try door) disposed the scaffold mid-restore,
-    // cancelled the load pass AFTER restoreInstalled()'s latch
-    // had flipped, and left the Keiyoushi live registry empty for
+    // design switch in the first seconds after launch disposed
+    // the scaffold mid-restore, cancelled the load pass AFTER
+    // restoreInstalled()'s latch had flipped, and left the
+    // Keiyoushi live registry empty for
     // the whole process. On appScope nothing in composition —
     // recomposition, design switches, shell swaps — can cancel
     // it. The AtomicBoolean makes the sequence run exactly once
@@ -2762,6 +2837,34 @@ class AppContainer(
                 val validIds = database.bookDao().allBooks()
                     .map { it.id }.toSet()
                 bookStorage.sweepOrphanedBookFiles(validIds)
+            }
+        }
+        // Dec7 update (§A4 + Amendment 1, C-26): the maintenance
+        // pass's at-start door — on the first start of the
+        // updated build this IS the one-time reconciliation
+        // sweep (it reclaims the leaked img-* accumulation and
+        // records what it reclaimed for the Storage screen);
+        // afterwards it runs only over the storage threshold.
+        // The periodic worker's schedule follows the owner's
+        // switch (default ON), collected for the app's life
+        // like the other live wires in this block.
+        appScope.launch(ioDispatcher) {
+            runCatching { maintenancePass.runAtStart() }
+                .onFailure { recordContainedFailure("maintenance-start", it) }
+        }
+        appScope.launch {
+            runCatching {
+                maintenancePrefs.settings.collect { settings ->
+                    if (settings.autoEnabled) {
+                        app.xreader.data.maintenance.MaintenanceWorker
+                            .schedule(appContext)
+                    } else {
+                        app.xreader.data.maintenance.MaintenanceWorker
+                            .cancel(appContext)
+                    }
+                }
+            }.onFailure {
+                recordContainedFailure("maintenance-schedule", it)
             }
         }
         // v1.5.22: this launch deliberately lives in the LAST

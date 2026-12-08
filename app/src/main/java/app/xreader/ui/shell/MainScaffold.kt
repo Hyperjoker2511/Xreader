@@ -289,8 +289,8 @@ fun MainScaffold(
         factory = LinkAddViewModel.factory(container)
     )
     // v1.3.5 (Cycle 1): the in-app updater — one VM for the
-    // floating card, What's New and the Updates & about
-    // section, so a download's progress shows everywhere.
+    // floating card and the Updates & about section, so a
+    // download's progress shows everywhere.
     val appUpdateViewModel = androidx.lifecycle.viewmodel.compose
         .viewModel<app.xreader.ui.update.AppUpdateViewModel>(
             factory = app.xreader.ui.update.AppUpdateViewModel.factory(container)
@@ -679,8 +679,7 @@ fun MainScaffold(
         ) {
             UpdateCardOverlay(
                 navController = navController,
-                viewModel = appUpdateViewModel,
-                onReadMore = { navController.navigate("whatsNew") }
+                viewModel = appUpdateViewModel
             )
         }
         }
@@ -701,8 +700,7 @@ fun MainScaffold(
 @Composable
 private fun UpdateCardOverlay(
     navController: NavHostController,
-    viewModel: app.xreader.ui.update.AppUpdateViewModel,
-    onReadMore: () -> Unit
+    viewModel: app.xreader.ui.update.AppUpdateViewModel
 ) {
     val backStack by navController.currentBackStackEntryAsState()
     val onLibrary = backStack?.destination?.route == Tab.Library.route
@@ -762,7 +760,6 @@ private fun UpdateCardOverlay(
                         state = cardState,
                         onUpdateNow = { viewModel.startDownload() },
                         onDismiss = { viewModel.dismissCard() },
-                        onReadMore = onReadMore,
                         onInstall = { viewModel.install() },
                         onCancelDownload = { viewModel.cancelDownload() },
                         onOpenInstallSettings = {
@@ -1520,7 +1517,6 @@ internal fun XreaderNavHost(
                 updateState = libraryUpdateState,
                 onUpdateNow = { appUpdateViewModel.startDownload() },
                 onDismissUpdate = { appUpdateViewModel.dismissCard() },
-                onReadMoreUpdate = { navController.navigate("whatsNew") },
                 onInstallUpdate = { appUpdateViewModel.install() },
                 onCancelUpdateDownload = {
                     appUpdateViewModel.cancelDownload()
@@ -2023,39 +2019,6 @@ internal fun XreaderNavHost(
                     factory = app.xreader.ui.profile.ProfileViewModel.factory(container)
                 )
             val meState by profileViewModel.state.collectAsStateWithLifecycle()
-            // R28: the What's New note shows until dismissed for
-            // the installed version code.
-            val whatsNewSeen by container.gamePrefs.whatsNewSeenCode
-                .collectAsStateWithLifecycle(initialValue = Int.MAX_VALUE)
-            // Fix batch (2026-12-01): the note's "New" badge
-            // follows the SHOWCASE's seen-record (ShowcasePrefs),
-            // not the note's own — read-only here (the gate in
-            // MainActivity stays the gate; the sole writer is
-            // unchanged). Int.MAX_VALUE is the unknown sentinel:
-            // the badge stays hidden until the true value is
-            // known, so it never flashes on a cold start (the
-            // code-131 settings-flash bug class).
-            // Code 134: the badge speaks the gate's language —
-            // "unseen" means the CURRENT card set (the one
-            // authored for SHOWCASE_AUTHORED_FOR_CODE) is
-            // unseen, so on a later fix build carrying the
-            // same set the badge stays dark instead of
-            // lighting forever against the build number.
-            val showcasePrefs = remember {
-                app.xreader.ui.update.ShowcasePrefs(
-                    container.applicationContext.settingsDataStore
-                )
-            }
-            val showcaseSeen by showcasePrefs.showcaseSeenCode
-                .collectAsStateWithLifecycle(initialValue = Int.MAX_VALUE)
-            val installedCode = remember {
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    container.applicationContext.packageManager.getPackageInfo(
-                        container.applicationContext.packageName, 0
-                    ).versionCode
-                }.getOrDefault(0)
-            }
             val meScope = androidx.compose.runtime.rememberCoroutineScope()
             // v1.0.5 (E1): the heal sweep's one calm line, until
             // dismissed.
@@ -2082,18 +2045,6 @@ internal fun XreaderNavHost(
                 meLevel = meState.profile?.level ?: 1,
                 meTitle = meState.title,
                 meStreak = meState.stats.currentStreak,
-                whatsNewVisible = installedCode > 0 && whatsNewSeen < installedCode,
-                whatsNewUnseen = showcaseSeen != Int.MAX_VALUE &&
-                    installedCode >=
-                        app.xreader.ui.update.SHOWCASE_AUTHORED_FOR_CODE &&
-                    showcaseSeen <
-                        app.xreader.ui.update.SHOWCASE_AUTHORED_FOR_CODE,
-                onOpenWhatsNew = { navController.navigate("about") },
-                onDismissWhatsNew = {
-                    meScope.launch {
-                        container.gamePrefs.setWhatsNewSeen(installedCode)
-                    }
-                },
                 healNote = healNote,
                 onDismissHealNote = {
                     meScope.launch { container.sourcePrefs.setHealNote(null) }
@@ -2632,6 +2583,7 @@ internal fun XreaderNavHost(
                 onOpenAiPage = {
                     navController.navigate("ai/$bookId/$chapterIndex")
                 },
+                onOpenProviders = { navController.navigate("providers") },
                 onSessionHandoff = { kind, targetUrl ->
                     // The book's source owns the session; resolve
                     // its extension row from the book itself.
@@ -2860,29 +2812,8 @@ internal fun XreaderNavHost(
                 onBack = { navController.popBackStack() },
                 onCheckNow = { appUpdateViewModel.checkManually() },
                 onAutoCheckChange = { appUpdateViewModel.setAutoCheck(it) },
-                onOpenWhatsNew = { navController.navigate("whatsNew") },
                 onOpenAbout = { navController.navigate("about") },
                 onUpdateNow = { appUpdateViewModel.updateNow() },
-                onInstall = { appUpdateViewModel.install() },
-                onOpenInstallSettings = {
-                    appUpdateViewModel.openInstallPermissionSettings()
-                }
-            )
-            }
-        }
-        // v1.3.5: the full release notes, read inside the
-        // app — the update card's Read more lands here.
-        composable("whatsNew") {
-            val updateState by appUpdateViewModel.state
-                .collectAsStateWithLifecycle()
-            SettingsM3Theme(
-                design = LocalDesignState.current,
-                reduceMotion = effectiveReduceMotion
-            ) {
-            app.xreader.ui.update.WhatsNewScreen(
-                state = updateState,
-                onBack = { navController.popBackStack() },
-                onUpdateNow = { appUpdateViewModel.startDownload() },
                 onInstall = { appUpdateViewModel.install() },
                 onOpenInstallSettings = {
                     appUpdateViewModel.openInstallPermissionSettings()

@@ -13,9 +13,9 @@ import app.xreader.data.update.UpdateDownloadPhase
 import app.xreader.ui.common.XreaderPrimaryButton
 
 /**
- * The update flow's shared pieces (v1.3.5): the card, the
- * What's New screen and the Settings section all present
- * the SAME download state the same way, driven by
+ * The update flow's shared pieces (v1.3.5): the card and
+ * the Settings section both present the SAME download
+ * state the same way, driven by
  * the download's owner (UpdateDownloadManager, mirrored
  * into [AppUpdateViewModel]'s state).
  */
@@ -123,7 +123,7 @@ fun UpdatePrimaryButton(
     // Code 127 (audit B4): the button wears the active face —
     // Nocturne's pill in Nocturne; in the Material 3 face a
     // stock filled Button, the form the face's own update
-    // surfaces (RecoveryScreenM3, WhatsNewScreenM3) use for
+    // surfaces (RecoveryScreenM3) use for
     // their primary actions. Until now every M3 update
     // surface calling this shared button rendered the
     // Nocturne pill — in UpdateCardM3, inside a ButtonGroup

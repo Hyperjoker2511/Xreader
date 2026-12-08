@@ -28,10 +28,12 @@ class DockVisibilityPolicyTest {
         // leaves this set the same way — it is a Library child
         // page now (chapter news, wired from the Library filter
         // sheet), pinned as dock-hidden below.
-        "vocab", "appUpdates", "whatsNew",
+        "vocab", "appUpdates",
         // Patch 10: the Generated art gallery is a Me destination
         // like the others (same literal-extension precedent as
-        // Patch 6's vocab/appUpdates/whatsNew additions).
+        // Patch 6's vocab/appUpdates additions).
+        // What's New removal (2026-12-08): "whatsNew" leaves this
+        // set — the route and its screen are gone.
         "generatedArt"
     )
 

@@ -10,6 +10,8 @@ import app.xreader.ui.theme.bottomContentPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -295,6 +297,26 @@ fun BookDetailScreen(
     // v1.0.7 (draw-check ask): chapter search + filters — a
     // 1,692-chapter list can't be scrolled by hand, and a
     // novel split into parts buries Part 1 under Part 2.
+    // D4 (Dec-7 update, Q7): Kaiw's Chapters / For You tab
+    // pair — the lower page switches between the chapter
+    // list and this book's local-pool recommendations.
+    var bookTab by remember(state.book?.id) {
+        mutableStateOf(BookPageTab.CHAPTERS)
+    }
+    // D4: chapter multi-select — a long-press on a chapter
+    // row enters it; taps then toggle instead of opening.
+    var selectedChapterIds by remember(state.book?.id) {
+        mutableStateOf<Set<Long>>(emptySet())
+    }
+    fun toggleChapterSelection(chapter: Chapter) {
+        selectedChapterIds = if (chapter.id in selectedChapterIds) {
+            selectedChapterIds - chapter.id
+        } else {
+            selectedChapterIds + chapter.id
+        }
+    }
+    val forYouBooks by viewModel.forYouBooks
+        .collectAsStateWithLifecycle()
     var chapterQuery by remember { mutableStateOf("") }
     // v1.5.7 (Finding 5, second bug): the "Jump to chapter…"
     // field's OWN text. The field used to BE chapterQuery, so
@@ -574,6 +596,10 @@ fun BookDetailScreen(
         LaunchedEffect(book.id) {
             viewModel.loadEnrichment()
             viewModel.loadPalette()
+            // D4: the For You tab's pool — snapshot-fed, so
+            // asking costs nothing when Explore already
+            // filled the pool this session.
+            viewModel.loadForYou()
         }
         // v1.0.5 (B1): the Chapters section's pure state — which
         // form it renders and which recovery doors it may offer.
@@ -620,6 +646,11 @@ fun BookDetailScreen(
                 book.documentUri == null && book.filePath == null &&
                 localOutline.isEmpty()
             ) 1 else 0) +
+            // D4: the Chapters / For You tab bar item rides
+            // directly under the synopsis, before the local
+            // Contents block — one more item ahead of the
+            // chapter rows than the pre-tab page had.
+            1 +
             1 +
             (if (section.kind == ChaptersSectionKind.LIST &&
                 visibleChapters.isEmpty() && state.chapters.isNotEmpty()
@@ -2145,13 +2176,69 @@ fun BookDetailScreen(
                     }
                 }
             }
+            // D4 (Q7): the Chapters / For You tab bar — the
+            // lower page's switch, directly under the synopsis
+            // (Kaiw's position). The chapter furniture below
+            // belongs to the Chapters tab; the For You tab
+            // carries this book's local pool plus the AI
+            // "More like this" block, re-homed here from the
+            // page's tail (D4).
+            item(key = "book-tabs") {
+                BookPageTabBar(
+                    selected = bookTab,
+                    onSelect = { bookTab = it }
+                )
+            }
+            if (bookTab == BookPageTab.FOR_YOU) {
+                if (forYouBooks.isEmpty()) {
+                    item(key = "foryou-empty") {
+                        ForYouEmptyLine()
+                    }
+                } else {
+                    items(
+                        forYouBooks.chunked(2),
+                        key = { rowBooks ->
+                            "foryou-${rowBooks.first().identityKey}"
+                        }
+                    ) { rowBooks ->
+                        ForYouPosterRow(
+                            books = rowBooks,
+                            onOpen = { poolBook ->
+                                viewModel.openPoolBook(poolBook) { id ->
+                                    onOpenRelated(id)
+                                }
+                            }
+                        )
+                    }
+                }
+                // The AI block keeps its own label and its own
+                // mechanism — and shows only when an AI key
+                // exists (D4): no key, no dead block in the tab.
+                if (state.aiSuggestionsState !=
+                    AiSuggestionsState.NO_KEY
+                ) {
+                    item(key = "ai-suggestions") {
+                        AiSuggestionsSection(
+                            state = state,
+                            engineLabel = engineLabel,
+                            onAsk = { viewModel.askAiSuggestions() },
+                            onDismiss = {
+                                viewModel.dismissAiSuggestion(it)
+                            },
+                            onFind = onFindTitle
+                        )
+                    }
+                }
+            }
             // v1.5.6 (§3.2): an in-place local book's Contents —
             // the book's own outline from its file. Tapping a row
             // hands the entry's target JSON to the local reader
             // via onReadLocalTarget when the shell provided it;
             // otherwise the chapter-index door opens the book at
             // its resume point.
-            if (localOutline.isNotEmpty()) {
+            if (localOutline.isNotEmpty() &&
+                bookTab == BookPageTab.CHAPTERS
+            ) {
                 item(key = "local-contents-header") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -2190,7 +2277,8 @@ fun BookDetailScreen(
             if (book.sourceType ==
                 app.xreader.data.db.SourceType.LOCAL_FILE &&
                 book.documentUri == null && book.filePath == null &&
-                localOutline.isEmpty()
+                localOutline.isEmpty() &&
+                bookTab == BookPageTab.CHAPTERS
             ) {
                 item(key = "local-readd-offer") {
                     LegacyReAddCard(viewModel = viewModel)
@@ -2199,7 +2287,11 @@ fun BookDetailScreen(
             // v1.0.5 (B1/D26): the Chapters section ALWAYS opens
             // with its header — count and order when there is a
             // list — so the section exists even when the list
-            // doesn't.
+            // doesn't. D4: the whole Chapters section — header,
+            // state cards, rows — belongs to the Chapters tab;
+            // under For You none of it emits (the jump prefix
+            // count above only ever runs against this tab).
+            if (bookTab == BookPageTab.CHAPTERS) {
             item(key = "chapters-header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2298,7 +2390,34 @@ fun BookDetailScreen(
                             }
                         }
                     }
-                    if (section.kind == ChaptersSectionKind.LIST) {
+                    if (selectedChapterIds.isNotEmpty()) {
+                        // D4: while chapters are selected, the
+                        // toolbar IS the selection bar — count
+                        // and the three batch actions, riding
+                        // the existing per-chapter download and
+                        // read-state writes.
+                        ChapterSelectionBar(
+                            count = selectedChapterIds.size,
+                            onDownload = {
+                                viewModel.downloadChapters(
+                                    selectedChapterIds
+                                )
+                            },
+                            onMarkRead = {
+                                viewModel.setChaptersRead(
+                                    selectedChapterIds, true
+                                )
+                            },
+                            onMarkUnread = {
+                                viewModel.setChaptersRead(
+                                    selectedChapterIds, false
+                                )
+                            },
+                            onCancel = {
+                                selectedChapterIds = emptySet()
+                            }
+                        )
+                    } else if (section.kind == ChaptersSectionKind.LIST) {
                         // Reference utility bar: search capsule +
                         // sort toggle pill. (Reskin change: the
                         // capsule now shows for every list, not
@@ -2551,7 +2670,17 @@ fun BookDetailScreen(
                     }
                 }
             }
-            when (section.kind) {
+            }
+            // D4: under the For You tab the section reads as
+            // LIST (whose arm emits nothing) — the state cards
+            // are Chapters-tab furniture.
+            when (
+                if (bookTab == BookPageTab.FOR_YOU) {
+                    ChaptersSectionKind.LIST
+                } else {
+                    section.kind
+                }
+            ) {
                 ChaptersSectionKind.LIST -> Unit
                 ChaptersSectionKind.LOADING -> item(key = "chapters-state") {
                     Row(
@@ -2704,7 +2833,8 @@ fun BookDetailScreen(
                     }
                 }
             }
-            if (section.kind == ChaptersSectionKind.LIST &&
+            if (bookTab == BookPageTab.CHAPTERS &&
+                section.kind == ChaptersSectionKind.LIST &&
                 visibleChapters.isEmpty() && state.chapters.isNotEmpty()
             ) {
                 item(key = "chapters-filter-empty") {
@@ -2731,7 +2861,9 @@ fun BookDetailScreen(
                     }
                 }
             }
-            if (section.kind == ChaptersSectionKind.LIST) {
+            if (bookTab == BookPageTab.CHAPTERS &&
+                section.kind == ChaptersSectionKind.LIST
+            ) {
                 itemsIndexed(
                     m3InlineChapters, key = { _, ch -> "chapter-${ch.id}" }
                 ) { rowIndex, chapter ->
@@ -2790,7 +2922,20 @@ fun BookDetailScreen(
                                 state.progress?.fraction,
                                 state.chapters.any { it.read }
                             ),
-                            onClick = { onReadChapter(chapter.index) },
+                            // D4: multi-select — a tap toggles
+                            // while selecting, opens otherwise;
+                            // a long press enters selection.
+                            selected = chapter.id in selectedChapterIds,
+                            onLongClick = {
+                                toggleChapterSelection(chapter)
+                            },
+                            onClick = {
+                                if (selectedChapterIds.isNotEmpty()) {
+                                    toggleChapterSelection(chapter)
+                                } else {
+                                    onReadChapter(chapter.index)
+                                }
+                            },
                             onDownload = { viewModel.downloadChapter(chapter) }
                         )
                     } else {
@@ -2830,7 +2975,19 @@ fun BookDetailScreen(
                             state.progress?.fraction,
                             state.chapters.any { it.read }
                         ),
-                        onClick = { onReadChapter(chapter.index) },
+                        // D4: multi-select, the same wiring as
+                        // the M3 row above.
+                        selected = chapter.id in selectedChapterIds,
+                        onLongClick = {
+                            toggleChapterSelection(chapter)
+                        },
+                        onClick = {
+                            if (selectedChapterIds.isNotEmpty()) {
+                                toggleChapterSelection(chapter)
+                            } else {
+                                onReadChapter(chapter.index)
+                            }
+                        },
                         onDownload = { viewModel.downloadChapter(chapter) }
                     )
                     }
@@ -2961,15 +3118,10 @@ fun BookDetailScreen(
                     }
                 )
             }
-            item(key = "ai-suggestions") {
-                AiSuggestionsSection(
-                    state = state,
-                    engineLabel = engineLabel,
-                    onAsk = { viewModel.askAiSuggestions() },
-                    onDismiss = { viewModel.dismissAiSuggestion(it) },
-                    onFind = onFindTitle
-                )
-            }
+            // D4: the AI "More like this" item that used to
+            // sit here is re-homed into the For You tab (see
+            // the "ai-suggestions" item under the tab bar) —
+            // it is not duplicated at the page's tail.
             item(key = "book-actions") {
                 BookCleanupActions(
                     viewModel = viewModel,
@@ -3327,9 +3479,21 @@ fun BookDetailScreen(
                                 state.progress?.fraction,
                                 state.chapters.any { it.read }
                             ),
+                            // D4: the sheet's rows join the
+                            // same multi-select (its bar lives
+                            // on the page's Chapters header).
+                            selected = chapter.id in
+                                selectedChapterIds,
+                            onLongClick = {
+                                toggleChapterSelection(chapter)
+                            },
                             onClick = {
-                                allChaptersSheetOpen = false
-                                onReadChapter(chapter.index)
+                                if (selectedChapterIds.isNotEmpty()) {
+                                    toggleChapterSelection(chapter)
+                                } else {
+                                    allChaptersSheetOpen = false
+                                    onReadChapter(chapter.index)
+                                }
                             },
                             onDownload = {
                                 viewModel.downloadChapter(chapter)
@@ -3892,6 +4056,7 @@ private fun ChaptersUnavailablePill(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ChapterRow(
     chapter: Chapter,
@@ -3914,7 +4079,17 @@ private fun ChapterRow(
      * past zero, or some chapter read) — only then does the
      * current row carry its "≈N min left". A progress row
      * that merely exists at 0% is not started. */
-    hasStartedReading: Boolean = false
+    hasStartedReading: Boolean = false,
+    /** D4 (Dec-7 update): chapter multi-select — this row is
+     * in the selection (its container takes the picked fill
+     * and a check leads the row). */
+    selected: Boolean = false,
+    /** D4: long-press enters selection (the screen passes its
+     * handler; null = no selection on this surface). The click
+     * itself rides combinedClickable below — the same gesture
+     * pair the Library's rows use — so a long press can never
+     * also fire the row's tap. */
+    onLongClick: (() -> Unit)? = null
 ) {
     // v1.5.2 fix (FIX-8c/FIX-6a): the rendered count is the PROVEN
     // count (0 for stubs); the row mark is §12.10's: DOWNLOADED
@@ -3922,6 +4097,9 @@ private fun ChapterRow(
     val provenWordCount = if (isStubBody) 0 else chapter.wordCount
     val rowMark = app.xreader.data.download.ChapterTruth152.rowMark(chapter)
     val container = when {
+        // D4: a selected row reads as picked above every
+        // other treatment.
+        selected -> MaterialTheme.colorScheme.primaryContainer
         // R8: the current chapter is highlighted with
         // secondaryContainer.
         isCurrent || isJumpTarget ->
@@ -3929,9 +4107,16 @@ private fun ChapterRow(
         chapter.read -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surfaceContainer
     }
+    val rowInteraction = remember { MutableInteractionSource() }
     Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = rowInteraction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         // v1.5.8 (J2): the one card radius — 24dp everywhere.
         shape = RoundedCornerShape(24.dp),
         color = container
@@ -3949,6 +4134,14 @@ private fun ChapterRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (selected) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -4196,16 +4389,26 @@ private fun M3ChapterRow(
     isJumpTarget: Boolean = false,
     /** Reading has begun — only then does the current row
      * carry its "≈N min left", as in [ChapterRow]. */
-    hasStartedReading: Boolean = false
+    hasStartedReading: Boolean = false,
+    /** D4 (Dec-7 update): chapter multi-select, as in
+     * [ChapterRow]. SegmentedListItem owns its click, so the
+     * long press rides a tap-gesture detector on the item's
+     * modifier and the release-click that follows a long
+     * press is swallowed by the guard below — a long press
+     * enters selection, it never also opens the chapter. */
+    selected: Boolean = false,
+    onLongClick: (() -> Unit)? = null
 ) {
     val provenWordCount = if (isStubBody) 0 else chapter.wordCount
     val rowMark = app.xreader.data.download.ChapterTruth152.rowMark(chapter)
     val container = when {
+        selected -> MaterialTheme.colorScheme.primaryContainer
         isCurrent || isJumpTarget ->
             MaterialTheme.colorScheme.surfaceContainerHigh
         chapter.read -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surfaceContainer
     }
+    var suppressNextClick by remember { mutableStateOf(false) }
     val dateLine = remember(chapter.dateText) {
         app.xreader.domain.reader.ChapterDateText
             .relative(chapter.dateText)
@@ -4236,7 +4439,15 @@ private fun M3ChapterRow(
         chapter.scanlator?.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
     androidx.compose.material3.SegmentedListItem(
-        onClick = onClick,
+        onClick = {
+            // D4: the click a long press leaves behind is
+            // swallowed once (see onLongClick above).
+            if (suppressNextClick) {
+                suppressNextClick = false
+            } else {
+                onClick()
+            }
+        },
         shapes = androidx.compose.material3.ListItemDefaults
             .segmentedShapes(
                 index = groupIndex,
@@ -4344,7 +4555,21 @@ private fun M3ChapterRow(
         },
         colors = androidx.compose.material3.ListItemDefaults
             .segmentedColors(containerColor = container),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .androidx.compose.ui.input.pointer.pointerInput(
+                chapter.id
+            ) {
+                androidx.compose.foundation.gestures
+                    .detectTapGestures(
+                        onLongPress = {
+                            if (onLongClick != null) {
+                                suppressNextClick = true
+                                onLongClick()
+                            }
+                        }
+                    )
+            }
     ) {
         // The headline: the title with its read tick and
         // Current/NEW chips, ChapterRow's own headline row.
@@ -4352,6 +4577,14 @@ private fun M3ChapterRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (selected) {
+                Icon(
+                    Icons.Filled.CheckCircle,
+                    contentDescription = "Selected",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
                 chapter.title,
                 color = when {

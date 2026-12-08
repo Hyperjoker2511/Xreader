@@ -467,7 +467,9 @@ private fun CopyAppDetailsButton(container: app.xreader.di.AppContainer) {
                                     app.xreader.core.error.CrashGuard.recentNotes(
                                         container.applicationContext.filesDir
                                     )
-                                )
+                                ),
+                            chapterCleaningSection =
+                                app.xreader.data.extension.ChapterCleaningLog.formatSection()
                         )
                     )
                 )
@@ -511,7 +513,9 @@ private fun CopyAppDetailsButton(container: app.xreader.di.AppContainer) {
                                 app.xreader.core.error.CrashGuard.recentNotes(
                                     container.applicationContext.filesDir
                                 )
-                            )
+                            ),
+                        chapterCleaningSection =
+                            app.xreader.data.extension.ChapterCleaningLog.formatSection()
                     )
                 )
             )
@@ -526,8 +530,8 @@ private fun CopyAppDetailsButton(container: app.xreader.di.AppContainer) {
 // links as list rows (the same AppUpdateRepository URLs the
 // Updates & about page opens), the credits in bodyMedium at
 // reading measure, and the app's own MIT licence row. The
-// long changelog is NOT repeated here — it is the What's New
-// page's document (R39), one door away in Updates & about.
+// long changelog is NOT repeated here — it lives in the
+// Nocturne form above as the "What's new" card.
 // ────────────────────────────────────────────────────────────────
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

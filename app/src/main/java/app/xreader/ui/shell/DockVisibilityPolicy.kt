@@ -70,7 +70,7 @@ object DockVisibilityPolicy {
     private val ME_ONLY_ROUTES = setOf(
         "customise", "appearance", "profile", "providers", "sync",
         "migration", "more", "labs", "about",
-        "vocab", "appUpdates", "whatsNew", "generatedArt"
+        "vocab", "appUpdates", "generatedArt"
     )
 
     /**

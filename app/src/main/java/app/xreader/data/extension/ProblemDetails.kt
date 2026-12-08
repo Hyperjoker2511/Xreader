@@ -112,7 +112,14 @@ object ProblemDetails {
         appVersion: String,
         sourceLines: List<String>,
         recentProblems: List<DiagnosticLog.Entry> = emptyList(),
-        crashRecordsSection: String = ""
+        crashRecordsSection: String = "",
+        /** §E3: the chapter-cleaning section, pre-formatted by
+         * [ChapterCleaningLog.formatSection] — appended after
+         * every existing section when non-blank, so a fault
+         * report also carries what content cleaning removed (or
+         * kept, on a circuit-breaker trip). Callers that pass
+         * nothing get byte-identical output to before. */
+        chapterCleaningSection: String = ""
     ): String {
         val lines = mutableListOf(
             "Xreader app details",
@@ -137,6 +144,9 @@ object ProblemDetails {
         }
         if (crashRecordsSection.isNotBlank()) {
             lines += crashRecordsSection.trim()
+        }
+        if (chapterCleaningSection.isNotBlank()) {
+            lines += chapterCleaningSection.trim()
         }
         return lines.joinToString("\n")
     }

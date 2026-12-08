@@ -1189,6 +1189,127 @@ class BookDetailViewModel(
         }
     }
 
+    /** D4 (Dec-7 update): chapter multi-select's Download —
+     * the SAME per-chapter road [downloadChapter] rides
+     * (DownloadController.enqueueChapter → the download
+     * engine's resolver), once per selected chapter that has
+     * a source locator. C-21: that road is proven for manga
+     * books too — the engine's own resolver is built with
+     * fetchPageFiles = true, so a manga chapter's pages land
+     * through the identical queue (see AppContainer's
+     * downloadChapterResolver); there is no separate manga
+     * download path for this action to miss. */
+    fun downloadChapters(chapterIds: Set<Long>) {
+        if (chapterIds.isEmpty()) return
+        viewModelScope.launch {
+            container.sourceBookSync.markInLibrary(bookId)
+            state.value.chapters
+                .filter {
+                    it.id in chapterIds &&
+                        !it.remoteId.isNullOrBlank()
+                }
+                .forEach { chapter ->
+                    container.downloadController.enqueueChapter(
+                        bookId, chapter.id
+                    )
+                }
+        }
+    }
+
+    /** D4: chapter multi-select's Mark read / Mark unread —
+     * the chapter DAO's own read write, per selected chapter. */
+    fun setChaptersRead(chapterIds: Set<Long>, read: Boolean) {
+        if (chapterIds.isEmpty()) return
+        viewModelScope.launch {
+            val dao = container.database.chapterDao()
+            chapterIds.forEach { id -> dao.setRead(id, read) }
+        }
+    }
+
+    // ── D4 (Dec-7 update): the For You tab's local pool ─────
+    // The same persisted snapshots Explore's For You section
+    // rides (ForYouPoolService, C-18), ranked for THIS book:
+    // same-source books first, then books sharing this book's
+    // tags (ForYouRanker.forBook). The AI "More like this"
+    // stays a separate, labelled block in the same tab — this
+    // pool is the local half.
+    private val forYouService
+        get() = app.xreader.data.foryou.ForYouPoolService
+            .shared(container)
+
+    private val _forYouBooks = kotlinx.coroutines.flow
+        .MutableStateFlow<List<app.xreader.data.foryou.PoolBook>>(
+            emptyList()
+        )
+    val forYouBooks: StateFlow<List<app.xreader.data.foryou.PoolBook>> =
+        _forYouBooks
+
+    private var forYouJob: kotlinx.coroutines.Job? = null
+
+    /** Load (and keep current) this book's For You pool. The
+     * service start is idempotent and process-shared with
+     * Explore's — opening a book page first costs the same
+     * snapshot fill-in, never a second one. */
+    fun loadForYou() {
+        if (forYouJob?.isActive == true) return
+        forYouService.start()
+        forYouJob = viewModelScope.launch {
+            combine(
+                forYouService.snapshots,
+                container.database.bookDao().observeAllBooks()
+            ) { snapshots, books -> snapshots to books }
+                .collect { (snapshots, books) ->
+                    val book = state.value.book
+                        ?: return@collect
+                    val tags = state.value.tags
+                        .filter { !it.suppressed }
+                        .map { it.slug }
+                        .toSet()
+                    _forYouBooks.value =
+                        app.xreader.data.foryou.ForYouRanker.forBook(
+                            snapshots = snapshots,
+                            book = book,
+                            bookTags = tags,
+                            library = app.xreader.data.foryou
+                                .ForYouRanker.buildLibraryIndex(books)
+                        )
+                }
+        }
+    }
+
+    /** A For You poster tap on the book page: open the pool
+     * book through ITS OWN source (unlike [openRelated],
+     * which rides this book's source handle — a pool book may
+     * come from any installed source). */
+    fun openPoolBook(
+        poolBook: app.xreader.data.foryou.PoolBook,
+        onOpened: (Long) -> Unit
+    ) {
+        viewModelScope.launch {
+            val handle = when (
+                val found = container.extensionService.source(
+                    poolBook.extensionId, poolBook.sourceId
+                )
+            ) {
+                is app.xreader.core.error.AppResult.Ok -> found.value
+                is app.xreader.core.error.AppResult.Err -> {
+                    _messages.tryEmit("That book couldn't be opened.")
+                    return@launch
+                }
+            }
+            when (
+                val opened = container.sourceBookSync.openBook(
+                    handle, poolBook.toSourceBook()
+                )
+            ) {
+                is app.xreader.core.error.AppResult.Ok ->
+                    onOpened(opened.value.id)
+                is app.xreader.core.error.AppResult.Err ->
+                    _messages.tryEmit("That book couldn't be opened.")
+            }
+        }
+    }
+
     private var enrichmentTried = false
 
     /** v1.0.1: load provider enrichment (reviews/comments/related)

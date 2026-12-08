@@ -22,10 +22,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The in-app updater's one brain (v1.3.5): the card, the
- * What's New screen and the Settings "Updates & about"
- * section all read this state, so a download started on the
- * card shows its progress everywhere.
+ * The in-app updater's one brain (v1.3.5): the card and
+ * the Settings "Updates & about" section both read this
+ * state, so a download started on the card shows its
+ * progress everywhere.
  *
  * The user's rules, enforced here (CYCLE1-PLAN):
  *  - automatic checks at most once a day (Settings switch,

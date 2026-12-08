@@ -1,9 +1,9 @@
 package app.xreader.data.update
 
 /**
- * Markdown-lite shaping for the in-app What's New screen
- * (v1.3.5): the full release body, rendered INSIDE the app —
- * no WebView, no browser. Deliberately small: headings,
+ * Markdown-lite shaping for release notes (v1.3.5): the
+ * full release body, shaped INSIDE the app — no WebView,
+ * no browser. Deliberately small: headings,
  * bullets, numbered lines and paragraphs survive; everything
  * else (images, HTML, tables) degrades to plain text rather
  * than breaking the screen.

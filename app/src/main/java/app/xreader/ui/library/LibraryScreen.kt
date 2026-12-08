@@ -176,7 +176,6 @@ fun LibraryScreen(
     updateState: app.xreader.ui.update.AppUpdateViewModel.UiState? = null,
     onUpdateNow: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
-    onReadMoreUpdate: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateInstallSettings: () -> Unit = {},
@@ -372,7 +371,6 @@ fun LibraryScreen(
             updateState = updateState,
             onUpdateNow = onUpdateNow,
             onDismissUpdate = onDismissUpdate,
-            onReadMoreUpdate = onReadMoreUpdate,
             onInstallUpdate = onInstallUpdate,
             onCancelUpdateDownload = onCancelUpdateDownload,
             onOpenUpdateInstallSettings = onOpenUpdateInstallSettings
@@ -3028,7 +3026,6 @@ private fun EditorialLibraryContent(
     updateState: app.xreader.ui.update.AppUpdateViewModel.UiState? = null,
     onUpdateNow: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
-    onReadMoreUpdate: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
     onCancelUpdateDownload: () -> Unit = {},
     onOpenUpdateInstallSettings: () -> Unit = {}
@@ -3387,7 +3384,6 @@ private fun EditorialLibraryContent(
                         state = updateState,
                         onUpdateNow = onUpdateNow,
                         onDismiss = onDismissUpdate,
-                        onReadMore = onReadMoreUpdate,
                         onInstall = onInstallUpdate,
                         onCancelDownload = onCancelUpdateDownload,
                         onOpenInstallSettings = onOpenUpdateInstallSettings,

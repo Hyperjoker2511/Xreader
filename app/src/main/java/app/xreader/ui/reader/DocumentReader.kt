@@ -1822,7 +1822,20 @@ fun DocumentReader(
                                 ),
                                 palette = palette,
                                 fontFamily = fontFamily,
-                                config = config
+                                config = config,
+                                // §D3: the chapter's own number
+                                // when it carries one (formatted
+                                // as the counters format it),
+                                // else its position — the kicker
+                                // and count line say which by
+                                // their form, never inventing a
+                                // number.
+                                chapterNumberLabel =
+                                    app.xreader.domain.reader
+                                        .ChapterDisplayOrder
+                                        .displayNumber(chapter)
+                                        ?: "${segment + 1}",
+                                chapterCount = chapters.size
                             )
                         }
                     }
@@ -2399,7 +2412,13 @@ private fun DocumentChapterHeader(
     title: String,
     palette: ReaderPalette,
     fontFamily: FontFamily,
-    config: ReaderConfig
+    config: ReaderConfig,
+    /** Dec-7 update (§D3): the chapter's number for the kicker
+     * and the count line — the chapter's OWN number when it
+     * carries one, else its position, by form (never a
+     * fabricated number). [chapterCount] is the book's total. */
+    chapterNumberLabel: String = "",
+    chapterCount: Int = 0
 ) {
     // v1.7 (code 106): the app line carries the SAME title
     // treatment as a book's own in-flow heading — the
@@ -2409,20 +2428,57 @@ private fun DocumentChapterHeader(
     // chapter's name looks the same whether the book
     // printed it or the app did ("same to same").
     val titleSize = config.fontSizeSp * 1.5f
-    Text(
-        title,
-        style = TextStyle(
-            fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = titleSize.sp,
-            lineHeight = (titleSize * config.lineHeightMultiplier).sp,
-            textAlign = TextAlign.Center
-        ),
-        color = palette.text,
-        modifier = Modifier
+    Column(
+        Modifier
             .fillMaxWidth()
-            .padding(top = 28.dp, bottom = 12.dp)
-    )
+            .padding(top = 28.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // §D3: Kaiw's two quiet lines join the title block —
+        // the kicker "CHAPTER n" (small caps, accent) above
+        // the big serif title, "n of N" beneath it. This is
+        // where the chapter count lives now that the reader's
+        // progress pill is deleted (§B) — in the page, not
+        // riding over it.
+        if (chapterNumberLabel.isNotBlank()) {
+            Text(
+                "CHAPTER $chapterNumberLabel",
+                style = TextStyle(
+                    fontFamily = fontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (config.fontSizeSp * 0.72f).sp,
+                    letterSpacing = 1.5.sp,
+                    textAlign = TextAlign.Center
+                ),
+                color = palette.accent,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        }
+        Text(
+            title,
+            style = TextStyle(
+                fontFamily = fontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = titleSize.sp,
+                lineHeight = (titleSize * config.lineHeightMultiplier).sp,
+                textAlign = TextAlign.Center
+            ),
+            color = palette.text,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (chapterNumberLabel.isNotBlank() && chapterCount > 0) {
+            Text(
+                "$chapterNumberLabel of $chapterCount",
+                style = TextStyle(
+                    fontFamily = fontFamily,
+                    fontSize = (config.fontSizeSp * 0.78f).sp,
+                    textAlign = TextAlign.Center
+                ),
+                color = palette.muted,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
