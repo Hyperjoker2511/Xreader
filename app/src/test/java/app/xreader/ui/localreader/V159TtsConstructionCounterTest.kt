@@ -46,10 +46,12 @@ class V159TtsConstructionCounterTest {
             constructions.incrementAndGet()
             FakeTtsEngine()
         }
-        // The EPUB reader's open path: read the progress/settings
-        // flows and the playing flow it now collects.
+        // The reader's open path: read the progress/settings
+        // flows and the playing flow it now collects. (B4 rewire,
+        // 2026-12-08: epubProgress was deleted in OE-2; pdfProgress
+        // is the surviving progress flow, null before any open.)
         assertEquals(false, viewModel.ttsPlaying.value)
-        assertEquals(null, viewModel.epubProgress.value)
+        assertEquals(null, viewModel.pdfProgress.value)
         assertEquals(
             "opening constructs zero TTS engines", 0, constructions.get()
         )

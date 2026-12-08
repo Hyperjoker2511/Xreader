@@ -48,7 +48,7 @@ class ImageSniffTest {
      * content rule; the order proves the natural sort. */
     @Test
     fun builderKeepsContentImagesInNaturalOrder() {
-        val workDir = createTempDir("imagebook")
+        val workDir = java.nio.file.Files.createTempDirectory("imagebook").toFile()
         try {
             val payloads = mapOf(
                 "10.jpg" to png,      // image by extension AND content
@@ -94,7 +94,7 @@ class ImageSniffTest {
 
     @Test
     fun builderRejectsArchiveWithNoImages() {
-        val workDir = createTempDir("imagebook-empty")
+        val workDir = java.nio.file.Files.createTempDirectory("imagebook-empty").toFile()
         try {
             val result = ImageBookBuilder.build(
                 workDir = workDir,

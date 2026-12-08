@@ -28,7 +28,6 @@ import org.robolectric.annotation.Config
 /**
  * v1.5.10 (L-FIX): the fixture module's own smoke test —
  * proves the shelf builds with every A4 element in place, the
- * D3 book opens through the real Readium session seam, the
  * I4 hang fixtures actually hang (with probes readable), and
  * the B5 re-keyed shelf carries the stale pointer + its
  * negative twin. If this class is red, every lane's gate
@@ -126,20 +125,6 @@ class V1510FixturesSmokeTest {
             )
         } finally {
             db.close()
-        }
-    }
-
-    @Test
-    fun `d3 epub opens through the real readium session`() = runBlocking {
-        val root = temp.newFolder("d3root")
-        val epub = D3EpubFixture.writeBook(root)
-        assertTrue(epub.isFile)
-        assertEquals(D3EpubFixture.SPINE.size, 7)
-        val session = D3EpubFixture.openSession(root, epub)
-        try {
-            assertEquals(D3EpubFixture.SPINE.size, session.sectionCount)
-        } finally {
-            session.close()
         }
     }
 

@@ -141,7 +141,7 @@ class KomikkuLoaderTest {
 
     @Test
     fun downloadedChapterSelectsDownloadLoaderAndInvariantHolds() = runBlocking {
-        val dir = createTempDir("komikku-dl")
+        val dir = java.nio.file.Files.createTempDirectory("komikku-dl").toFile()
         try {
             // The downloaded page files exist on disk.
             for (i in 1..2) File(dir, "img-p$i.jpg").writeBytes(byteArrayOf(1))

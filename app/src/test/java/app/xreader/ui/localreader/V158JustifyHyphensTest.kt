@@ -7,29 +7,24 @@ import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import org.readium.r2.navigator.preferences.TextAlign
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v1.5.8 (G6): justify + hyphenation are wired to Readium's
- * standard preferences — justify defaults ON, both persist
- * per book.
+ * v1.5.8 (G6): justify + hyphenation settings — justify
+ * defaults ON, both persist per book. (The Readium-submission
+ * method was removed in the B4 cleanup, 2026-12-08: the
+ * Readium preferences road was retired in OE-2.)
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
 class V158JustifyHyphensTest {
-
-    @get:Rule val temp = TemporaryFolder()
 
     private class FakeDataStore : DataStore<Preferences> {
         private val state = MutableStateFlow(emptyPreferences())
@@ -40,22 +35,6 @@ class V158JustifyHyphensTest {
             val updated = transform(state.value)
             state.value = updated
             return updated
-        }
-    }
-
-    @Test
-    fun `fresh prefs submit JUSTIFY and hyphens on`() = runBlocking {
-        val root = temp.newFolder("files")
-        val session = LocalReaderEpubFixture.openSession(
-            root, LocalReaderEpubFixture.writeEpub(root)
-        )
-        try {
-            val settings = LocalReaderPrefs(FakeDataStore()).epubSettings(7L).first()
-            val submitted = settings.toEpubPreferences(session)
-            assertEquals(TextAlign.JUSTIFY, submitted.textAlign)
-            assertEquals(true, submitted.hyphens)
-        } finally {
-            session.close()
         }
     }
 

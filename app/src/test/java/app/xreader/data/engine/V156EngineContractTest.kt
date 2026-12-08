@@ -15,11 +15,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitDestination
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -34,11 +30,11 @@ import org.robolectric.annotation.Config
 /**
  * v1.5.6 (§3 targeted checks): the engine-contract harness.
  *
- * EPUB leg is FULL: a fixture EPUB opens through the production
- * [ReadiumEpubSession], its outline enumerates, a section with an
- * illustration is reachable (the image resource reads back), its
- * text provider returns prose, and a locator round-trips
- * (save → restore lands on the same section).
+ * The EPUB leg (a fixture EPUB opening through the production
+ * ReadiumEpubSession) was removed in the B4 test cleanup
+ * (2026-12-08): the Readium engine was retired in OE-2 and the
+ * session class no longer exists. The registry truth table and
+ * the PDF probe leg below are the surviving contract checks.
  *
  * PDF leg is at the contract seam the brief allows: [PdfRenderer]
  * is a device API Robolectric cannot faithfully shadow, so the
@@ -74,142 +70,7 @@ class V156EngineContractTest {
 
     // ── EPUB leg ─────────────────────────────────────────────────
 
-    private fun buildEpub(dir: File): File {
-        val png = byteArrayOf(
-            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4
-        )
-        val out = ByteArrayOutputStream()
-        ZipOutputStream(out).use { zip ->
-            fun entry(name: String, content: ByteArray, stored: Boolean = false) {
-                val e = ZipEntry(name)
-                if (stored) {
-                    e.method = ZipEntry.STORED
-                    e.size = content.size.toLong()
-                    val crc = java.util.zip.CRC32(); crc.update(content)
-                    e.crc = crc.value
-                }
-                zip.putNextEntry(e); zip.write(content); zip.closeEntry()
-            }
-            entry("mimetype", "application/epub+zip".toByteArray(), stored = true)
-            entry(
-                "META-INF/container.xml",
-                """<?xml version="1.0"?>
-                   <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-                     <rootfiles><rootfile full-path="OEBPS/content.opf"
-                       media-type="application/oebps-package+xml"/></rootfiles>
-                   </container>""".toByteArray()
-            )
-            entry(
-                "OEBPS/content.opf",
-                """<?xml version="1.0" encoding="UTF-8"?>
-                   <package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bid" version="3.0">
-                     <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-                       <dc:identifier id="bid">urn:uuid:engine-fixture</dc:identifier>
-                       <dc:title>Engine Fixture</dc:title>
-                       <dc:language>en</dc:language>
-                       <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>
-                     </metadata>
-                     <manifest>
-                       <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-                       <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
-                       <item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
-                       <item id="plate" href="plate.png" media-type="image/png"/>
-                     </manifest>
-                     <spine><itemref idref="c1"/><itemref idref="c2"/></spine>
-                   </package>""".toByteArray()
-            )
-            entry(
-                "OEBPS/nav.xhtml",
-                """<?xml version="1.0" encoding="utf-8"?>
-                   <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-                     <head><title>Contents</title></head><body>
-                       <nav epub:type="toc"><ol>
-                         <li><a href="ch1.xhtml">Chapter One</a></li>
-                         <li><a href="ch2.xhtml">Chapter Two</a></li>
-                       </ol></nav>
-                     </body></html>""".toByteArray()
-            )
-            entry(
-                "OEBPS/ch1.xhtml",
-                """<?xml version="1.0" encoding="utf-8"?>
-                   <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter One</title></head>
-                   <body><h1>Chapter One</h1>
-                   <p>The sentinel kept watch over the harbour all night long.</p>
-                   <p><img src="plate.png" alt="plate"/></p></body></html>""".toByteArray()
-            )
-            entry(
-                "OEBPS/ch2.xhtml",
-                """<?xml version="1.0" encoding="utf-8"?>
-                   <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter Two</title></head>
-                   <body><h1>Chapter Two</h1>
-                   <p>By dawn the ships had gone and the water lay quiet.</p></body></html>"""
-                    .toByteArray()
-            )
-            entry("OEBPS/plate.png", png)
-        }
-        val file = File(dir, "fixture.epub")
-        file.writeBytes(out.toByteArray())
-        return file
-    }
 
-    @Test fun epubOpensOutlinesAndRoundTripsLocator() = runBlocking {
-        val root = temp.newFolder("files")
-        val bookDir = File(root, "books/7").apply { mkdirs() }
-        val epub = buildEpub(bookDir)
-        val book = Book(
-            id = 7, title = "Engine Fixture",
-            sourceType = SourceType.LOCAL_FILE, localFormat = BookFormat.EPUB,
-            filePath = "books/7/${epub.name}", addedAt = 0, updatedAt = 0
-        )
-        val context = RuntimeEnvironment.getApplication()
-        val session = ReadiumEpubSession.open(context, book, root)
-        try {
-            assertEquals(2, session.sectionCount)
-            assertEquals(
-                listOf("Chapter One", "Chapter Two"),
-                session.outline.map { it.title }
-            )
-            assertEquals(
-                listOf("""{"section":0}""", """{"section":1}"""),
-                session.outline.map { it.targetJson }
-            )
-            // Text provider: prose of section 1.
-            assertTrue(session.textAt(0).contains("sentinel kept watch"))
-            assertTrue(session.textAt(1).contains("ships had gone"))
-            // The illustrated section's image resource is reachable.
-            val imageLink = session.publication.resources
-                .firstOrNull { it.mediaType?.isBitmap == true }
-            assertTrue("illustration resource present", imageLink != null)
-            val bytes = session.publication.get(imageLink!!)?.read()?.getOrNull()
-            assertTrue("illustration bytes read", bytes != null && bytes.isNotEmpty())
-            // Locator round-trip: save section 2's locator as JSON,
-            // restore it, land on the same section.
-            val locator = session.locatorForSection(1)!!
-            val savedJson = locator.toJSON().toString()
-            val restored = session.locatorFromJson(savedJson)!!
-            assertEquals(1, session.sectionIndexOfLocator(savedJson))
-            assertEquals(
-                locator.href.toString(), restored.href.toString()
-            )
-        } finally {
-            session.close()
-        }
-    }
-
-    @Test fun epubMissingFileIsFileMissing() = runBlocking {
-        val root = temp.newFolder("files2")
-        val book = Book(
-            id = 9, title = "Gone", sourceType = SourceType.LOCAL_FILE,
-            localFormat = BookFormat.EPUB, filePath = "books/9/gone.epub",
-            addedAt = 0, updatedAt = 0
-        )
-        val context = RuntimeEnvironment.getApplication()
-        val error = runCatching { ReadiumEpubSession.open(context, book, root) }
-            .exceptionOrNull()
-        assertTrue(error is LocalFileMissingException)
-    }
-
-    // ── PDF leg (probe seam) ─────────────────────────────────────
 
     private fun buildPdfWithOutline(dir: File): File {
         val file = File(dir, "fixture.pdf")

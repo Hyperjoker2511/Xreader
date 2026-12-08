@@ -13,7 +13,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,9 +27,9 @@ import org.robolectric.annotation.Config
 /**
  * v1.5.8 (G1): EPUB opens as a scrolling book — and the ONE-TIME
  * UPGRADE RULE is load-bearing. Cases exactly per plan:
- * (i) fresh prefs → submitted EpubPreferences.scroll == true
- *     (asserted against the REAL preferences the reader builds
- *     through a real Readium session);
+ * (i) fresh prefs → scroll == true (the Readium-submission
+ *     half of this case was removed in the B4 cleanup,
+ *     2026-12-08, with the retired Readium road);
  * (ii) a stored `false` written by the OLD build's snapshot
  *     path (the shipped saveEpub wrote the key on ANY settings
  *     change) with the default-version marker ABSENT → first
@@ -72,23 +71,6 @@ class V158EpubScrollDefaultTest {
 
         fun rawValue(name: String): Any? = state.value.asMap()
             .entries.firstOrNull { it.key.name == name }?.value
-    }
-
-    @Test
-    fun `i - fresh prefs submit scroll true`() = runBlocking {
-        val root = temp.newFolder("files")
-        val session = LocalReaderEpubFixture.openSession(
-            root, LocalReaderEpubFixture.writeEpub(root)
-        )
-        try {
-            val settings = LocalReaderPrefs(FakeDataStore())
-                .epubSettings(bookId = 7L).first()
-            assertTrue(settings.scroll)
-            val submitted = settings.toEpubPreferences(session)
-            assertEquals(true, submitted.scroll)
-        } finally {
-            session.close()
-        }
     }
 
     @Test

@@ -48,8 +48,20 @@ class LocatorJsonTest {
     }
 
     @Test fun hrefMatchingToleratesFragmentsAndBases() {
-        assertTrue(hrefMatches("OEBPS/ch1.xhtml", "OEBPS/ch1.xhtml#frag"))
-        assertTrue(hrefMatches("https://x/OEBPS/ch1.xhtml", "OEBPS/ch1.xhtml"))
-        assertTrue(!hrefMatches("OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"))
+        // B4 rewire (2026-12-08): the deleted hrefMatches(a, b)
+        // is exactly canonicalHrefKey(a) == canonicalHrefKey(b)
+        // — the surviving successor in LocatorJson.kt.
+        assertEquals(
+            canonicalHrefKey("OEBPS/ch1.xhtml"),
+            canonicalHrefKey("OEBPS/ch1.xhtml#frag")
+        )
+        assertEquals(
+            canonicalHrefKey("https://x/OEBPS/ch1.xhtml"),
+            canonicalHrefKey("OEBPS/ch1.xhtml")
+        )
+        assertTrue(
+            canonicalHrefKey("OEBPS/ch1.xhtml") !=
+                canonicalHrefKey("OEBPS/ch2.xhtml")
+        )
     }
 }

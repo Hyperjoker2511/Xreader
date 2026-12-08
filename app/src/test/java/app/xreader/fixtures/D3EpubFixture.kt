@@ -1,15 +1,10 @@
 package app.xreader.fixtures
 
-import app.xreader.data.db.Book
-import app.xreader.data.db.BookFormat
-import app.xreader.data.db.SourceType
-import app.xreader.data.engine.ReadiumEpubSession
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import org.robolectric.RuntimeEnvironment
 
 /**
  * v1.5.10 (L-FIX, build-map D3/I5): THE reader fixture book —
@@ -35,9 +30,11 @@ import org.robolectric.RuntimeEnvironment
  * `LocalReaderEpubFixture` is limited to, and which D3
  * supersedes for gate purposes).
  *
- * The file is BUILT by this module (no checked-in binary),
- * and opens through the tree's real [ReadiumEpubSession]
- * path — the same seam `LocalReaderEpubFixture` uses.
+ * The file is BUILT by this module (no checked-in binary).
+ * B4 test cleanup (2026-12-08): the Readium session opener
+ * was removed with the retired Readium engine (OE-2); the
+ * spine inventory and the book writer stay — [LegacyShelf]
+ * and the fixture smoke test consume them.
  */
 object D3EpubFixture {
 
@@ -196,23 +193,5 @@ object D3EpubFixture {
         val file = File(dir, FILE_NAME)
         file.writeBytes(out.toByteArray())
         return file
-    }
-
-    /** Opens [epub] (written under [root]) through the
-     * production [ReadiumEpubSession] seam, as book [bookId].
-     * Caller closes the session. */
-    suspend fun openSession(
-        root: File,
-        epub: File,
-        bookId: Long = BOOK_ID
-    ): ReadiumEpubSession {
-        val book = Book(
-            id = bookId, title = "D3 Fixture Book",
-            sourceType = SourceType.LOCAL_FILE, localFormat = BookFormat.EPUB,
-            filePath = epub.relativeTo(root).path, addedAt = 0, updatedAt = 0
-        )
-        return ReadiumEpubSession.open(
-            RuntimeEnvironment.getApplication(), book, root
-        )
     }
 }

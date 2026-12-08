@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,10 +17,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * v1.5.8 (G10): fixed-layout detection from the publication's
- * own metadata (rendition:layout = pre-paginated) at open —
- * labelled fixed-layout; a reflowable book is untouched. The
- * paginated default applies only when the reader has never
+ * v1.5.8 (G10): the paginated default applies only when the
+ * reader has never
  * stored a scroll choice for the book (the "no stored choice
  * → paginated" half of the rule lives on the same
  * [LocalReaderPrefs.hasStoredEpubScroll] contract G1's
@@ -42,32 +39,6 @@ class V158FxlDetectionTest {
             val updated = transform(state.value)
             state.value = updated
             return updated
-        }
-    }
-
-    @Test
-    fun `pre-paginated publication is detected as fixed layout`() = runBlocking {
-        val root = temp.newFolder("files")
-        val session = LocalReaderEpubFixture.openSession(
-            root, LocalReaderEpubFixture.writeEpub(root, fixedLayout = true)
-        )
-        try {
-            assertTrue(session.isFixedLayout)
-        } finally {
-            session.close()
-        }
-    }
-
-    @Test
-    fun `reflowable publication is not fixed layout`() = runBlocking {
-        val root = temp.newFolder("files")
-        val session = LocalReaderEpubFixture.openSession(
-            root, LocalReaderEpubFixture.writeEpub(root, fixedLayout = false)
-        )
-        try {
-            assertFalse(session.isFixedLayout)
-        } finally {
-            session.close()
         }
     }
 

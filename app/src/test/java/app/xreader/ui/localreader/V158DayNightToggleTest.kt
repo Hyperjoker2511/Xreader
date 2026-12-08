@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -114,49 +113,6 @@ class V158ThemePresetTest {
             val updated = transform(state.value)
             state.value = updated
             return updated
-        }
-    }
-
-    @Test
-    fun `each preset submits its declared colour pair`() = runBlocking {
-        val root = temp.newFolder("files")
-        val session = LocalReaderEpubFixture.openSession(
-            root, LocalReaderEpubFixture.writeEpub(root)
-        )
-        try {
-            for (preset in EpubThemePreset.entries) {
-                val submitted = EpubBookSettings()
-                    .applyPreset(preset)
-                    .toEpubPreferences(session)
-                assertEquals(
-                    "preset $preset theme",
-                    when (preset.theme) {
-                        EpubThemeChoice.LIGHT ->
-                            org.readium.r2.navigator.preferences.Theme.LIGHT
-                        EpubThemeChoice.DARK ->
-                            org.readium.r2.navigator.preferences.Theme.DARK
-                        EpubThemeChoice.SEPIA ->
-                            org.readium.r2.navigator.preferences.Theme.SEPIA
-                    },
-                    submitted.theme
-                )
-                assertEquals(
-                    "preset $preset text colour",
-                    preset.textColorArgb?.let {
-                        org.readium.r2.navigator.preferences.Color(it)
-                    },
-                    submitted.textColor
-                )
-                assertEquals(
-                    "preset $preset page colour",
-                    preset.backgroundColorArgb?.let {
-                        org.readium.r2.navigator.preferences.Color(it)
-                    },
-                    submitted.backgroundColor
-                )
-            }
-        } finally {
-            session.close()
         }
     }
 

@@ -11,13 +11,16 @@ import org.junit.Test
 
 /**
  * v1.5.9 (F-7a, Finding 4 A-2): scroll-mode auto-scroll stops
- * at the end of the book. The surface under test is built from
- * the PRODUCTION step shape ([epubScrollAdvance]) — mid-resource
+ * at the end of the book. The surface under test carries the
+ * step shape the retired production helper (epubScrollAdvance,
+ * deleted with the OE-2 Readium reader) implemented — mid-resource
  * steps move the progression and report true; the step that
  * crosses the resource end returns goForward's own verdict,
  * and when the book is finished that verdict is false, which
- * is what stops the engine. The shipped code discarded the
- * verdict and returned true unconditionally.
+ * is what stops the engine. B4 rewire (2026-12-08): no surviving
+ * production step shape exists (production surfaces are the PDF
+ * page surfaces), so the fake inlines that pure step against the
+ * surviving [AutoScrollEngine.Surface] seam.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoScrollEndOfBookTest {
@@ -43,15 +46,19 @@ class AutoScrollEndOfBookTest {
         }
 
         fun surface() = AutoScrollEngine.Surface {
-            epubScrollAdvance(
-                currentProgression = progression,
-                step = AutoScrollEngine.progressionStep(1.0),
-                goForward = { goForward() },
-                goToProgression = { next ->
-                    progression = next
-                    steppedTo += next
-                }
-            )
+            // The deleted epubScrollAdvance step, inlined:
+            // mid-resource, move by one progression step and
+            // report true; a step that crosses the resource
+            // end defers to goForward's own verdict.
+            val next = progression +
+                AutoScrollEngine.progressionStep(1.0)
+            if (next < 1.0) {
+                progression = next
+                steppedTo += next
+                true
+            } else {
+                goForward()
+            }
         }
     }
 

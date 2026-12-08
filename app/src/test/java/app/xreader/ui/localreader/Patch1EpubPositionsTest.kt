@@ -8,17 +8,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * v1.7 Patch 1 (item 6a): the EPUB positions index is
  * persisted per book — a re-open takes the stored seam
  * instead of walking the PositionsService again. Pins the
- * encoding (strict decode, never a half index), the store
- * round-trip, and the section-count validity gate.
+ * encoding (strict decode, never a half index) and the
+ * store round-trip. (The section-count validity-gate method
+ * was removed in the B4 cleanup, 2026-12-08: its subject
+ * `storedPositionsUsable` was deleted with the OE-2 reader.)
  */
 class Patch1EpubPositionsTest {
 
@@ -69,13 +69,5 @@ class Patch1EpubPositionsTest {
         assertEquals(index, prefs.epubPositions(7L))
         // Another book's index never leaks across.
         assertNull(prefs.epubPositions(8L))
-    }
-
-    @Test
-    fun `validity gate is the section count`() {
-        assertFalse(storedPositionsUsable(null, 3))
-        assertTrue(storedPositionsUsable(index, 3))
-        assertFalse(storedPositionsUsable(index, 4))
-        assertFalse(storedPositionsUsable(index, 2))
     }
 }
