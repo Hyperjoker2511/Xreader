@@ -26,7 +26,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -431,13 +433,75 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
             // per-side snapshot-presence count that drives
             // the empty-side wording (never poolSize, which
             // is post-exclusion and would lie).
+            // Code 142 (Item 3, correction 4): the snapshot
+            // counts count POPULAR snapshots ONLY — LATEST
+            // snapshots are the feed's inputs, never the
+            // empty-side wording signal.
             novelsSnapshotCount = snapshots.count { snapshot ->
-                snapshot.mediaKind ==
+                snapshot.listing == "POPULAR" &&
+                    snapshot.mediaKind ==
                     app.xreader.data.extension.MediaKind.TEXT.name
             },
             mangaSnapshotCount = snapshots.count { snapshot ->
-                snapshot.mediaKind ==
+                snapshot.listing == "POPULAR" &&
+                    snapshot.mediaKind ==
                     app.xreader.data.extension.MediaKind.MANGA.name
+            },
+            // Code 142 (Item 3, correction 5): the Novels
+            // feed, computed HERE in the combine (never in a
+            // composable) from the LATEST TEXT snapshots:
+            // per-source book lists in listing order, sources
+            // ordered by sourceName, position-interleaved
+            // (position 0 of every source, then position 1,
+            // …), deduped by siteKey, library-excluded
+            // through the same isInLibrary. Position is the
+            // only honest cross-source freshness key the API
+            // carries — SourceBook has no date field and none
+            // is fabricated.
+            novelsFeed = run {
+                val latestQueues = snapshots
+                    .filter { snapshot ->
+                        snapshot.listing == "LATEST" &&
+                            snapshot.mediaKind ==
+                            app.xreader.data.extension.MediaKind
+                                .TEXT.name
+                    }
+                    .sortedBy { it.sourceName.lowercase() }
+                    .map { snapshot ->
+                        ArrayDeque(
+                            snapshot.books.map { entry ->
+                                app.xreader.data.foryou.PoolBook(
+                                    extensionId = snapshot.extensionId,
+                                    sourceId = snapshot.sourceId,
+                                    sourceName = snapshot.sourceName,
+                                    remoteId = entry.remoteId,
+                                    title = entry.title,
+                                    author = entry.author,
+                                    coverUrl = entry.coverUrl,
+                                    kind = entry.kind,
+                                    tagSlugs = entry.tagSlugs.toSet()
+                                )
+                            }
+                        )
+                    }
+                val interleaved =
+                    ArrayList<app.xreader.data.foryou.PoolBook>()
+                var anyLeft = true
+                while (anyLeft) {
+                    anyLeft = false
+                    for (queue in latestQueues) {
+                        val next = queue.removeFirstOrNull()
+                            ?: continue
+                        interleaved += next
+                        anyLeft = true
+                    }
+                }
+                interleaved
+                    .distinctBy { it.siteKey }
+                    .filter { book ->
+                        !app.xreader.data.foryou.ForYouRanker
+                            .isInLibrary(book, libraryIndex)
+                    }
             },
             // Code 140 (2b): the AniList picks, with the
             // library exclusion applied HERE, at display
@@ -479,11 +543,19 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
             failedSources = progress.failedSources,
             followedTags = followed
         )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        ForYouUiState()
-    )
+    }
+        // Code 142 (Item 1a): the whole transform — library
+        // index, both rankings, both display-time exclusion
+        // passes and the feed interleave — runs on
+        // Dispatchers.Default, NEVER on the collector's Main
+        // context. (stateIn's StateFlow already suppresses
+        // equal states; no distinctUntilChanged is credited.)
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            ForYouUiState()
+        )
 
     /** Code 139 (B9): the pool's start trigger is re-homed —
      * the Recommend page/tab becoming visible owns it now

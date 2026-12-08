@@ -116,35 +116,62 @@ class ForYouPoolService private constructor(
             )
         }
         val now = System.currentTimeMillis()
+        // Code 142 (Item 3, correction 3): snapshot identity is
+        // the triple (extensionId, sourceId, listing) — a
+        // source is stale when its POPULAR snapshot is stale
+        // OR (TEXT sources) its LATEST snapshot is stale; each
+        // listing is looked up and replaced on all three
+        // components, so a LATEST publish can never evict the
+        // POPULAR snapshot from the in-memory list (or the
+        // reverse).
+        fun snapshotFor(handle: SourceHandle, listing: String) =
+            _snapshots.value.firstOrNull { snapshot ->
+                snapshot.extensionId == handle.extension.id &&
+                    snapshot.sourceId == handle.source.id &&
+                    snapshot.listing == listing
+            }
         val stale = eligible.filter { handle ->
-            store.isStale(
-                _snapshots.value.firstOrNull { snapshot ->
-                    snapshot.extensionId == handle.extension.id &&
-                        snapshot.sourceId == handle.source.id
-                },
-                now
-            )
+            store.isStale(snapshotFor(handle, "POPULAR"), now) ||
+                (container.extensionService.mediaKindOf(handle) ==
+                    app.xreader.data.extension.MediaKind.TEXT &&
+                    store.isStale(snapshotFor(handle, "LATEST"), now))
         }
         if (stale.isEmpty()) return
         _progress.value = _progress.value.copy(fillingIn = true)
         val failed = mutableListOf<String>()
         for (handle in stale) {
-            val fetched = fetchSnapshot(handle)
-            if (fetched != null) {
-                store.save(fetched)
-                _snapshots.value = _snapshots.value
-                    .filterNot { snapshot ->
-                        snapshot.extensionId == fetched.extensionId &&
-                            snapshot.sourceId == fetched.sourceId
-                    } + fetched
-            } else {
-                // Fall back to the last snapshot when one exists;
-                // only a source with NOTHING on disk is named.
-                val hasFallback = _snapshots.value.any { snapshot ->
-                    snapshot.extensionId == handle.extension.id &&
-                        snapshot.sourceId == handle.source.id
+            if (store.isStale(snapshotFor(handle, "POPULAR"), now)) {
+                val fetched = fetchSnapshot(handle)
+                if (fetched != null) {
+                    store.save(fetched)
+                    publishSnapshot(fetched)
+                } else {
+                    // Fall back to the last snapshot when one
+                    // exists; only a source with NOTHING on
+                    // disk is named.
+                    val hasFallback = _snapshots.value.any { snapshot ->
+                        snapshot.extensionId == handle.extension.id &&
+                            snapshot.sourceId == handle.source.id &&
+                            snapshot.listing == "POPULAR"
+                    }
+                    if (!hasFallback) failed += handle.source.name
                 }
-                if (!hasFallback) failed += handle.source.name
+            }
+            // Code 142 (Item 3): the LATEST fetch rides the
+            // SAME pass, after this source's POPULAR fetch —
+            // TEXT sources only, pages sequential per source.
+            // A failed LATEST fetch names nothing and keeps
+            // the last LATEST snapshot: the feed simply stays
+            // as it was for this round.
+            if (container.extensionService.mediaKindOf(handle) ==
+                app.xreader.data.extension.MediaKind.TEXT &&
+                store.isStale(snapshotFor(handle, "LATEST"), now)
+            ) {
+                val fetchedLatest = fetchLatestSnapshot(handle)
+                if (fetchedLatest != null) {
+                    store.save(fetchedLatest)
+                    publishSnapshot(fetchedLatest)
+                }
             }
         }
         // Code 141 (C7/C8a): the failed list is born deduped
@@ -157,6 +184,80 @@ class ForYouPoolService private constructor(
         _progress.value = _progress.value.copy(
             fillingIn = false,
             failedSources = dedupedFailed
+        )
+    }
+
+    /** Code 142 (Item 3, correction 3): publish one fetched
+     * snapshot, replacing the in-memory entry with the SAME
+     * (extensionId, sourceId, listing) identity — the other
+     * listing's snapshot for this source is untouched. */
+    private fun publishSnapshot(fetched: SourceSnapshot) {
+        _snapshots.value = _snapshots.value
+            .filterNot { snapshot ->
+                snapshot.extensionId == fetched.extensionId &&
+                    snapshot.sourceId == fetched.sourceId &&
+                    snapshot.listing == fetched.listing
+            } + fetched
+    }
+
+    /**
+     * Code 142 (Item 3): one TEXT source's fresh LATEST
+     * snapshot — pages 1..[MAX_LATEST_PAGES] of the source's
+     * own latest listing, fetched sequentially, each page
+     * bounded by [POPULAR_TIMEOUT_MS] (60 s), stopping early
+     * when the listing says there is no next page OR a page
+     * comes back empty. NO details enrichment runs for
+     * LATEST entries: the feed does not rank by tags, so
+     * tagSlugs stay empty — nothing is invented. Null when
+     * no page produced any book (the caller keeps the last
+     * LATEST snapshot, if one exists).
+     *
+     * Worst case, stated plainly: 3 pages × 60 s × every
+     * stale TEXT source, sequential, on this service's
+     * background scope — the page renders the Popular
+     * fallback meanwhile and the feed replaces it as
+     * snapshots land.
+     */
+    private suspend fun fetchLatestSnapshot(
+        handle: SourceHandle
+    ): SourceSnapshot? {
+        val entries = ArrayList<SnapshotBook>()
+        var pageNumber = 1
+        var exhausted = false
+        while (pageNumber <= MAX_LATEST_PAGES && !exhausted) {
+            val page = withTimeoutOrNull(POPULAR_TIMEOUT_MS) {
+                container.extensionService.guarded(handle) { source ->
+                    source.latest(pageNumber)
+                }
+            }
+            val listing = when (page) {
+                is AppResult.Ok -> page.value
+                else -> null
+            } ?: break
+            if (listing.books.isEmpty()) break
+            entries += listing.books.map { book ->
+                SnapshotBook(
+                    remoteId = book.id,
+                    title = book.title,
+                    author = book.author,
+                    coverUrl = book.coverUrl,
+                    kind = book.kind,
+                    tagSlugs = emptyList()
+                )
+            }
+            if (!listing.hasNextPage) exhausted = true
+            pageNumber++
+        }
+        if (entries.isEmpty()) return null
+        return SourceSnapshot(
+            extensionId = handle.extension.id,
+            sourceId = handle.source.id,
+            sourceName = handle.source.name,
+            mediaKind = container.extensionService
+                .mediaKindOf(handle).name,
+            fetchedAtMillis = System.currentTimeMillis(),
+            books = entries,
+            listing = "LATEST"
         )
     }
 
@@ -271,6 +372,11 @@ class ForYouPoolService private constructor(
          * first ten carry the pool's ranking, the rest count
          * in the pool unranked until a later round. */
         const val MAX_DETAILS_PER_SOURCE = 10
+
+        /** Code 142 (Item 3): LATEST pages fetched per TEXT
+         * source per round — the feed runs the full length
+         * of every source's latest listing up to this depth. */
+        const val MAX_LATEST_PAGES = 3
 
         @Volatile
         private var sharedInstance: ForYouPoolService? = null

@@ -90,7 +90,15 @@ data class LibraryIndex(
     val siteKeys: Set<String> = emptySet(),
     /** (title, author) of library members — the sameWork
      * fallback for a work the user holds from ANOTHER source. */
-    val works: List<Pair<String, String>> = emptyList()
+    val works: List<Pair<String, String>> = emptyList(),
+    /** Code 142 (Item 1b): [works] PRE-NORMALISED once at
+     * build time — (normalised title, normalised author)
+     * per member, from the SAME members list as [works].
+     * [isInLibrary] consumes ONLY these pairs for its
+     * title/author checks, so a ranking pass normalises
+     * each candidate once instead of re-normalising every
+     * library work for every candidate. */
+    val normalisedWorks: List<Pair<String, String>> = emptyList()
 )
 
 object ForYouRanker {
@@ -110,7 +118,11 @@ object ForYouRanker {
         return LibraryIndex(
             identityKeys = triples,
             siteKeys = pairs,
-            works = members.map { it.title to it.author }
+            works = members.map { it.title to it.author },
+            normalisedWorks = members.map { book ->
+                WorkMatcher.normaliseTitle(book.title) to
+                    WorkMatcher.normaliseAuthor(book.author)
+            }
         )
     }
 
@@ -134,25 +146,34 @@ object ForYouRanker {
     fun isInLibrary(book: PoolBook, library: LibraryIndex): Boolean {
         if (book.identityKey in library.identityKeys) return true
         if (book.siteKey in library.siteKeys) return true
-        if (library.works.any { (title, author) ->
-                WorkMatcher.sameWork(
-                    book.title, book.author.orEmpty(), title, author
-                )
-            }
-        ) {
-            return true
-        }
+        // Code 142 (Item 1b): the candidate's own title/author
+        // are normalised ONCE here; every library-side check
+        // below consumes the index's PRECOMPUTED normalised
+        // pairs — no per-call normalisation of library works.
+        // The empty-normalised-title guard (CJK titles
+        // normalise to "") applies to BOTH checks, exactly
+        // as sameWork's own guard did.
         val candidateTitle = WorkMatcher.normaliseTitle(book.title)
         if (candidateTitle.isEmpty()) return false
         val candidateAuthor =
             WorkMatcher.normaliseAuthor(book.author.orEmpty())
-        return library.works.any { (title, author) ->
-            if (WorkMatcher.normaliseTitle(title) != candidateTitle) {
-                false
-            } else {
-                val libraryAuthor = WorkMatcher.normaliseAuthor(author)
-                authorsCompatible(candidateAuthor, libraryAuthor)
+        // The sameWork-equivalent check, as a pure function
+        // of the precomputed pairs: normalised titles equal
+        // (non-empty, above) AND either normalised author
+        // empty or the authors equal.
+        if (library.normalisedWorks.any { (title, author) ->
+                title == candidateTitle &&
+                    (candidateAuthor.isEmpty() ||
+                        author.isEmpty() ||
+                        candidateAuthor == author)
             }
+        ) {
+            return true
+        }
+        // The C10 strengthened check over the same pairs.
+        return library.normalisedWorks.any { (title, author) ->
+            title == candidateTitle &&
+                authorsCompatible(candidateAuthor, author)
         }
     }
 
@@ -238,6 +259,13 @@ object ForYouRanker {
         side: MediaKind?
     ): RankedPool {
         val candidates = snapshots
+            // Code 142 (Item 3, correction 4): the taste
+            // ranking consumes POPULAR snapshots ONLY — the
+            // LATEST snapshots feed the Novels feed in the
+            // state builder and must never pollute this
+            // ranking (their tag-less entries could shadow
+            // enriched POPULAR copies under distinctBy).
+            .filter { snapshot -> snapshot.listing == "POPULAR" }
             .filter { snapshot ->
                 side == null ||
                     snapshot.mediaKind == side.name
@@ -383,6 +411,11 @@ object ForYouRanker {
         }
         val ownSourceId = own?.first
         return snapshots
+            // Code 142 (Item 3, correction 4): POPULAR
+            // snapshots only, as in [rank] — the book page's
+            // For You is a phone-proven surface and its
+            // inputs do not change with the LATEST feed.
+            .filter { snapshot -> snapshot.listing == "POPULAR" }
             .flatMap { snapshot ->
                 snapshot.books.map { entry ->
                     PoolBook(

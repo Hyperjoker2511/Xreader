@@ -54,7 +54,13 @@ data class SourceSnapshot(
      * — Explore's Novels | Manga side filters on it. */
     val mediaKind: String = "TEXT",
     val fetchedAtMillis: Long,
-    val books: List<SnapshotBook> = emptyList()
+    val books: List<SnapshotBook> = emptyList(),
+    /** Code 142 (Item 3): which listing this snapshot holds —
+     * "POPULAR" (the default; every pre-142 file decodes
+     * unchanged) or "LATEST" (the Novels feed's per-source
+     * latest listing). Snapshot identity is the triple
+     * (extensionId, sourceId, listing) everywhere. */
+    val listing: String = "POPULAR"
 )
 
 class ForYouStore(private val dir: File) {
@@ -76,9 +82,13 @@ class ForYouStore(private val dir: File) {
         }
     }
 
-    fun load(extensionId: Long, sourceId: String): SourceSnapshot? =
+    fun load(
+        extensionId: Long,
+        sourceId: String,
+        listing: String = "POPULAR"
+    ): SourceSnapshot? =
         runCatching {
-            val file = fileFor(extensionId, sourceId)
+            val file = fileFor(extensionId, sourceId, listing)
             if (!file.isFile) {
                 null
             } else {
@@ -93,7 +103,9 @@ class ForYouStore(private val dir: File) {
     fun save(snapshot: SourceSnapshot) {
         runCatching {
             dir.mkdirs()
-            val target = fileFor(snapshot.extensionId, snapshot.sourceId)
+            val target = fileFor(
+                snapshot.extensionId, snapshot.sourceId, snapshot.listing
+            )
             val tmp = File(dir, target.name + ".tmp")
             tmp.writeText(json.encodeToString(snapshot), Charsets.UTF_8)
             if (!tmp.renameTo(target)) {
@@ -111,10 +123,23 @@ class ForYouStore(private val dir: File) {
             nowMillis - snapshot.fetchedAtMillis > STALE_AFTER_MS
 
     /** File name from a hash of the identity — source ids are
-     * URLs and names on some packages, never safe file names. */
-    private fun fileFor(extensionId: Long, sourceId: String): File {
+     * URLs and names on some packages, never safe file names.
+     * Code 142 (Item 3, correction 3): POPULAR keeps the EXACT
+     * pre-142 hash input ("$extensionId|$sourceId") and so its
+     * exact file name — no existing snapshot is orphaned;
+     * LATEST hashes "$extensionId|$sourceId|LATEST". */
+    private fun fileFor(
+        extensionId: Long,
+        sourceId: String,
+        listing: String = "POPULAR"
+    ): File {
+        val hashInput = if (listing == "LATEST") {
+            "$extensionId|$sourceId|LATEST"
+        } else {
+            "$extensionId|$sourceId"
+        }
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("$extensionId|$sourceId".toByteArray(Charsets.UTF_8))
+            .digest(hashInput.toByteArray(Charsets.UTF_8))
         val hex = digest.joinToString("") { "%02x".format(it) }
         return File(dir, "src-${hex.take(24)}.json")
     }

@@ -73,8 +73,7 @@ fun LabsScreen(container: AppContainer, onBack: () -> Unit) {
                     Text(
                         "Double-blink, nod, or hold your gaze down to turn " +
                             "the page. Uses the front camera on this device " +
-                            "only: images are classified on the phone and " +
-                            "never recorded, stored, or sent anywhere. " +
+                            "only — nothing is recorded or sent anywhere. " +
                             "Needs the camera permission, asked for only " +
                             "when you turn this on."
                     )
@@ -126,8 +125,7 @@ fun LabsScreen(container: AppContainer, onBack: () -> Unit) {
                     Text(
                         "Double-blink, nod, or hold your gaze down to turn " +
                             "the page. Uses the front camera on this device " +
-                            "only: images are classified on the phone and " +
-                            "never recorded, stored, or sent anywhere. " +
+                            "only — nothing is recorded or sent anywhere. " +
                             "Needs the camera permission, asked for only " +
                             "when you turn this on.",
                         style = MaterialTheme.typography.bodyMedium,

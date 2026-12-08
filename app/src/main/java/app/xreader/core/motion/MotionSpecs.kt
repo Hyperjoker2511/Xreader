@@ -194,13 +194,18 @@ fun <T> tabColorOsEnterSpec() = tween<T>(
     easing = EmphasizedDecelerateEasing
 )
 
-/** The tab ENTER fade (code 133): ColorOS's opacity
- * keyframes hold the incoming screen at 0 until offset
- * 0.15 of its 450 ms, then ease it in over the remainder
- * — a 67 ms delay and a 383 ms decelerate ramp. */
+/** The tab ENTER fade (code 133; fade relationship
+ * retimed in code 142, Item 2): the incoming screen now
+ * stays at alpha 0 until the outgoing screen's fade has
+ * COMPLETED (150 ms — see [tabColorOsExitFadeSpec]), then
+ * ramps in on the decelerate curve over the remaining
+ * 300 ms of the 450 ms travel window. Travel and scale
+ * run throughout on [tabColorOsEnterSpec], so the screen
+ * is never stationary while invisible — the code-132
+ * blink came from a static gap, not a sequenced fade. */
 fun <T> tabColorOsEnterFadeSpec() = tween<T>(
-    durationMillis = 383,
-    delayMillis = 67,
+    durationMillis = 300,
+    delayMillis = 150,
     easing = EmphasizedDecelerateEasing
 )
 
@@ -211,6 +216,22 @@ fun <T> tabColorOsEnterFadeSpec() = tween<T>(
  * as the reference animates them. */
 fun <T> tabColorOsExitSpec() = tween<T>(
     durationMillis = 300,
+    easing = EmphasizedAccelerateEasing
+)
+
+/** The tab EXIT fade (code 142, Item 2): the exit's FADE
+ * leg, separated from the 300 ms travel/scale tween —
+ * the outgoing screen fades out decisively over the
+ * first 150 ms on emphasized-accelerate (the tree's own
+ * 2026-12-01 stack precedent: the covered screen leaves
+ * decisively instead of dissolving through the arriving
+ * one). Used ONLY by tabExit's fadeOut; travel and scale
+ * keep [tabColorOsExitSpec]. Alpha arithmetic: outgoing
+ * alpha reaches 0 at 150 ms; incoming alpha leaves 0 at
+ * 150 ms (its fade delay) — the two screens are never at
+ * partial alpha together, which was the ghost. */
+fun <T> tabColorOsExitFadeSpec() = tween<T>(
+    durationMillis = 150,
     easing = EmphasizedAccelerateEasing
 )
 
@@ -367,18 +388,20 @@ fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition
     } + scaleIn(tabColorOsEnterSpec(), initialScale = 0.94f) +
         fadeIn(tabColorOsEnterFadeSpec())
 
-/** Tab-to-tab exit (code 133): ColorOS whole — the
- * outgoing tab travels to a fifth width against the
- * travel direction, settles to 0.96 scale and fades out,
- * all on the one 300 ms accelerate tween. Under
- * [reduceMotion] the exit keeps the symmetric crossfade,
- * unchanged. */
+/** Tab-to-tab exit (code 133; fade leg retimed in code
+ * 142, Item 2): the outgoing tab travels to a fifth
+ * width against the travel direction and settles to
+ * 0.96 scale on the 300 ms accelerate tween, while its
+ * fade runs separately on [tabColorOsExitFadeSpec]
+ * (150 ms) so it is fully gone before the incoming
+ * screen's fade begins. Under [reduceMotion] the exit
+ * keeps the symmetric crossfade, unchanged. */
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
     if (reduceMotion) fadeOut(tabCrossfadeSpec())
     else slideOutHorizontally(tabColorOsExitSpec()) {
         -direction * it / 5
     } + scaleOut(tabColorOsExitSpec(), targetScale = 0.96f) +
-        fadeOut(tabColorOsExitSpec())
+        fadeOut(tabColorOsExitFadeSpec())
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):

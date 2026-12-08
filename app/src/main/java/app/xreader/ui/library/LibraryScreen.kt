@@ -226,6 +226,16 @@ fun LibraryScreen(
     var shelfPickerFor by remember { mutableStateOf<Set<Long>?>(null) }
     var bulkRemoveOpen by remember { mutableStateOf(false) }
     var bulkRemoveSize by remember { mutableStateOf<String?>(null) }
+    // Code 142 (Item 7): the Delete-downloads confirm's
+    // pending state — the book ids awaiting the user's
+    // answer + their downloaded size, computed by the
+    // dialog's LaunchedEffect exactly as bulk remove does.
+    var bulkDeleteDownloadsFor by remember {
+        mutableStateOf<Set<Long>?>(null)
+    }
+    var bulkDeleteDownloadsSize by remember {
+        mutableStateOf<String?>(null)
+    }
 
     // v1.0.2 (R21): shelf chips + membership from ShelfLogic —
     // the same pure logic the tests pin.
@@ -726,7 +736,10 @@ fun LibraryScreen(
                         modifier = Modifier.weight(1f)
                     ) { Text("Download", maxLines = 1) }
                     TextButton(
-                        onClick = { viewModel.bulkDeleteDownloads(picked) },
+                        onClick = {
+                            bulkDeleteDownloadsSize = null
+                            bulkDeleteDownloadsFor = picked
+                        },
                         modifier = Modifier.weight(1f)
                     ) { Text("Delete downloads", maxLines = 1) }
                 }
@@ -1286,7 +1299,13 @@ fun LibraryScreen(
                         icon = Icons.Filled.DeleteSweep,
                         label = "Delete downloads",
                         onClick = {
-                            viewModel.bulkDeleteDownloads(listOf(target.book.id))
+                            // Code 142 (Item 7): the pending
+                            // ids are captured BEFORE the sheet
+                            // closes, or the confirm would open
+                            // with nothing to delete.
+                            bulkDeleteDownloadsSize = null
+                            bulkDeleteDownloadsFor =
+                                setOf(target.book.id)
                             quickActionsFor = null
                         }
                     )
@@ -1535,6 +1554,53 @@ fun LibraryScreen(
                     TextButton(onClick = { bulkRemoveOpen = false }) {
                         Text("Keep them")
                     }
+                }
+            )
+        }
+
+        // Code 142 (Item 7): Delete downloads confirms BEFORE
+        // anything is deleted — one dialog for both the
+        // selection bar's set and the single-book quick
+        // action, following the bulk-remove pattern exactly
+        // (LaunchedEffect computes the size; Confirm runs
+        // bulkDeleteDownloads and clears; Cancel/dismiss
+        // only clears).
+        bulkDeleteDownloadsFor?.let { pending ->
+            LaunchedEffect(pending) {
+                val bytes = viewModel.bulkDownloadedSizeBytes(pending)
+                bulkDeleteDownloadsSize =
+                    app.xreader.data.files.StorageMeter.formatBytes(bytes)
+            }
+            AlertDialog(
+                onDismissRequest = { bulkDeleteDownloadsFor = null },
+                title = {
+                    Text(
+                        if (pending.size == 1) {
+                            "Delete this book's downloads?"
+                        } else {
+                            "Delete downloads for " +
+                                "${pending.size} book(s)?"
+                        }
+                    )
+                },
+                text = {
+                    Text(
+                        "Downloaded chapters take " +
+                            (bulkDeleteDownloadsSize ?: "…") + "."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            bulkDeleteDownloadsFor = null
+                            viewModel.bulkDeleteDownloads(pending)
+                        }
+                    ) { Text("Delete downloads") }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { bulkDeleteDownloadsFor = null }
+                    ) { Text("Cancel") }
                 }
             )
         }
@@ -3054,6 +3120,15 @@ private fun EditorialLibraryContent(
     var bulkStatusOpen by remember { mutableStateOf(false) }
     var bulkRemoveOpen by remember { mutableStateOf(false) }
     var bulkRemoveSize by remember { mutableStateOf<String?>(null) }
+    // Code 142 (Item 7): the Delete-downloads confirm's
+    // pending state (ids + size string), as the Nocturne
+    // face carries — one pending state per face.
+    var bulkDeleteDownloadsFor by remember {
+        mutableStateOf<Set<Long>?>(null)
+    }
+    var bulkDeleteDownloadsSize by remember {
+        mutableStateOf<String?>(null)
+    }
     val carouselState = androidx.compose.foundation.lazy
         .rememberLazyListState()
 
@@ -4183,10 +4258,14 @@ private fun EditorialLibraryContent(
                         ) { Text("Download", maxLines = 1) }
                         // Gap 15: bulk Delete downloads — the
                         // same bulkDeleteDownloads path the
-                        // Nocturne bar calls.
+                        // Nocturne bar calls. Code 142
+                        // (Item 7): routed through the
+                        // confirm dialog's pending state —
+                        // nothing deletes until Confirm.
                         androidx.compose.material3.FilledTonalButton(
                             onClick = {
-                                viewModel.bulkDeleteDownloads(picked)
+                                bulkDeleteDownloadsSize = null
+                                bulkDeleteDownloadsFor = picked
                             },
                             contentPadding = barButtonPadding
                         ) { Text("Delete downloads", maxLines = 1) }
@@ -4366,9 +4445,10 @@ private fun EditorialLibraryContent(
                     icon = Icons.Filled.DeleteSweep,
                     label = "Delete downloads"
                 ) {
-                    viewModel.bulkDeleteDownloads(
-                        listOf(target.book.id)
-                    )
+                    // Code 142 (Item 7): pending ids captured
+                    // BEFORE quickActionsFor clears.
+                    bulkDeleteDownloadsSize = null
+                    bulkDeleteDownloadsFor = setOf(target.book.id)
                     quickActionsFor = null
                 }
                 EditorialQuickActionRow(
@@ -4561,6 +4641,50 @@ private fun EditorialLibraryContent(
                 TextButton(onClick = { bulkRemoveOpen = false }) {
                     Text("Keep them")
                 }
+            }
+        )
+    }
+    // Code 142 (Item 7): Delete downloads confirms BEFORE
+    // anything is deleted — the same dialog as the Nocturne
+    // face carries (pending ids + LaunchedEffect size;
+    // Confirm runs bulkDeleteDownloads and clears;
+    // Cancel/dismiss only clears).
+    bulkDeleteDownloadsFor?.let { pending ->
+        LaunchedEffect(pending) {
+            val bytes = viewModel.bulkDownloadedSizeBytes(pending)
+            bulkDeleteDownloadsSize =
+                app.xreader.data.files.StorageMeter.formatBytes(bytes)
+        }
+        AlertDialog(
+            onDismissRequest = { bulkDeleteDownloadsFor = null },
+            title = {
+                Text(
+                    if (pending.size == 1) {
+                        "Delete this book's downloads?"
+                    } else {
+                        "Delete downloads for " +
+                            "${pending.size} book(s)?"
+                    }
+                )
+            },
+            text = {
+                Text(
+                    "Downloaded chapters take " +
+                        (bulkDeleteDownloadsSize ?: "…") + "."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        bulkDeleteDownloadsFor = null
+                        viewModel.bulkDeleteDownloads(pending)
+                    }
+                ) { Text("Delete downloads") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { bulkDeleteDownloadsFor = null }
+                ) { Text("Cancel") }
             }
         )
     }

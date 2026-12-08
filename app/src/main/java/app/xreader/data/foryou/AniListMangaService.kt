@@ -52,8 +52,9 @@ sealed interface AniListPicksState {
     data class Ready(val picks: List<PoolBook>) : AniListPicksState
 
     /** Retained for shape compatibility only: since code
-     * 141 (2c) the empty-seed case runs the trending fetch
-     * instead, so this state is no longer emitted. */
+     * 141 (2c) the empty-seed case runs a seedless fetch
+     * instead (code 142: the AniList charts), so this state
+     * is no longer emitted. */
     data object NoTaste : AniListPicksState
 
     /** AniList could not be reached (HTTP 429 included) or
@@ -236,24 +237,26 @@ class AniListMangaService private constructor(
                 }
                 .sortedByDescending { it.updatedAt }
                 .take(MAX_SEEDS)
-            if (seeds.isEmpty()) {
-                // Code 141 (2c): no seeds no longer means
-                // NoTaste — the TRENDING fetch runs instead,
-                // through the same matching pipeline, cached
-                // under the sentinel seed key "trending" (real
-                // keys are comma-joined book ids, so the
-                // sentinel can never collide). NoTaste is no
-                // longer emitted for the empty-seed case.
-                refreshTrending()
-                return
-            }
-            // The seed-set key is built from seed BOOK IDS
+            // Code 142 (Item 4, correction 10): the merged
+            // result (seed picks + chart picks) caches under
+            // ONE key in the existing single-entry cache
+            // file — (seedKey ?: "noseed") + "|charts". The
+            // seed-set key is built from seed BOOK IDS
             // (sorted) — never titles (a CJK title normalises
             // to "" and would collapse distinct seed sets).
-            val seedKey = seeds.map { it.id }.sorted().joinToString(",")
+            // The cache file holds exactly one entry:
+            // pre-142 seed-only / "trending" entries simply
+            // miss once under the new key and are replaced —
+            // format-compatible, not coexisting.
+            val seedKey: String? = if (seeds.isEmpty()) {
+                null
+            } else {
+                seeds.map { it.id }.sorted().joinToString(",")
+            }
+            val mergedKey = (seedKey ?: "noseed") + CHARTS_KEY_SUFFIX
             val now = System.currentTimeMillis()
             val cache = loadCache()
-            if (cache != null && cache.seedKey == seedKey &&
+            if (cache != null && cache.seedKey == mergedKey &&
                 now - cache.fetchedAtMillis < CACHE_FRESH_MS
             ) {
                 _state.value = AniListPicksState.Ready(
@@ -264,128 +267,231 @@ class AniListMangaService private constructor(
             _state.value = AniListPicksState.Loading
             val visibility = container.sourcePrefs
                 .contentVisibility.first()
-            // ── One GraphQL query per seed; aggregate by
-            // AniList media id.
-            val seedMediaIds = HashSet<Long>()
-            val candidates = LinkedHashMap<Long, AniListCandidate>()
-            for (seed in seeds) {
-                when (val fetched = fetchSeed(seed)) {
-                    is SeedFetch.Failure -> {
-                        _state.value = AniListPicksState.Failed
-                        return
-                    }
-                    is SeedFetch.NoMatch -> Unit
-                    is SeedFetch.Found -> {
-                        seedMediaIds += fetched.mediaId
-                        for ((rating, node) in fetched.nodes) {
-                            val agg = candidates.getOrPut(node.mediaId) {
-                                AniListCandidate(
-                                    mediaId = node.mediaId,
-                                    romaji = node.romaji,
-                                    english = node.english,
-                                    averageScore = node.averageScore,
-                                    isAdult = node.isAdult
-                                )
+            // One seen-set SHARED by both passes (correction
+            // 9): a book matched by the seed pass is never
+            // re-matched (or duplicated) by the charts pass.
+            val seenSiteKeys = HashSet<String>()
+            // ── Pass 1: seeds (existing pipeline, MAX_PICKS
+            // applied, otherwise byte-for-byte the existing
+            // behaviour). Code 142 (correction 9): a
+            // seed-fetch Failure no longer aborts the whole
+            // refresh — it degrades to charts-only, recorded
+            // to DiagnosticLog.
+            var seedPicks: List<PoolBook> = emptyList()
+            if (seedKey != null) {
+                // One GraphQL query per seed; aggregate by
+                // AniList media id.
+                val seedMediaIds = HashSet<Long>()
+                val candidates =
+                    LinkedHashMap<Long, AniListCandidate>()
+                var seedFetchFailed = false
+                for (seed in seeds) {
+                    when (val fetched = fetchSeed(seed)) {
+                        is SeedFetch.Failure -> {
+                            seedFetchFailed = true
+                            break
+                        }
+                        is SeedFetch.NoMatch -> Unit
+                        is SeedFetch.Found -> {
+                            seedMediaIds += fetched.mediaId
+                            for ((rating, node) in fetched.nodes) {
+                                val agg = candidates.getOrPut(node.mediaId) {
+                                    AniListCandidate(
+                                        mediaId = node.mediaId,
+                                        romaji = node.romaji,
+                                        english = node.english,
+                                        averageScore = node.averageScore,
+                                        isAdult = node.isAdult
+                                    )
+                                }
+                                agg.seedCount++
+                                agg.ratingSum += rating
                             }
-                            agg.seedCount++
-                            agg.ratingSum += rating
                         }
                     }
                 }
-            }
-            val ranked = candidates.values
-                // A seed never recommends itself.
-                .filter { it.mediaId !in seedMediaIds }
-                // The per-item adult gate: AniList has no
-                // MIXED tier, so an adult candidate is
-                // dropped whenever adult content is not
-                // fully shown. (The pool's source-level
-                // ContentAccess gate applies separately,
-                // to matching sources, below.)
-                .filter {
-                    !it.isAdult ||
-                        visibility == ContentVisibility.SHOW_ALL
+                if (seedFetchFailed) {
+                    app.xreader.data.extension.DiagnosticLog.record(
+                        "anilist-manga",
+                        "a seed fetch failed — this refresh " +
+                            "runs charts-only"
+                    )
+                } else {
+                    val ranked = candidates.values
+                        // A seed never recommends itself.
+                        .filter { it.mediaId !in seedMediaIds }
+                        // The per-item adult gate: AniList has no
+                        // MIXED tier, so an adult candidate is
+                        // dropped whenever adult content is not
+                        // fully shown. (The pool's source-level
+                        // ContentAccess gate applies separately,
+                        // to matching sources, below.)
+                        .filter {
+                            !it.isAdult ||
+                                visibility == ContentVisibility.SHOW_ALL
+                        }
+                        .sortedWith(
+                            compareByDescending<AniListCandidate> { it.seedCount }
+                                .thenByDescending { it.ratingSum }
+                                .thenByDescending { it.averageScore ?: 0 }
+                        )
+                    seedPicks = matchToSources(
+                        ranked, visibility,
+                        seenSiteKeys = seenSiteKeys
+                    )
                 }
-                .sortedWith(
-                    compareByDescending<AniListCandidate> { it.seedCount }
-                        .thenByDescending { it.ratingSum }
-                        .thenByDescending { it.averageScore ?: 0 }
+            }
+            var merged: List<PoolBook> = seedPicks
+            if (seedPicks.isNotEmpty()) {
+                _state.value = AniListPicksState.Ready(seedPicks)
+            }
+            // ── Pass 2: the AniList charts (corrections
+            // 9/11/12) — Popular chart order, then Trending
+            // chart order, deduped by media id BEFORE
+            // matching, through the same pipeline with the
+            // pick cap unbounded, a 120-attempt live-search
+            // budget and a 300 s wall-clock deadline for the
+            // live phase. Snapshot-matched picks publish as
+            // soon as snapshot matching completes (only when
+            // non-empty); live searches then extend the list
+            // progressively. The charts run regardless of
+            // seeds, so the side is long with no library
+            // manga at all.
+            val chartCandidates = fetchCharts(visibility)
+            if (chartCandidates != null) {
+                val basePicks = merged
+                val chartPicks = matchToSources(
+                    ranked = chartCandidates,
+                    visibility = visibility,
+                    maxPicks = Int.MAX_VALUE,
+                    liveSearchBudget = CHART_LIVE_SEARCH_BUDGET,
+                    liveSearchDeadlineMs =
+                        CHART_LIVE_SEARCH_DEADLINE_MS,
+                    seenSiteKeys = seenSiteKeys,
+                    onSnapshotMatched = { snapshotPicks ->
+                        if (snapshotPicks.isNotEmpty()) {
+                            _state.value = AniListPicksState.Ready(
+                                basePicks + snapshotPicks
+                            )
+                        }
+                    },
+                    onPicksGrown = { grownPicks ->
+                        _state.value = AniListPicksState.Ready(
+                            basePicks + grownPicks
+                        )
+                    }
                 )
-            val picks = matchToSources(ranked, visibility)
-            saveCache(
-                AniListPicksCache(
-                    seedKey = seedKey,
-                    fetchedAtMillis = System.currentTimeMillis(),
-                    picks = picks.map { CachedPick.of(it) }
-                )
-            )
-            _state.value = AniListPicksState.Ready(picks)
+                merged = merged + chartPicks
+            }
+            // ── Completion (corrections 9/10/12): the merged
+            // result is written ONCE, here, after the live
+            // phase has ended. Failed only when neither pass
+            // produced anything AND no usable cache exists —
+            // a usable (stale) cache is served rather than
+            // failing the side.
+            when {
+                merged.isNotEmpty() -> {
+                    saveCache(
+                        AniListPicksCache(
+                            seedKey = mergedKey,
+                            fetchedAtMillis =
+                                System.currentTimeMillis(),
+                            picks = merged.map { CachedPick.of(it) }
+                        )
+                    )
+                    _state.value = AniListPicksState.Ready(merged)
+                }
+                cache != null -> {
+                    _state.value = AniListPicksState.Ready(
+                        cache.picks.map { it.toPoolBook() }
+                    )
+                }
+                else -> {
+                    _state.value = AniListPicksState.Failed
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Never a throw across to the UI.
-            _state.value = AniListPicksState.Failed
+            // Never a throw across to the UI — and never
+            // Failed after a successful publish (correction
+            // 12): if an intermediate Ready already went out,
+            // it stands with the picks published so far.
+            if (_state.value !is AniListPicksState.Ready) {
+                _state.value = AniListPicksState.Failed
+            }
         }
     }
 
     /**
-     * Code 141 (2c): the empty-seed refresh — AniList's
-     * trending manga, matched onto the reader's sources by
-     * the SAME [matchToSources] pipeline as seed picks.
-     * Candidates keep API (TRENDING_DESC) order: the seed
-     * path's seedCount/ratingSum sort is NOT applied. Cached
-     * under the sentinel seed key [TRENDING_SEED_KEY] with
-     * the same 24 h freshness as seed caches. A trending
-     * fetch failure is [AniListPicksState.Failed] — the page
-     * then shows the source-pool manga area alone.
+     * Code 142 (Item 4): the AniList charts — TWO paged
+     * GraphQL Page queries, `sort: POPULARITY_DESC`
+     * (Popular) and `sort: TRENDING_DESC` (Latest/Trending),
+     * each [CHART_PER_PAGE] per page for up to
+     * [CHART_MAX_PAGES] pages, stopping on
+     * `pageInfo.hasNextPage == false`, with the adult gate
+     * exactly as the old trending query applied it (API-level
+     * `isAdult: false` unless SHOW_ALL, plus the post-filter
+     * below). Candidates merge into ONE ordered list —
+     * Popular chart order first, then Trending chart order —
+     * deduped by AniList media id BEFORE matching (a title
+     * on both charts keeps its Popular position).
+     *
+     * Failure of one chart ≠ failure of the side: a chart
+     * whose page 1 fails contributes nothing; a later page
+     * failing keeps the pages already read. Null only when
+     * NEITHER chart answered a single page. AniList request
+     * count per refresh: ≤ 5 seed queries + ≤ 8 chart pages
+     * = ≤ 13, sequential, no retries.
      */
-    private suspend fun refreshTrending() {
-        val now = System.currentTimeMillis()
-        val cache = loadCache()
-        if (cache != null && cache.seedKey == TRENDING_SEED_KEY &&
-            now - cache.fetchedAtMillis < CACHE_FRESH_MS
-        ) {
-            _state.value = AniListPicksState.Ready(
-                cache.picks.map { it.toPoolBook() }
-            )
-            return
+    private suspend fun fetchCharts(
+        visibility: ContentVisibility
+    ): List<AniListCandidate>? {
+        val byMediaId = LinkedHashMap<Long, AniListCandidate>()
+        var anyPageAnswered = false
+        for (sort in listOf("POPULARITY_DESC", "TRENDING_DESC")) {
+            var page = 1
+            var hasNextPage = true
+            while (page <= CHART_MAX_PAGES && hasNextPage) {
+                val result = fetchChartPage(sort, page, visibility)
+                    ?: break
+                anyPageAnswered = true
+                for (candidate in result.first) {
+                    byMediaId.putIfAbsent(candidate.mediaId, candidate)
+                }
+                hasNextPage = result.second
+                page++
+            }
         }
-        _state.value = AniListPicksState.Loading
-        val visibility = container.sourcePrefs
-            .contentVisibility.first()
-        val candidates = fetchTrending(visibility)
-        if (candidates == null) {
-            _state.value = AniListPicksState.Failed
-            return
-        }
+        if (!anyPageAnswered) return null
         // The per-item adult gate, as on the seed path (the
         // query's isAdult argument already applies it; this
         // keeps the invariant if AniList widens a reply).
-        val ranked = candidates.filter {
+        return byMediaId.values.filter {
             !it.isAdult ||
                 visibility == ContentVisibility.SHOW_ALL
         }
-        val picks = matchToSources(ranked, visibility)
-        saveCache(
-            AniListPicksCache(
-                seedKey = TRENDING_SEED_KEY,
-                fetchedAtMillis = System.currentTimeMillis(),
-                picks = picks.map { CachedPick.of(it) }
-            )
-        )
-        _state.value = AniListPicksState.Ready(picks)
     }
 
-    /** The trending GraphQL call: ONE Page query, candidates
-     * in API order. Null on any transport / HTTP / parse
+    /** One chart page: candidates in API order + the page's
+     * hasNextPage. Null on any transport / HTTP / parse
      * failure (an empty Page is a successful empty list). */
-    private suspend fun fetchTrending(
+    private suspend fun fetchChartPage(
+        sort: String,
+        page: Int,
         visibility: ContentVisibility
-    ): List<AniListCandidate>? {
+    ): Pair<List<AniListCandidate>, Boolean>? {
         val payload = buildJsonObject {
             put(
                 "query",
-                JsonPrimitive(trendingQuery(visibility))
+                JsonPrimitive(chartQuery(sort, visibility))
+            )
+            put(
+                "variables",
+                buildJsonObject {
+                    put("page", JsonPrimitive(page))
+                    put("perPage", JsonPrimitive(CHART_PER_PAGE))
+                }
             )
         }
         val request = Request.Builder()
@@ -406,9 +512,12 @@ class AniListMangaService private constructor(
         val root = runCatching {
             Json.parseToJsonElement(bodyText).jsonObject
         }.getOrNull() ?: return null
-        val media = ((root["data"] as? JsonObject)
-            ?.get("Page") as? JsonObject)
-            ?.get("media")?.jsonArray ?: return null
+        val pageObject = (root["data"] as? JsonObject)
+            ?.get("Page") as? JsonObject ?: return null
+        val media = pageObject["media"]?.jsonArray ?: return null
+        val hasNextPage = (pageObject["pageInfo"] as? JsonObject)
+            ?.get("hasNextPage")?.jsonPrimitive?.contentOrNull
+            ?.toBoolean() ?: false
         val parsed = ArrayList<AniListCandidate>()
         for (element in media) {
             val item = element as? JsonObject ?: continue
@@ -427,7 +536,7 @@ class AniListMangaService private constructor(
                     ?.contentOrNull?.toBoolean() ?: false
             )
         }
-        return parsed
+        return parsed to hasNextPage
     }
 
     /** One seed's GraphQL call on the plain
@@ -492,13 +601,34 @@ class AniListMangaService private constructor(
     /**
      * Match ranked candidates onto installed manga sources:
      * persisted pool snapshots first (free), then guarded
-     * live searches ([MAX_LIVE_SEARCHES] per refresh,
-     * [SEARCH_TIMEOUT_MS] each). Dedupe by
-     * [PoolBook.siteKey] BEFORE the [MAX_PICKS] cap applies.
+     * live searches ([SEARCH_TIMEOUT_MS] each). Dedupe by
+     * [PoolBook.siteKey] BEFORE the pick cap applies.
+     *
+     * Code 142 (Item 4, corrections 9/11/12): the cap and the
+     * live-search budget are PARAMETERS. The seed pass calls
+     * with the defaults ([MAX_PICKS], [MAX_LIVE_SEARCHES],
+     * no deadline, no callbacks) and its behaviour is
+     * otherwise byte-for-byte the existing one. The charts
+     * pass calls with an unbounded cap, the 120-attempt
+     * budget, the 300 s deadline, a seen-set SHARED with the
+     * seed pass, and the progressive-publish callbacks: its
+     * matching then runs in TWO phases — snapshot matching
+     * over every candidate first ([onSnapshotMatched] fires
+     * with the result), live searches afterwards
+     * ([onPicksGrown] fires after each batch that adds
+     * picks). Snapshot matching precomputes each snapshot
+     * book's normalised title ONCE per matching run (both
+     * paths) — no per-candidate re-normalisation.
      */
     private suspend fun matchToSources(
         ranked: List<AniListCandidate>,
-        visibility: ContentVisibility
+        visibility: ContentVisibility,
+        maxPicks: Int = MAX_PICKS,
+        liveSearchBudget: Int = MAX_LIVE_SEARCHES,
+        liveSearchDeadlineMs: Long = Long.MAX_VALUE,
+        seenSiteKeys: MutableSet<String> = HashSet(),
+        onSnapshotMatched: (suspend (List<PoolBook>) -> Unit)? = null,
+        onPicksGrown: (suspend (List<PoolBook>) -> Unit)? = null
     ): List<PoolBook> {
         if (ranked.isEmpty()) return emptyList()
         // The pool's persisted snapshots, freshest first —
@@ -523,6 +653,18 @@ class AniListMangaService private constructor(
                 )
             }
         }
+        // Code 142 (correction 11): each snapshot book's
+        // normalised title, computed ONCE for this run. A
+        // book whose title normalises to "" can never match
+        // (candidate title keys exclude ""), so it carries
+        // no pair — the lookup below is exactly the old
+        // per-comparison normalise-and-compare, precomputed.
+        val snapshotByTitleKey: List<Pair<String, PoolBook>> =
+            snapshotBooks.mapNotNull { book ->
+                WorkMatcher.normaliseTitle(book.title)
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { it to book }
+            }
         // The live-search source set: enabled, MANGA, and
         // allowed by the reader's content preference —
         // snapshot-contributing sources first, then the rest.
@@ -552,28 +694,26 @@ class AniListMangaService private constructor(
                 }
             }
         val picks = ArrayList<PoolBook>()
-        val seenSiteKeys = HashSet<String>()
         var liveSearches = 0
-        for (candidate in ranked) {
-            if (picks.size >= MAX_PICKS) break
+        // One live search against the source set, first
+        // normalised-title match (romaji or english form)
+        // wins; the attempt budget and the wall-clock
+        // deadline are consulted per attempt by the callers
+        // of this local helper through [liveSearches] and
+        // the phase start they pass in.
+        suspend fun liveMatch(
+            candidate: AniListCandidate,
+            phaseStartMillis: Long
+        ): PoolBook? {
             val keys = candidate.titleKeys
-            if (keys.isEmpty()) continue
-            // 1. Snapshot hit: the PoolBook is used as-is.
-            val snapshotHit = snapshotBooks.firstOrNull { book ->
-                WorkMatcher.normaliseTitle(book.title) in keys
-            }
-            if (snapshotHit != null) {
-                if (seenSiteKeys.add(snapshotHit.siteKey)) {
-                    picks += snapshotHit
-                }
-                continue
-            }
-            // 2. Live search, first normalised-title match
-            // (romaji or english form) wins.
-            val title = candidate.searchTitle ?: continue
-            var matched: PoolBook? = null
+            val title = candidate.searchTitle ?: return null
             for (handle in handles) {
-                if (liveSearches >= MAX_LIVE_SEARCHES) break
+                if (liveSearches >= liveSearchBudget) break
+                if (System.currentTimeMillis() - phaseStartMillis >=
+                    liveSearchDeadlineMs
+                ) {
+                    break
+                }
                 liveSearches++
                 val page = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     container.extensionService.guarded(handle) {
@@ -588,7 +728,7 @@ class AniListMangaService private constructor(
                     val key = WorkMatcher.normaliseTitle(book.title)
                     key.isNotEmpty() && key in keys
                 } ?: continue
-                matched = PoolBook(
+                return PoolBook(
                     extensionId = handle.extension.id,
                     sourceId = handle.source.id,
                     sourceName = handle.source.name,
@@ -598,13 +738,84 @@ class AniListMangaService private constructor(
                     coverUrl = hit.coverUrl,
                     kind = hit.kind
                 )
-                break
             }
-            if (matched != null && seenSiteKeys.add(matched.siteKey)) {
-                picks += matched
+            return null
+        }
+        if (onSnapshotMatched == null) {
+            // ── The seed path: the existing single pass,
+            // candidate by candidate (snapshot hit first,
+            // live search otherwise), cap + budget applied
+            // exactly as before.
+            val phaseStart = System.currentTimeMillis()
+            for (candidate in ranked) {
+                if (picks.size >= maxPicks) break
+                val keys = candidate.titleKeys
+                if (keys.isEmpty()) continue
+                // 1. Snapshot hit: the PoolBook is used as-is.
+                val snapshotHit = snapshotByTitleKey
+                    .firstOrNull { (key, _) -> key in keys }?.second
+                if (snapshotHit != null) {
+                    if (seenSiteKeys.add(snapshotHit.siteKey)) {
+                        picks += snapshotHit
+                    }
+                    continue
+                }
+                // 2. Live search.
+                val matched = liveMatch(candidate, phaseStart)
+                if (matched != null &&
+                    seenSiteKeys.add(matched.siteKey)
+                ) {
+                    picks += matched
+                }
+            }
+            return picks.take(maxPicks)
+        }
+        // ── The charts path (correction 12): phase 1 matches
+        // EVERY candidate against the snapshots (free) and
+        // publishes before any live search runs; phase 2
+        // live-searches the candidates the snapshots didn't
+        // cover, bounded by the attempt budget AND the
+        // wall-clock deadline — whichever ends first ends
+        // the phase, and the picks matched so far are the
+        // result.
+        val liveCandidates = ArrayList<AniListCandidate>()
+        for (candidate in ranked) {
+            if (picks.size >= maxPicks) break
+            val keys = candidate.titleKeys
+            if (keys.isEmpty()) continue
+            val snapshotHit = snapshotByTitleKey
+                .firstOrNull { (key, _) -> key in keys }?.second
+            if (snapshotHit != null) {
+                if (seenSiteKeys.add(snapshotHit.siteKey)) {
+                    picks += snapshotHit
+                }
+            } else {
+                liveCandidates += candidate
             }
         }
-        return picks.take(MAX_PICKS)
+        onSnapshotMatched.invoke(picks.toList())
+        val livePhaseStart = System.currentTimeMillis()
+        for (candidate in liveCandidates) {
+            if (picks.size >= maxPicks) break
+            if (liveSearches >= liveSearchBudget) break
+            if (System.currentTimeMillis() - livePhaseStart >=
+                liveSearchDeadlineMs
+            ) {
+                break
+            }
+            val matched = liveMatch(candidate, livePhaseStart)
+            if (matched != null &&
+                seenSiteKeys.add(matched.siteKey)
+            ) {
+                picks += matched
+                onPicksGrown?.invoke(picks.toList())
+            }
+        }
+        return if (maxPicks == Int.MAX_VALUE) {
+            picks
+        } else {
+            picks.take(maxPicks)
+        }
     }
 
     private suspend fun loadCache(): AniListPicksCache? =
@@ -658,18 +869,48 @@ class AniListMangaService private constructor(
          * is served without any network call. */
         const val CACHE_FRESH_MS: Long = 24L * 60L * 60L * 1000L
 
-        /** Code 141 (2c): the trending cache's sentinel seed
-         * key. Real seed keys are comma-joined book ids, so
-         * this can never collide with one. */
-        const val TRENDING_SEED_KEY = "trending"
+        /** Code 142 (Item 4, correction 10): the merged
+         * cache key's suffix — the merged seed+charts result
+         * caches under (seedKey ?: "noseed") + this suffix in
+         * the existing single-entry cache file. */
+        const val CHARTS_KEY_SUFFIX = "|charts"
 
-        /** Trending candidates fetched per refresh. */
-        const val TRENDING_PER_PAGE = 25
+        /** Code 142 (Item 4): chart candidates per GraphQL
+         * page. */
+        const val CHART_PER_PAGE = 50
 
-        /** Code 141 (2c): the trending query — one Page of
-         * manga by TRENDING_DESC; adult titles are excluded
-         * at the API unless the reader shows all content. */
-        fun trendingQuery(visibility: ContentVisibility): String {
+        /** Code 142 (Item 4): pages fetched per chart —
+         * Popular and Trending each run up to this deep
+         * (stopping on pageInfo.hasNextPage == false), so a
+         * refresh issues at most 5 seed + 8 chart = 13
+         * AniList requests. */
+        const val CHART_MAX_PAGES = 4
+
+        /** Code 142 (Item 4, correction 11): the chart
+         * path's live-search budget — 120 attempts (one
+         * attempt = one candidate × one source), counted
+         * exactly as the seed path counts [MAX_LIVE_SEARCHES]. */
+        const val CHART_LIVE_SEARCH_BUDGET = 120
+
+        /** Code 142 (Item 4, correction 11): the chart
+         * path's live-search wall-clock deadline — 300 s,
+         * checked per candidate; whichever of this and
+         * [CHART_LIVE_SEARCH_BUDGET] ends first ends the
+         * live phase, and the picks matched so far are the
+         * result. */
+        const val CHART_LIVE_SEARCH_DEADLINE_MS = 300_000L
+
+        /** Code 142 (Item 4): one chart page query — a Page
+         * of manga by the given sort (POPULARITY_DESC or
+         * TRENDING_DESC — internal constants only, never
+         * user input), WITH pageInfo { hasNextPage } (the
+         * old trending query never fetched it); adult titles
+         * are excluded at the API unless the reader shows
+         * all content — the old trending query's exact gate. */
+        fun chartQuery(
+            sort: String,
+            visibility: ContentVisibility
+        ): String {
             val adultClause = if (
                 visibility == ContentVisibility.SHOW_ALL
             ) {
@@ -677,9 +918,10 @@ class AniListMangaService private constructor(
             } else {
                 ", isAdult: false"
             }
-            return "query { " +
-                "Page(perPage: $TRENDING_PER_PAGE) { " +
-                "media(type: MANGA, sort: TRENDING_DESC" +
+            return "query (\$page: Int, \$perPage: Int) { " +
+                "Page(page: \$page, perPage: \$perPage) { " +
+                "pageInfo { hasNextPage } " +
+                "media(type: MANGA, sort: $sort" +
                 adultClause + ") { " +
                 "id " +
                 "title { romaji english } " +

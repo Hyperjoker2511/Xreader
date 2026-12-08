@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.xreader.data.extension.MediaKind
@@ -115,11 +116,23 @@ import java.io.File
  * are recorded to DiagnosticLog at their producers);
  * (3) the MediaKindSwitch AS-IS, counts in its labels;
  * (4) the selected side's content — novels from
- * [ForYouArea] (hero + tag/fallback rows), manga from the
+ * forYouAreaItems (hero + tag/fallback rows), manga from the
  * AniList area (first pick as hero, rest in the grid) or
  * the pool area. Neither side can sit empty while its pool
  * has candidates (2b fallback ranking; 2c AniList trending
  * for the no-seed case).
+ *
+ * Code 142 (Items 1c/3/4/5/6): the stack below the header
+ * is ONE LazyColumn — pool line item, switch item, then
+ * search results or side content as hero / section-label /
+ * poster-row items; no side is a single item. The Novels
+ * side renders the LATEST feed (hero + full-length feed)
+ * while LATEST snapshots hold books, else the Popular
+ * area whole. The Manga side's AniList list is fed by the
+ * seed pass + the Popular/Trending charts. The header's
+ * "Getting started" spinner element moved into the pool
+ * line's slot (Item 6 — the title ellipsizes, never
+ * hard-clips).
  */
 @Composable
 fun RecommendScreen(
@@ -253,11 +266,18 @@ fun RecommendScreen(
                 )
             }
         } else {
-            // ── (1) Slim header row (48dp): the title, the
-            // spinner chip while the pool fills (Kaiw's
-            // "Getting started" pill pattern — the header
-            // chip covers loading; no text block stands in
-            // for content), then the search and tags icons.
+            // ── (1) Slim header row (48dp): the title, then
+            // the search and tags icons. Code 142 (Item 6):
+            // the title carries maxLines = 1 + Ellipsis — it
+            // can NEVER hard-clip to "Recomme" again — and
+            // the "Getting started" spinner element no
+            // longer rides in this row: measured at App size
+            // 1.30 with the app's own headline faces, the
+            // title needs more than the row leaves beside
+            // even a spinner-only chip on BOTH faces, so the
+            // element moved into the pool line's slot (the
+            // pre-decided fallback — see the build log's
+            // Item 6 measurements).
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -271,22 +291,10 @@ fun RecommendScreen(
                     } else {
                         MaterialTheme.typography.headlineMedium
                     },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (forYouState.fillingIn || !forYouState.started) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Getting started",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
-                    )
-                    Spacer(Modifier.width(4.dp))
-                }
                 IconButton(onClick = { searchExpanded = true }) {
                     Icon(
                         Icons.Filled.Search,
@@ -301,69 +309,123 @@ fun RecommendScreen(
                 }
             }
         }
-        // ── (2) The pool line (~20dp, bodySmall): the page's
-        // ONLY status text. Code 141 (C6): N is the novels
+        // ── Code 142 (Item 5, correction 18): the page below
+        // the header is ONE LazyColumn whose items are, in
+        // order: (1) the pool line, (2) the MediaKindSwitch,
+        // (3) [search results | side content]. The pool line
+        // and the switch MOVE from pinned Column children to
+        // scrolling items 1–2 — stated, not silent: that is
+        // the Kaiw stack the owner picked. Side content is
+        // hero item + section-label items + poster-row items
+        // (Items 1c/3/4) — NO side is a single item, and no
+        // text node exists outside the named sections
+        // (header, pool line, switch, search results, side
+        // content).
+        //
+        // The pool line (~20dp, bodySmall) is the page's ONLY
+        // status text. Code 141 (C6): N is the novels
         // poolSize on the Novels side; on the Manga side it
         // is the AniList pick count while AniList picks show,
-        // else the manga poolSize. A partial failure takes
-        // this line's slot with the ONE nameless sentence
-        // when the side would otherwise show the plain pool
-        // line — per-source names never render (2d/C9).
-        if (!searchActive) {
-            Spacer(Modifier.height(4.dp))
-            val aniListShowing = side == MediaKind.MANGA &&
-                forYouState.aniListManga.status ==
-                AniListMangaStatus.READY &&
-                forYouState.aniListManga.picks.isNotEmpty()
-            val plainPoolLine = when {
-                side == MediaKind.TEXT ->
-                    "From your sources · " +
-                        "${forYouState.novels.poolSize} novels"
-                aniListShowing -> null
-                else ->
-                    "From your sources · " +
-                        "${forYouState.manga.poolSize} manga"
-            }
-            Text(
-                if (forYouState.failedSources.isNotEmpty() &&
-                    plainPoolLine != null
-                ) {
-                    "Some sources didn't answer — showing " +
-                        "what the rest offered."
-                } else if (plainPoolLine != null) {
-                    plainPoolLine
-                } else {
-                    "From AniList, on your sources · " +
-                        "${forYouState.aniListManga.picks.size} manga"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        // else the manga poolSize. Code 142 (Item 3,
+        // correction 5): while the Novels FEED renders, N is
+        // the feed's size. A partial failure takes this
+        // line's slot with the ONE nameless sentence when
+        // the side would otherwise show the plain pool line
+        // — per-source names never render (2d/C9). Code 142
+        // (Item 6): while the pool fills (or hasn't started)
+        // the spinner + "Getting started" element rides in
+        // THIS line's slot, left of the text — it no longer
+        // squeezes the header title.
+        val aniListShowing = side == MediaKind.MANGA &&
+            forYouState.aniListManga.status ==
+            AniListMangaStatus.READY &&
+            forYouState.aniListManga.picks.isNotEmpty()
+        val feedShowing = side == MediaKind.TEXT &&
+            forYouState.novelsFeed.isNotEmpty()
+        val plainPoolLine = when {
+            feedShowing ->
+                "From your sources · " +
+                    "${forYouState.novelsFeed.size} novels"
+            side == MediaKind.TEXT ->
+                "From your sources · " +
+                    "${forYouState.novels.poolSize} novels"
+            aniListShowing -> null
+            else ->
+                "From your sources · " +
+                    "${forYouState.manga.poolSize} manga"
         }
-        Spacer(Modifier.height(16.dp))
-        MediaKindSwitch(
-            side = side,
-            novelsLabel = LibrarySplit.switchLabel(
-                MediaKind.TEXT, forYouState.novels.poolSize
-            ),
-            mangaLabel = LibrarySplit.switchLabel(
-                MediaKind.MANGA, forYouState.manga.poolSize
-            ),
-            onSelect = { side = it },
-            indicatorStyle = indicator.indicatorStyle,
-            indicatorColour = indicatorColour,
-            perfTier = indicator.perfTier,
-            reduceMotion = switchReduceMotion
-        )
+        val poolLineText = if (
+            forYouState.failedSources.isNotEmpty() &&
+            plainPoolLine != null
+        ) {
+            "Some sources didn't answer — showing " +
+                "what the rest offered."
+        } else if (plainPoolLine != null) {
+            plainPoolLine
+        } else {
+            "From AniList, on your sources · " +
+                "${forYouState.aniListManga.picks.size} manga"
+        }
         LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(top = 16.dp),
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
+                top = 8.dp,
                 bottom = dockClearance + 16.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (!searchActive) {
+                // ── Item 1: the pool line.
+                item(key = "recommend-pool-line") {
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically
+                    ) {
+                        if (forYouState.fillingIn ||
+                            !forYouState.started
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Getting started",
+                                style = MaterialTheme.typography
+                                    .labelMedium,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            poolLineText,
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            // ── Item 2: the Novels | Manga switch (visible
+            // during search too — it governs the results).
+            item(key = "recommend-switch") {
+                MediaKindSwitch(
+                    side = side,
+                    novelsLabel = LibrarySplit.switchLabel(
+                        MediaKind.TEXT, forYouState.novels.poolSize
+                    ),
+                    mangaLabel = LibrarySplit.switchLabel(
+                        MediaKind.MANGA, forYouState.manga.poolSize
+                    ),
+                    onSelect = { side = it },
+                    indicatorStyle = indicator.indicatorStyle,
+                    indicatorColour = indicatorColour,
+                    perfTier = indicator.perfTier,
+                    reduceMotion = switchReduceMotion
+                )
+            }
             if (searchActive) {
                 recommendSearchResults(
                     searchState = searchState,
@@ -372,9 +434,23 @@ fun RecommendScreen(
                     side = side
                 )
             } else if (side == MediaKind.TEXT) {
-                // ── Novels side: its own ranking only.
-                item(key = "recommend-novels") {
-                    ForYouArea(
+                // ── Novels side. Code 142 (Item 3,
+                // correction 6): while the LATEST feed has
+                // books, the side is hero + feed ONLY (no
+                // taste rows); with no LATEST data yet, the
+                // existing Popular-ranked area renders whole
+                // (the 141 shape) as the first-run fallback.
+                if (forYouState.novelsFeed.isNotEmpty()) {
+                    novelsFeedItems(
+                        feed = forYouState.novelsFeed,
+                        editorial = editorial,
+                        onOpenBook = {
+                            viewModel.openForYouBook(it)
+                        }
+                    )
+                } else {
+                    forYouAreaItems(
+                        keyPrefix = "recommend-novels",
                         title = "Novels",
                         ranked = forYouState.novels,
                         snapshotCount =
@@ -432,75 +508,126 @@ private fun LazyListScope.recommendMangaSide(
     when (aniList.status) {
         AniListMangaStatus.READY -> {
             if (aniList.picks.isNotEmpty()) {
-                item(key = "recommend-manga-anilist") {
-                    AniListPicksArea(
-                        picks = aniList.picks,
-                        editorial = editorial,
-                        onOpenBook = {
-                            viewModel.openForYouBook(it)
-                        }
-                    )
-                }
+                aniListPickItems(
+                    picks = aniList.picks,
+                    editorial = editorial,
+                    onOpenBook = {
+                        viewModel.openForYouBook(it)
+                    }
+                )
             } else {
-                mangaPoolAreaItem(forYouState, viewModel, editorial)
+                mangaPoolAreaItems(forYouState, viewModel, editorial)
             }
         }
         AniListMangaStatus.LOADING,
         AniListMangaStatus.FAILED,
         AniListMangaStatus.NO_TASTE,
         AniListMangaStatus.IDLE -> {
-            mangaPoolAreaItem(forYouState, viewModel, editorial)
+            mangaPoolAreaItems(forYouState, viewModel, editorial)
         }
     }
 }
 
-/** The source-pool manga area (as amended by 2c), as one
- * LazyColumn item — the Manga side's fallback surface. */
-private fun LazyListScope.mangaPoolAreaItem(
+/** The source-pool manga area (as amended by 2c) as real
+ * LazyColumn items — the Manga side's fallback surface. */
+private fun LazyListScope.mangaPoolAreaItems(
     forYouState: ForYouUiState,
     viewModel: SourcesViewModel,
     editorial: Boolean
 ) {
-    item(key = "recommend-manga-pool") {
-        ForYouArea(
-            title = "Manga",
-            ranked = forYouState.manga,
-            snapshotCount = forYouState.mangaSnapshotCount,
-            fillingIn = forYouState.fillingIn,
-            onOpenBook = { viewModel.openForYouBook(it) },
-            editorial = editorial
+    forYouAreaItems(
+        keyPrefix = "recommend-manga-pool",
+        title = "Manga",
+        ranked = forYouState.manga,
+        snapshotCount = forYouState.mangaSnapshotCount,
+        fillingIn = forYouState.fillingIn,
+        onOpenBook = { viewModel.openForYouBook(it) },
+        editorial = editorial
+    )
+}
+
+/**
+ * Code 142 (Item 3, corrections 6–8): the Novels side's
+ * LATEST feed as lazy items — the feed's first book as the
+ * hero item (BestMatchCard with kicker "LATEST UPDATES"
+ * and no reason line; the card already prints the source
+ * name), then the rest as chunked-3 poster-row items
+ * mirroring the AniList grid and recommendLibraryRows'
+ * keying, each poster's meta line its source name. The
+ * feed runs the FULL length of the interleaved latest
+ * lists — no cap, no taste rows above it.
+ */
+private fun LazyListScope.novelsFeedItems(
+    feed: List<PoolBook>,
+    editorial: Boolean,
+    onOpenBook: (PoolBook) -> Unit
+) {
+    val hero = feed.first()
+    item(key = "recommend-feed-hero") {
+        BestMatchCard(
+            book = hero,
+            reasonTags = emptyList(),
+            editorial = editorial,
+            onClick = { onOpenBook(hero) },
+            reasonText = null,
+            kicker = "LATEST UPDATES"
         )
+    }
+    items(
+        feed.drop(1).chunked(3),
+        key = { row ->
+            "recommend-feed-row-" +
+                row.joinToString("-") { it.siteKey }
+        }
+    ) { rowBooks ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            rowBooks.forEach { book ->
+                BookPosterCard(
+                    title = book.title,
+                    author = book.author
+                        ?.takeIf { it.isNotBlank() },
+                    coverModel = book.coverUrl
+                        ?.takeIf { it.isNotBlank() },
+                    metaLine = book.sourceName,
+                    onClick = { onOpenBook(book) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            repeat(3 - rowBooks.size) {
+                Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
 /**
- * The AniList picks area: the plain heading, the FIRST pick
- * as the hero card (code 141, C6), then the remaining picks
- * as chunked-3 poster rows (the recommendLibraryRows shape)
- * inside this one item — cover/title from the MATCHED
+ * The AniList picks as lazy items (code 142, Item 1c —
+ * the 141 shape composed the whole chunked-3 grid in a
+ * plain Column inside ONE item): a section-label item,
+ * the FIRST pick as the hero item (code 141, C6 — the
+ * shared BestMatchCard with the AniList reason line and
+ * no tags line), then the remaining picks as chunked-3
+ * poster-row items — cover/title from the MATCHED
  * SOURCE's book (the PoolBook itself), the source name as
  * the meta line. A tap opens the pick through the same
  * openForYouBook path as every pool poster.
  */
-@Composable
-private fun AniListPicksArea(
+private fun LazyListScope.aniListPickItems(
     picks: List<PoolBook>,
     editorial: Boolean,
     onOpenBook: (PoolBook) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    item(key = "recommend-manga-anilist-label") {
         Text(
             "From AniList, on your sources",
             style = MaterialTheme.typography.titleLarge
         )
-        Spacer(Modifier.height(10.dp))
-        // Code 141 (C6): the FIRST pick is the hero, in the
-        // shared BestMatchCard shape (made public in
-        // ForYouSection.kt for this — the smaller diff than
-        // replicating the card here), with the AniList
-        // reason line and no tags line. The remaining picks
-        // keep the chunked-3 poster grid below it.
-        val hero = picks.first()
+    }
+    val hero = picks.first()
+    item(key = "recommend-manga-anilist-hero") {
         BestMatchCard(
             book = hero,
             reasonTags = emptyList(),
@@ -508,29 +635,33 @@ private fun AniListPicksArea(
             onClick = { onOpenBook(hero) },
             reasonText = "AniList · matched to your sources"
         )
-        Spacer(Modifier.height(12.dp))
-        picks.drop(1).chunked(3).forEach { rowBooks ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                rowBooks.forEach { book ->
-                    BookPosterCard(
-                        title = book.title,
-                        author = book.author
-                            ?.takeIf { it.isNotBlank() },
-                        coverModel = book.coverUrl
-                            ?.takeIf { it.isNotBlank() },
-                        metaLine = book.sourceName,
-                        onClick = { onOpenBook(book) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                repeat(3 - rowBooks.size) {
-                    Spacer(Modifier.weight(1f))
-                }
+    }
+    items(
+        picks.drop(1).chunked(3),
+        key = { row ->
+            "recommend-manga-anilist-row-" +
+                row.joinToString("-") { it.siteKey }
+        }
+    ) { rowBooks ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            rowBooks.forEach { book ->
+                BookPosterCard(
+                    title = book.title,
+                    author = book.author
+                        ?.takeIf { it.isNotBlank() },
+                    coverModel = book.coverUrl
+                        ?.takeIf { it.isNotBlank() },
+                    metaLine = book.sourceName,
+                    onClick = { onOpenBook(book) },
+                    modifier = Modifier.weight(1f)
+                )
             }
-            Spacer(Modifier.height(12.dp))
+            repeat(3 - rowBooks.size) {
+                Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

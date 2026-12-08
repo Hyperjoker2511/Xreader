@@ -5524,12 +5524,39 @@ class ReaderViewModel(
                 if (after.fontSizeSp != before.fontSizeSp) {
                     container.bookReaderPrefs.setFontSize(bookId, after.fontSizeSp)
                 }
-                val globalAfter = after.copy(
-                    paletteName = globalConfig.paletteName,
-                    fontSizeSp = globalConfig.fontSizeSp
-                )
-                if (globalAfter != globalConfig) {
-                    container.readerPrefs.update { globalAfter }
+                // Code 142 (Item 9 audit): this write used to
+                // be a CONSTANT transform —
+                // readerPrefs.update { globalAfter } — which
+                // discarded the store's live config and wrote
+                // back a value captured from this VM's
+                // globalConfig var, silently reverting any
+                // reader setting written by another surface
+                // (Customise, Labs, sync apply) after this
+                // VM's last collection. Classified INSTANCE
+                // and fixed in place: the transform now
+                // computes from the store's LIVE input —
+                // the live config re-merged with this book's
+                // override, transformed, with palette and
+                // font size restored from the live input —
+                // and the changed-check is applied against
+                // that live input (an unchanged result writes
+                // the live value straight back).
+                container.readerPrefs.update { current ->
+                    val merged = current.copy(
+                        paletteName = bookOverride.paletteName
+                            ?: current.paletteName,
+                        fontSizeSp = bookOverride.fontSizeSp
+                            ?: current.fontSizeSp
+                    )
+                    val globalAfter = transform(merged).copy(
+                        paletteName = current.paletteName,
+                        fontSizeSp = current.fontSizeSp
+                    )
+                    if (globalAfter != current) {
+                        globalAfter
+                    } else {
+                        current
+                    }
                 }
             }
         } else {

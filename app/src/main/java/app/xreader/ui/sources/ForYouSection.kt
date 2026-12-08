@@ -4,11 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +54,14 @@ data class ForYouUiState(
     val novels: RankedPool = RankedPool(),
     /** The manga ranking (snapshots whose mediaKind is MANGA). */
     val manga: RankedPool = RankedPool(),
+    /** Code 142 (Item 3): the Novels side's LATEST feed —
+     * position-interleaved PoolBooks from the LATEST TEXT
+     * snapshots, deduped by siteKey and library-excluded,
+     * computed in the SourcesViewModel combine. Non-empty
+     * → the Novels side renders hero + feed ONLY; empty →
+     * the Popular-ranked [novels] area renders whole as the
+     * first-run fallback. */
+    val novelsFeed: List<PoolBook> = emptyList(),
     /** Code 140 (2c): how many TEXT snapshots are on disk —
      * the novels area's snapshot-presence signal for its
      * empty-side wording (a count of snapshots, NOT the
@@ -175,89 +182,91 @@ fun TagPickerSheet(
 }
 
 /**
- * One area of the Recommend page (novels OR manga): its own
- * ranking from its own side's snapshots. The area renders
- * from its side's snapshots the moment the page opens — the
- * covers that have arrived plus the "Still filling in…"
- * label beside the title while sources answer (Q8) — and
- * fills in automatically as the fill-in lands. Code 140
- * (2c): no source list and no timestamps are shown anywhere
- * in the area; the only presence signal is [snapshotCount].
+ * Code 142 (Item 1c): one area of the Recommend page
+ * (novels OR manga) as REAL LazyColumn items — a head item,
+ * a hero item, then a section-label item + a poster-row
+ * item per tag row, all with stable keys. The 141 shape
+ * emitted the whole side as ONE LazyColumn item wrapping
+ * this Column, so hero + every row composed eagerly and
+ * every poster fired its Coil request at once; as lazy
+ * items, composition (and cover loads) bound to the
+ * visible viewport + prefetch margin, and each item can
+ * skip independently when the state republishes.
  *
- * [snapshotCount] is THIS side's snapshot-presence count
- * (snapshots per media kind, from [ForYouUiState]) — it
- * drives the empty-side wording below. [RankedPool.poolSize]
- * never drives that wording: it is post-exclusion and would
- * claim no source answered when every offered book is
- * already in the library.
+ * This emitter has exactly two call sites, both in
+ * RecommendScreen (the Novels fallback side and the Manga
+ * pool fallback); the book page's BookForYouTab does NOT
+ * use it (it renders its own Column over
+ * ForYouRanker.forBook), so no Column wrapper is kept.
+ *
+ * [snapshotCount] is THIS side's POPULAR snapshot-presence
+ * count (from [ForYouUiState]) — it drives the empty-side
+ * wording below. [RankedPool.poolSize] never drives that
+ * wording: it is post-exclusion and would claim no source
+ * answered when every offered book is already in the
+ * library.
  */
-@Composable
-fun ForYouArea(
+fun LazyListScope.forYouAreaItems(
+    keyPrefix: String,
     title: String,
     ranked: RankedPool,
     snapshotCount: Int,
     fillingIn: Boolean,
     onOpenBook: (PoolBook) -> Unit,
-    editorial: Boolean = false,
-    modifier: Modifier = Modifier
+    editorial: Boolean = false
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f)
-            )
-            if (fillingIn) {
+    item(key = "$keyPrefix-head") {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Still filling in…",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                if (fillingIn) {
+                    Text(
+                        "Still filling in…",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (snapshotCount == 0) {
+                Text(
+                    if (fillingIn) {
+                        "Asking your sources…"
+                    } else {
+                        "No sources of this kind have answered yet."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
-        if (snapshotCount == 0) {
-            Text(
-                if (fillingIn) {
-                    "Asking your sources…"
-                } else {
-                    "No sources of this kind have answered yet."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        val best = ranked.bestMatch
-        if (best == null) {
-            // Code 141 (2b): the "Nothing in your tags yet…"
-            // and "Your sources didn't offer anything new…"
-            // sentences are DELETED — with candidates present
-            // the ranker's fallback ranking always yields a
-            // best match, so a null best means the side's
-            // pool is genuinely empty and the snapshotCount
-            // wording above is the area's only empty text.
-            return@Column
-        }
-        Spacer(Modifier.height(10.dp))
+    }
+    val best = ranked.bestMatch ?: return
+    item(key = "$keyPrefix-hero") {
         BestMatchCard(
             book = best,
             reasonTags = ranked.bestMatchTags,
             editorial = editorial,
             onClick = { onOpenBook(best) }
         )
-        // The best match leads; the rows carry the rest (the
-        // same book never appears twice in the area).
-        ranked.rowsByTag.forEach { row ->
-            val books = row.books.filter {
-                it.identityKey != best.identityKey
-            }
-            if (books.isEmpty()) return@forEach
-            Spacer(Modifier.height(14.dp))
+    }
+    // The best match leads; the rows carry the rest (the
+    // same book never appears twice in the area).
+    ranked.rowsByTag.forEach { row ->
+        val books = row.books.filter {
+            it.identityKey != best.identityKey
+        }
+        if (books.isEmpty()) return@forEach
+        item(key = "$keyPrefix-label-${row.slug}") {
             Text(
                 row.display,
                 style = MaterialTheme.typography.titleSmall
             )
-            Spacer(Modifier.height(6.dp))
+        }
+        item(key = "$keyPrefix-row-${row.slug}") {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -292,7 +301,14 @@ fun BestMatchCard(
     reasonTags: List<String>,
     editorial: Boolean,
     onClick: () -> Unit,
-    reasonText: String? = null
+    reasonText: String? = null,
+    /** Code 142 (Item 3, correction 8): the card's kicker
+     * line — "BEST MATCH" for the taste/fallback heroes
+     * (every existing caller keeps the default); the Novels
+     * feed's hero passes "LATEST UPDATES" with
+     * reasonText = null, so a latest-updates hero never
+     * wears a false BEST MATCH label. */
+    kicker: String = "BEST MATCH"
 ) {
     val body: @Composable () -> Unit = {
         Row(
@@ -315,7 +331,7 @@ fun BestMatchCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    "BEST MATCH",
+                    kicker,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
