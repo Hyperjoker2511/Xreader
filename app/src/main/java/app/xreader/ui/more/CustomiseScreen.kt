@@ -714,6 +714,14 @@ class CustomiseViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.downloadPrefs.setAutoCleanCapMb(value) }
     }
 
+    /** Code 143 (B6): the max parallel chapter downloads
+     * (1–8; the engine reads it at each queue drain). */
+    fun setMaxParallelDownloads(value: Int) {
+        viewModelScope.launch {
+            container.downloadPrefs.setMaxParallelDownloads(value)
+        }
+    }
+
     /** Reset customisation (R07): look-and-feel back to defaults.
      * Books, sources, repos, keys, shelves, tags, custom schemes and
      * progress are untouched — the screen says so before it runs. */
@@ -3114,6 +3122,38 @@ fun CustomiseScreen(viewModel: CustomiseViewModel, onBack: () -> Unit) {
                         selected = state.downloads.autoCleanCapMb == capMb,
                         onClick = { viewModel.setAutoCleanCapMb(capMb) },
                         label = label
+                    )
+                }
+            }
+            // Code 143 (B6): the parallel-downloads cap.
+            // Honest scope in the label: this caps chapter
+            // downloads in the app's own queue — manga
+            // downloads through the Komikku pipeline are not
+            // covered by it.
+            Text(
+                "Downloads at the same time",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Text(
+                "How many chapters download at once. Applies " +
+                    "from the next download run. Manga " +
+                    "downloads are not covered by this setting.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf(1, 2, 3, 4, 6, 8).forEach { count ->
+                    app.xreader.ui.common.NocturneChip(
+                        selected =
+                            state.downloads.maxParallelDownloads ==
+                                count,
+                        onClick = {
+                            viewModel.setMaxParallelDownloads(count)
+                        },
+                        label = count.toString()
                     )
                 }
             }

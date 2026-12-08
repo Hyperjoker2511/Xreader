@@ -1597,6 +1597,38 @@ fun M3CustomisePage(
                             checked = state.downloads.wifiOnlyPrefetch,
                             onChange = viewModel::setWifiOnlyPrefetch
                         )
+                        // Code 143 (B6): the parallel-downloads
+                        // cap — same persisted field as the
+                        // Nocturne face's chips. Honest scope:
+                        // chapter downloads in the app's own
+                        // queue; manga downloads are not
+                        // covered.
+                        M3SegmentedRow(
+                            label = "Downloads at the same time",
+                            options = listOf(
+                                1 to "1",
+                                2 to "2",
+                                3 to "3",
+                                4 to "4",
+                                6 to "6",
+                                8 to "8"
+                            ),
+                            selected =
+                                state.downloads.maxParallelDownloads,
+                            onPick = viewModel::setMaxParallelDownloads
+                        )
+                        Text(
+                            "How many chapters download at once, " +
+                                "from the next download run. Manga " +
+                                "downloads are not covered by " +
+                                "this setting.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                horizontal = 8.dp, vertical = 4.dp
+                            )
+                        )
                     }
                     Spacer(Modifier.height(16.dp))
                 }

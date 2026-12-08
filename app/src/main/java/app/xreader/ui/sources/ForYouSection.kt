@@ -70,6 +70,18 @@ data class ForYouUiState(
     /** Code 140 (2c): how many MANGA snapshots are on disk —
      * the manga pool area's snapshot-presence signal. */
     val mangaSnapshotCount: Int = 0,
+    /** Code 143 (A1, C-A1-5): the Novels feed's poster
+     * rows, chunked (3 per row) and keyed by the
+     * SourcesViewModel transform — the Recommend LazyColumn
+     * renders these directly instead of re-chunking the
+     * whole uncapped feed inside its content lambda on
+     * every emission. Excludes the hero (feed's first
+     * book), which the emitter renders separately. */
+    val novelsFeedRows: List<PosterRow> = emptyList(),
+    /** Code 143 (A1, C-A1-5): the AniList picks' poster
+     * rows, likewise pre-chunked and keyed by the
+     * transform; excludes the first pick (the hero). */
+    val aniListPickRows: List<PosterRow> = emptyList(),
     /** Code 140 (2b): the AniList manga picks' display state
      * (picks already library-filtered at display time). */
     val aniListManga: AniListMangaUiState = AniListMangaUiState(),
@@ -80,6 +92,15 @@ data class ForYouUiState(
      * fall back to — named on the page, never silent. */
     val failedSources: List<String> = emptyList(),
     val followedTags: Set<String> = emptySet()
+)
+
+/** Code 143 (A1, C-A1-5): one pre-chunked poster row —
+ * its LazyColumn key and its books, both produced by the
+ * transform so the key is computed once per state, not
+ * once per recomposition. */
+data class PosterRow(
+    val key: String,
+    val books: List<PoolBook>
 )
 
 /** Code 140 (2b): the AniList manga area's status, as the

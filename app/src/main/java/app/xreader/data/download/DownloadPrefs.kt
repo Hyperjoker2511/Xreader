@@ -52,7 +52,14 @@ data class DownloadSettings(
      * oldest-first (LRU) as it grows — no wipe, no job, no
      * popup; recently used covers survive. Downloaded chapters
      * and book files are never part of this cache. */
-    val autoCleanCapMb: Int = 500
+    val autoCleanCapMb: Int = 500,
+    /** Code 143 (B6): how many chapter downloads may run at
+     * once (the QuickNovel take). Default 4 — the engine's
+     * shipped behaviour; the settings surfaces offer 1–8,
+     * no unlimited. Read by the engine at every queue
+     * drain, so a change mid-download applies at the next
+     * drain, never retroactively to running chapters. */
+    val maxParallelDownloads: Int = 4
 )
 
 class DownloadPrefs(private val store: DataStore<Preferences>) {
@@ -63,7 +70,9 @@ class DownloadPrefs(private val store: DataStore<Preferences>) {
         DownloadSettings(
             wifiOnlyPrefetch = prefs[WIFI_ONLY] ?: true,
             autoPrefetch = prefs[AUTO_PREFETCH] ?: true,
-            autoCleanCapMb = prefs[AUTO_CLEAN_CAP] ?: 500
+            autoCleanCapMb = prefs[AUTO_CLEAN_CAP] ?: 500,
+            maxParallelDownloads =
+                (prefs[MAX_PARALLEL] ?: 4).coerceIn(1, 8)
         )
     }
 
@@ -79,12 +88,22 @@ class DownloadPrefs(private val store: DataStore<Preferences>) {
         store.edit { it[AUTO_PREFETCH] = value }
     }
 
+    /** Code 143 (B6): the parallel-downloads cap, coerced
+     * to the offered 1–8 range at write as well as read. */
+    suspend fun setMaxParallelDownloads(value: Int) {
+        store.edit { it[MAX_PARALLEL] = value.coerceIn(1, 8) }
+    }
+
     companion object {
         private val WIFI_ONLY = booleanPreferencesKey("wifi_only_prefetch")
         private val AUTO_PREFETCH = booleanPreferencesKey("auto_prefetch")
         private val AUTO_CLEAN_CAP =
             androidx.datastore.preferences.core.intPreferencesKey(
                 "auto_clean_cap_mb"
+            )
+        private val MAX_PARALLEL =
+            androidx.datastore.preferences.core.intPreferencesKey(
+                "max_parallel_downloads"
             )
     }
 }

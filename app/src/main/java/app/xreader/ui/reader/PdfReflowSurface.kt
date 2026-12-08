@@ -317,7 +317,26 @@ fun PdfReflowSurface(
                             mark = mark,
                             spokenRange = spokenRange,
                             selectionTint =
-                                app.xreader.ui.theme.LocalSelectionTint.current
+                                app.xreader.ui.theme.LocalSelectionTint.current,
+                            // Code 143 (B5): the spoken wash's
+                            // tint — "scheme" keeps this site's
+                            // own default (the design's
+                            // selection tint, byte-identical to
+                            // before); any other token resolves
+                            // through the highlight vocabulary.
+                            spokenTint =
+                                if (config.ttsHighlightTint ==
+                                    "scheme"
+                                ) {
+                                    app.xreader.ui.theme
+                                        .LocalSelectionTint.current
+                                } else {
+                                    Color(
+                                        highlightTintForToken(
+                                            config.ttsHighlightTint
+                                        )
+                                    )
+                                }
                         ),
                         style = blockTextStyle(block, config, fontFamily),
                         color = textColor,
@@ -724,7 +743,11 @@ private fun pdfReflowAnnotated(
     /** Code 120 (E1): the live-selection wash colour — the
      * active design's selection tint (scheme primary under
      * Material 3; the ReaderViolet value under Nocturne). */
-    selectionTint: Color
+    selectionTint: Color,
+    /** Code 143 (B5): the spoken wash's colour, resolved
+     * by the caller from the config's tint token (the
+     * selection tint itself for "scheme"). */
+    spokenTint: Color
 ): AnnotatedString {
     val blockEnd = blockStart + blockText.length
     fun local(range: IntRange): IntRange? {
@@ -758,8 +781,11 @@ private fun pdfReflowAnnotated(
                 addStyle(
                     // Code 120 fix pass (recheck L4): the spoken
                     // range likewise — the design's tint at the
-                    // shipped 0x33 alpha (0.2).
-                    SpanStyle(background = selectionTint.copy(alpha = 0.2f)),
+                    // shipped 0x33 alpha (0.2). Code 143 (B5):
+                    // the colour is now the caller's spokenTint
+                    // (the config's tint token resolved); the
+                    // alpha stays this site's own 0.2.
+                    SpanStyle(background = spokenTint.copy(alpha = 0.2f)),
                     span.first, span.last + 1
                 )
             }

@@ -359,7 +359,19 @@ class DownloadEngine(
             // stop the drain the user is waiting for.
         }
         queueDao.resetRunningToQueued()
-        val global = Semaphore(maxConcurrent)
+        // Code 143 (B6): the chapter-queue cap is the
+        // settings' maxParallelDownloads, read HERE, at
+        // drain start — a change made mid-download applies
+        // at the NEXT drain, never retroactively to running
+        // chapters. The constructor's maxConcurrent remains
+        // only as the fallback if the settings read itself
+        // fails (a failed read must never kill the queue);
+        // the per-host cap below is untouched, as is the
+        // manga image fan-out (MAX_PARALLEL_IMAGES).
+        val parallelCap = runCatching {
+            settingsProvider().maxParallelDownloads
+        }.getOrNull()?.coerceIn(1, 8) ?: maxConcurrent
+        val global = Semaphore(parallelCap)
         val deferred = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
         while (true) {
             val batch = queueDao.nextQueued(BATCH_SIZE).filter { it.id !in deferred }

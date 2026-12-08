@@ -24,6 +24,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -262,9 +263,69 @@ private fun SpeechSettingsNocturneContent(
                     )
                 }
             }
+
+            // Code 143 (B5): the read-aloud highlight — the
+            // switch and the tint, the same persisted fields
+            // the reader's Listen sheet switch writes.
+            GlassCard {
+                SectionHeader(title = "Reading highlight")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "The sentence being read is highlighted " +
+                        "and the page follows it. Turn it off " +
+                        "and the voice still reads — nothing " +
+                        "is highlighted and the page stays " +
+                        "where you left it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Highlight the sentence being read",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = state.ttsHighlightEnabled,
+                        onCheckedChange = {
+                            viewModel.setTtsHighlightEnabled(it)
+                        }
+                    )
+                }
+                if (state.ttsHighlightEnabled) {
+                    Spacer(Modifier.height(8.dp))
+                    TTS_HIGHLIGHT_TINTS.forEach { (token, label) ->
+                        PickRow(
+                            label = label,
+                            selected =
+                                state.ttsHighlightTint == token,
+                            onClick = {
+                                viewModel.setTtsHighlightTint(token)
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }
+
+/** Code 143 (B5): the highlight tint picks — token to plain
+ * label. "scheme" is each reading surface's own default
+ * colour, so the default pick changes nothing on screen. */
+private val TTS_HIGHLIGHT_TINTS: List<Pair<String, String>> =
+    listOf(
+        "scheme" to "App colour (default)",
+        "violet" to "Violet",
+        "amber" to "Amber",
+        "sage" to "Sage",
+        "orange" to "Orange",
+        "pink" to "Pink"
+    )
 
 /** One radio row, in the Providers page's ModelRow shape. */
 @Composable
@@ -560,6 +621,56 @@ private fun SpeechSettingsM3Content(
                         }
                     )
                 }
+            }
+
+            // Code 143 (B5): the read-aloud highlight — the
+            // switch and the tint, the same persisted fields
+            // the reader's Listen sheet switch writes.
+            SpeechM3Group("Reading highlight")
+            SpeechM3GroupCard {
+                Text(
+                    "The sentence being read is highlighted " +
+                        "and the page follows it. Turn it off " +
+                        "and the voice still reads — nothing " +
+                        "is highlighted and the page stays " +
+                        "where you left it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(
+                        horizontal = 8.dp, vertical = 8.dp
+                    )
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Highlight the sentence being read",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = state.ttsHighlightEnabled,
+                        onCheckedChange = {
+                            viewModel.setTtsHighlightEnabled(it)
+                        }
+                    )
+                }
+                if (state.ttsHighlightEnabled) {
+                    TTS_HIGHLIGHT_TINTS.forEach { (token, label) ->
+                        SpeechM3RadioRow(
+                            label = label,
+                            selected =
+                                state.ttsHighlightTint == token,
+                            onClick = {
+                                viewModel.setTtsHighlightTint(token)
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }

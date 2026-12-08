@@ -443,6 +443,7 @@ fun RecommendScreen(
                 if (forYouState.novelsFeed.isNotEmpty()) {
                     novelsFeedItems(
                         feed = forYouState.novelsFeed,
+                        rows = forYouState.novelsFeedRows,
                         editorial = editorial,
                         onOpenBook = {
                             viewModel.openForYouBook(it)
@@ -510,6 +511,7 @@ private fun LazyListScope.recommendMangaSide(
             if (aniList.picks.isNotEmpty()) {
                 aniListPickItems(
                     picks = aniList.picks,
+                    rows = forYouState.aniListPickRows,
                     editorial = editorial,
                     onOpenBook = {
                         viewModel.openForYouBook(it)
@@ -559,6 +561,7 @@ private fun LazyListScope.mangaPoolAreaItems(
  */
 private fun LazyListScope.novelsFeedItems(
     feed: List<PoolBook>,
+    rows: List<PosterRow>,
     editorial: Boolean,
     onOpenBook: (PoolBook) -> Unit
 ) {
@@ -573,13 +576,15 @@ private fun LazyListScope.novelsFeedItems(
             kicker = "LATEST UPDATES"
         )
     }
+    // Code 143 (A1, C-A1-5): the rows arrive pre-chunked
+    // and pre-keyed from the transform (ForYouUiState.
+    // novelsFeedRows) — no chunked() / key joining runs
+    // in this lambda any more.
     items(
-        feed.drop(1).chunked(3),
-        key = { row ->
-            "recommend-feed-row-" +
-                row.joinToString("-") { it.siteKey }
-        }
-    ) { rowBooks ->
+        rows,
+        key = { row -> row.key }
+    ) { row ->
+        val rowBooks = row.books
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -617,6 +622,7 @@ private fun LazyListScope.novelsFeedItems(
  */
 private fun LazyListScope.aniListPickItems(
     picks: List<PoolBook>,
+    rows: List<PosterRow>,
     editorial: Boolean,
     onOpenBook: (PoolBook) -> Unit
 ) {
@@ -636,13 +642,13 @@ private fun LazyListScope.aniListPickItems(
             reasonText = "AniList · matched to your sources"
         )
     }
+    // Code 143 (A1, C-A1-5): pre-chunked, pre-keyed rows
+    // from the transform (ForYouUiState.aniListPickRows).
     items(
-        picks.drop(1).chunked(3),
-        key = { row ->
-            "recommend-manga-anilist-row-" +
-                row.joinToString("-") { it.siteKey }
-        }
-    ) { rowBooks ->
+        rows,
+        key = { row -> row.key }
+    ) { row ->
+        val rowBooks = row.books
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)

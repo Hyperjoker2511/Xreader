@@ -89,18 +89,30 @@ object BestSourceRanker {
  * a blank author is missing evidence, not contrary evidence). */
 object WorkMatcher {
 
+    // Code 143 (A1): the six patterns are compiled ONCE.
+    // They used to be constructed fresh on every
+    // normaliseTitle / normaliseAuthor call — and the
+    // Recommend transform calls those per candidate per
+    // combine invocation, so a loading round built
+    // thousands of identical Regex objects. Per-call regex
+    // allocations are now zero (the A1 success measure).
+    private val BRACKETED_TAGS = Regex("\\[[^\\]]*]")
+    private val PARENTHETICALS = Regex("\\([^)]*\\)")
+    private val NON_ALNUM_SPACE = Regex("[^a-z0-9 ]")
+    private val WHITESPACE_RUNS = Regex("\\s+")
+
     fun normaliseTitle(title: String): String =
         title.lowercase()
-            .replace(Regex("\\[[^\\]]*]"), " ")       // [bracketed tags]
-            .replace(Regex("\\([^)]*\\)"), " ")        // (parentheticals)
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(BRACKETED_TAGS, " ")       // [bracketed tags]
+            .replace(PARENTHETICALS, " ")        // (parentheticals)
+            .replace(NON_ALNUM_SPACE, " ")
+            .replace(WHITESPACE_RUNS, " ")
             .trim()
             .removePrefix("the ")
 
     fun normaliseAuthor(author: String): String =
-        author.lowercase().replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ").trim()
+        author.lowercase().replace(NON_ALNUM_SPACE, " ")
+            .replace(WHITESPACE_RUNS, " ").trim()
 
     fun sameWork(titleA: String, authorA: String, titleB: String, authorB: String): Boolean {
         val ta = normaliseTitle(titleA)

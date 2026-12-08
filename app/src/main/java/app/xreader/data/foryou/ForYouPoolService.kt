@@ -85,6 +85,33 @@ class ForYouPoolService private constructor(
     private val _progress = MutableStateFlow(PoolProgress())
     val progress: StateFlow<PoolProgress> = _progress.asStateFlow()
 
+    // Code 143 (A1): save counters for the round instrument
+    // (the SourcesViewModel's foryou-perf summary reads them
+    // at round close). Saves used to run their encode +
+    // write inline on this service's Dispatchers.Default
+    // scope; they now hop to Dispatchers.IO (C-A1-6) and
+    // are counted + timed here.
+    @Volatile
+    private var saveCount = 0
+
+    @Volatile
+    private var saveTotalMs = 0L
+
+    /** The saves since the last take: (count, total ms). */
+    fun takeSaveStats(): Pair<Int, Long> {
+        val taken = saveCount to saveTotalMs
+        saveCount = 0
+        saveTotalMs = 0L
+        return taken
+    }
+
+    private suspend fun saveCounted(fetched: SourceSnapshot) {
+        val startedAt = System.nanoTime()
+        withContext(Dispatchers.IO) { store.save(fetched) }
+        saveCount++
+        saveTotalMs += (System.nanoTime() - startedAt) / 1_000_000
+    }
+
     @Volatile
     private var started = false
 
@@ -143,7 +170,7 @@ class ForYouPoolService private constructor(
             if (store.isStale(snapshotFor(handle, "POPULAR"), now)) {
                 val fetched = fetchSnapshot(handle)
                 if (fetched != null) {
-                    store.save(fetched)
+                    saveCounted(fetched)
                     publishSnapshot(fetched)
                 } else {
                     // Fall back to the last snapshot when one
@@ -169,7 +196,7 @@ class ForYouPoolService private constructor(
             ) {
                 val fetchedLatest = fetchLatestSnapshot(handle)
                 if (fetchedLatest != null) {
-                    store.save(fetchedLatest)
+                    saveCounted(fetchedLatest)
                     publishSnapshot(fetchedLatest)
                 }
             }

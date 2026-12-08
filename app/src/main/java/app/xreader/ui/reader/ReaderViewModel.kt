@@ -5068,6 +5068,17 @@ class ReaderViewModel(
         if (overlayPlayerLazy.isInitialized()) overlayPlayer.setRate(rate)
     }
 
+    /** Code 143 (B5): the read-aloud highlight's off switch
+     * (the Listen sheet's Highlight section; Settings → Text
+     * to speech carries the same field plus the tint). */
+    fun setTtsHighlightEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.readerPrefs.update {
+                it.copy(ttsHighlightEnabled = enabled)
+            }
+        }
+    }
+
     fun armSleep(mode: SleepMode) {
         if (readAloudLazy.isInitialized()) readAloud.armSleep(mode)
     }

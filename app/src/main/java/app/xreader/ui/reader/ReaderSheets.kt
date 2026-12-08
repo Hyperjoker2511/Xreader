@@ -1916,7 +1916,12 @@ fun ListenSheet(
      * the reader's deleted progress pill ("≈52 min left in this
      * chapter · ≈6 h in the book") — looked for here and in the
      * Chapters sheet header now. Null = no honest estimate. */
-    timeLeftLine: String? = null
+    timeLeftLine: String? = null,
+    // Code 143 (B5): the read-aloud highlight's off switch —
+    // the same persisted reader-config field Settings →
+    // Text to speech carries; the tint is picked there.
+    ttsHighlightEnabled: Boolean = true,
+    onTtsHighlightChange: (Boolean) -> Unit = {}
 ) {
     // Code 121 (S17): under M3 the transport's play/pause is a
     // FAB; Nocturne keeps its shipped icon-button transport.
@@ -2206,6 +2211,18 @@ fun ListenSheet(
                 range = app.xreader.domain.reader
                     .ReaderValidation.SPEECH_RATE_RANGE,
                 onChange = { v -> onRateChange(v) }
+            )
+        }
+
+        // Code 143 (B5): the highlight switch — off stops
+        // the spoken wash and the scroll-follow; the voice
+        // keeps reading. The tint lives in Settings → Text
+        // to speech.
+        SheetSection("Highlight") {
+            SheetSwitch(
+                label = "Highlight the sentence being read",
+                checked = ttsHighlightEnabled,
+                onChange = { onTtsHighlightChange(it) }
             )
         }
 

@@ -706,8 +706,21 @@ fun ReaderScreen(
     val chapterHighlights = remember(allHighlights, state.chapter?.id) {
         allHighlights.filter { it.chapterId == state.chapter?.id }
     }
-    val spokenRange = ttsState?.let { tts ->
-        if (tts.sentenceStart >= 0) tts.sentenceStart..tts.sentenceEnd - 1 else null
+    // Code 143 (B5): the highlight's off switch lives HERE,
+    // at the single derivation every surface consumes — off
+    // means no spoken wash and no scroll-follow anywhere
+    // (null already means exactly that downstream), while
+    // speech itself continues untouched.
+    val spokenRange = if (!config.ttsHighlightEnabled) {
+        null
+    } else {
+        ttsState?.let { tts ->
+            if (tts.sentenceStart >= 0) {
+                tts.sentenceStart..tts.sentenceEnd - 1
+            } else {
+                null
+            }
+        }
     }
 
     // -- Window behaviour: brightness + keep-screen-on -------------------
@@ -2285,6 +2298,13 @@ fun ReaderScreen(
                     onOverlaySeek = { viewModel.overlaySeek(it) },
                     onOverlaySkip = { next -> viewModel.overlaySkip(next) },
                     onRateChange = { viewModel.setSpeechRate(it) },
+                    // Code 143 (B5): the highlight switch,
+                    // wired to the same persisted field
+                    // Settings → Text to speech carries.
+                    ttsHighlightEnabled = config.ttsHighlightEnabled,
+                    onTtsHighlightChange = {
+                        viewModel.setTtsHighlightEnabled(it)
+                    },
                     onSleepChange = { viewModel.armSleep(it) },
                     voiceEngine = voiceUi.engine,
                     voiceEngineIsOverride = voiceUi.isOverride,

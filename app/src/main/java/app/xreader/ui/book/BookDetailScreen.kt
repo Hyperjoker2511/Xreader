@@ -319,6 +319,11 @@ fun BookDetailScreen(
     }
     val forYouBooks by viewModel.forYouBooks
         .collectAsStateWithLifecycle()
+    // Code 143 (A2): whether the For You tab's posters are
+    // the labelled fallback ("From your sources") rather
+    // than the primary same-source / shared-tag result.
+    val forYouFallback by viewModel.forYouFallback
+        .collectAsStateWithLifecycle()
     var chapterQuery by remember { mutableStateOf("") }
     // v1.5.7 (Finding 5, second bug): the "Jump to chapter…"
     // field's OWN text. The field used to BE chapterQuery, so
@@ -620,21 +625,21 @@ fun BookDetailScreen(
         // scroll index is the chapter's display position plus
         // the number of items the column emits before the first
         // chapter row — counted here from the same conditions
-        // that gate those items below. Code 139 (fix plan
-        // item 3, Goldfish B11): RECOMPUTED for the reordered
-        // page. The items ahead of the first chapter row are
-        // now: hero (1), the progress card when it renders (1),
-        // the slimmed cta item — Continue + Refresh only (1),
-        // the Chapters / For You tab bar (1), the synopsis (1),
-        // the local Contents block when present (header +
-        // rows), the legacy re-add offer when present (1), the
-        // Chapters header (1), and the filter-empty item when
-        // it renders (1). The source banner and the encoding
-        // door moved BELOW the chapter rows with the compact
-        // card, so the old EXTENSION +1 is gone (the old count
-        // also never counted the encoding door — a latent
-        // miscount for local TXT books that this order makes
-        // moot). When the target row is beyond the display
+        // that gate those items below. Code 143 (A3):
+        // RECOMPUTED for the tiles-up order. The items ahead
+        // of the first chapter row are now: hero (1), the
+        // progress card when it renders (1), the slimmed cta
+        // item — Continue + Refresh only (1), the Chapters /
+        // For You tab bar (1), the AI-tiles item when it
+        // renders (1 — it carries the same `if (!isM3Book)`
+        // guard below, so the count carries the same guard),
+        // the synopsis (1), the local Contents block when
+        // present (header + rows), the legacy re-add offer
+        // when present (1), the Chapters header (1), and the
+        // filter-empty item when it renders (1). The count is
+        // tab-independent: jump-scroll exists only under
+        // CHAPTERS, and the AI-tiles item emits under both
+        // tabs. When the target row is beyond the display
         // window, the pending effect below first grows the
         // window (the field's own handler already requested
         // it), then scrolls once the row exists. An
@@ -646,6 +651,7 @@ fun BookDetailScreen(
             } else {
                 0
             }) +
+            (if (!isM3Book) 1 else 0) +
             (if (localOutline.isNotEmpty()) {
                 1 + localOutline.size
             } else {
@@ -1681,6 +1687,82 @@ fun BookDetailScreen(
                 )
             }
 
+            // Code 143 (A3): the four AI tiles — Catch me up,
+            // Lore, Ask AI, Illustrate — moved UP from below
+            // the Status card to directly under the tab bar
+            // (owner, 2026-12-08 ~14:41 IST: Status stays
+            // down, the four blocks come up). The tiles
+            // themselves are byte-for-byte the shipped ones:
+            // same sizes, styles and click behaviour. Split
+            // from the old ai-tiles item per Goldfish C-A3 —
+            // Favourite and Download are not AI tiles and
+            // stay below the Status card (the "quick-actions"
+            // item in the tail). This item emits under BOTH
+            // tabs: book actions are never buried under a
+            // tab (A2). The jump prefix count above carries
+            // this item's `if (!isM3Book)` guard.
+            if (!isM3Book) {
+                item(key = "ai-tiles") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuickActionTile(
+                                icon = Icons.Filled.History,
+                                label = "Catch me up",
+                                active = false,
+                                onClick = { viewModel.storySoFar() },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                icon = Icons.Filled.MenuBook,
+                                label = "Lore",
+                                active = false,
+                                onClick = onOpenLore,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        // Code 125 (F9): the AI door pair —
+                        // Ask AI + Illustrate. Both navigate
+                        // to the full Ask AI page;
+                        // Illustrate starts the paint of the
+                        // continue chapter's moment once the
+                        // page binds. The Ask AI page's bind
+                        // target — the continue chapter and
+                        // its id.
+                        val aiChapterId = state.chapters.firstOrNull {
+                            it.index == state.continueChapterIndex
+                        }?.id
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuickActionTile(
+                                icon = Icons.Filled.AutoAwesome,
+                                label = "Ask AI",
+                                active = false,
+                                onClick = {
+                                    onOpenAiPage(
+                                        state.continueChapterIndex,
+                                        aiChapterId, false
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                icon = Icons.Filled.Image,
+                                label = "Illustrate",
+                                active = false,
+                                onClick = {
+                                    onOpenAiPage(
+                                        state.continueChapterIndex,
+                                        aiChapterId, true
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
             item(key = "synopsis") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Reference synopsis card: heading + source
@@ -1857,6 +1939,19 @@ fun BookDetailScreen(
                         ForYouEmptyLine()
                     }
                 } else {
+                    // Code 143 (A2, BK-2): the fallback
+                    // ranking carries its own plain label —
+                    // it is never passed off as "more like
+                    // this".
+                    if (forYouFallback) {
+                        item(key = "foryou-fallback-label") {
+                            Text(
+                                "From your sources",
+                                style = MaterialTheme.typography
+                                    .titleLarge
+                            )
+                        }
+                    }
                     items(
                         forYouBooks.chunked(2),
                         key = { rowBooks ->
@@ -2737,6 +2832,18 @@ fun BookDetailScreen(
                 // book row — growth at the edge is silent.
             }
 
+            // Code 143 (A2): the whole tail below the
+            // chapter rows — the Status / Track / Remove
+            // card, the leftover quick-actions, the encoding
+            // door, the source banner, tags, progress links,
+            // sources-merge, reviews and the cleanup actions
+            // — belongs to the CHAPTERS tab. Under FOR_YOU
+            // the page is the tab bar, the AI tiles, the
+            // synopsis and the recommendation content only:
+            // the 142 proof showed this tail rendering
+            // unchanged under For You, which is what made
+            // the tab read as dead.
+            if (bookTab == BookPageTab.CHAPTERS) {
             // Code 139 (fix plan item 3, Goldfish B10/B11): the
             // compact Status / Track / Remove card — the same
             // controls and information the monolithic cta item's
@@ -2941,20 +3048,21 @@ fun BookDetailScreen(
                 }
             }
 
-            // Code 139: the AI / quick-action tiles, moved out of
-            // the old cta item to below the compact card — the
-            // tiles themselves (Catch me up / Lore / Ask AI /
-            // Illustrate, with Favourite / Download riding the
-            // same grid) are byte-for-byte the shipped ones: same
-            // sizes, same styles, same click behaviour.
+            // Code 143 (A3): the leftover of the old ai-tiles
+            // item. The four AI tiles (Catch me up / Lore /
+            // Ask AI / Illustrate) moved UP to directly under
+            // the tab bar (the "ai-tiles" item above); per
+            // Goldfish C-A3 the split leaves Favourite and
+            // Download — not AI tiles — here below the Status
+            // card, in this renamed item. The tiles themselves
+            // are byte-for-byte the shipped ones.
             if (!isM3Book) {
-                item(key = "ai-tiles") {
+                item(key = "quick-actions") {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Secondary quick actions (reference 4-tile
-                        // grid): Favourite / Download / Catch me up /
-                        // Lore & glossary — the same actions this
+                        // Secondary quick actions: Favourite /
+                        // Download — the same actions this
                         // screen has always had, in the design's
                         // tactile tiles.
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2990,59 +3098,6 @@ fun BookDetailScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            QuickActionTile(
-                                icon = Icons.Filled.History,
-                                label = "Catch me up",
-                                active = false,
-                                onClick = { viewModel.storySoFar() },
-                                modifier = Modifier.weight(1f)
-                            )
-                            QuickActionTile(
-                                icon = Icons.Filled.MenuBook,
-                                label = "Lore",
-                                active = false,
-                                onClick = onOpenLore,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        // Code 125 (F9): the AI door pair — Ask AI
-                        // + Illustrate — in a second tile row under
-                        // the shipped four (the Material 3 page
-                        // carries the same doors; one app, one
-                        // feature set). Both navigate to the full
-                        // Ask AI page now; Illustrate starts the
-                        // paint of the continue chapter's moment
-                        // once the page binds.
-                        // The Ask AI page's bind target — the
-                        // continue chapter and its id.
-                        val aiChapterId = state.chapters.firstOrNull {
-                            it.index == state.continueChapterIndex
-                        }?.id
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            QuickActionTile(
-                                icon = Icons.Filled.AutoAwesome,
-                                label = "Ask AI",
-                                active = false,
-                                onClick = {
-                                    onOpenAiPage(
-                                        state.continueChapterIndex,
-                                        aiChapterId, false
-                                    )
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                            QuickActionTile(
-                                icon = Icons.Filled.Image,
-                                label = "Illustrate",
-                                active = false,
-                                onClick = {
-                                    onOpenAiPage(
-                                        state.continueChapterIndex,
-                                        aiChapterId, true
-                                    )
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
                 }
@@ -3201,6 +3256,7 @@ fun BookDetailScreen(
                     confirmRemove = confirmRemove,
                     onConfirmRemoveChange = { confirmRemove = it }
                 )
+            }
             }
         }
         }

@@ -454,6 +454,53 @@ object ForYouRanker {
             .take(MAX_FOR_BOOK)
     }
 
+    /**
+     * Code 143 (A2, Goldfish BK-2 + C-A2): the book page's
+     * For You FALLBACK — used only when [forBook]'s primary
+     * (same-source / shared-tag) result is empty or thinner
+     * than 3 posters. It is the standard side ranking
+     * ([rank]) with the book's own tags as the taste set and
+     * the side pinned to the BOOK's kind, extracted as
+     * bestMatch + flattened tag rows, deduped by siteKey,
+     * capped at [MAX_FOR_BOOK], with the book's own
+     * exclusion re-applied (rank's candidates can contain
+     * the book itself when it sits in a snapshot). These
+     * books are NOT claimed to be "more like this": both
+     * book pages render them under their own plain label,
+     * "From your sources" — the code-141 fallbackPool
+     * honesty pattern (its row already carries exactly that
+     * display name). When the book has no tags, [rank]
+     * itself falls back to the interleave pool, so a
+     * local-file book with no tags still gets real posters.
+     */
+    fun forBookFallback(
+        snapshots: List<SourceSnapshot>,
+        book: Book,
+        bookTags: Set<String>,
+        library: LibraryIndex,
+        side: MediaKind?
+    ): List<PoolBook> {
+        val ranked = rank(
+            snapshots = snapshots,
+            taste = bookTags,
+            library = library,
+            side = side
+        )
+        val own = SourceBookIds.decode(book.remoteId)
+        val ownSiteKey = own?.let { (sourceId, remoteId) ->
+            "$sourceId|$remoteId"
+        }
+        val ordered = ArrayList<PoolBook>()
+        ranked.bestMatch?.let { ordered += it }
+        for (row in ranked.rowsByTag) {
+            ordered += row.books
+        }
+        return ordered
+            .distinctBy { it.siteKey }
+            .filter { it.siteKey != ownSiteKey }
+            .take(MAX_FOR_BOOK)
+    }
+
     const val MAX_PER_ROW = 12
     const val MAX_FOR_BOOK = 24
 }

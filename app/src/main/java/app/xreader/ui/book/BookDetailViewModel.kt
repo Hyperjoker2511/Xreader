@@ -1244,6 +1244,16 @@ class BookDetailViewModel(
     val forYouBooks: StateFlow<List<app.xreader.data.foryou.PoolBook>> =
         _forYouBooks
 
+    /** Code 143 (A2, BK-2/C-A2): true when [forYouBooks]
+     * carries the FALLBACK ranking (ForYouRanker.
+     * forBookFallback) rather than the primary same-source /
+     * shared-tag result — both faces render the fallback
+     * under its own plain label, "From your sources", never
+     * as "more like this". */
+    private val _forYouFallback = kotlinx.coroutines.flow
+        .MutableStateFlow(false)
+    val forYouFallback: StateFlow<Boolean> = _forYouFallback
+
     private var forYouJob: kotlinx.coroutines.Job? = null
 
     /** Load (and keep current) this book's For You pool. The
@@ -1265,14 +1275,46 @@ class BookDetailViewModel(
                         .filter { !it.suppressed }
                         .map { it.slug }
                         .toSet()
-                    _forYouBooks.value =
+                    val library = app.xreader.data.foryou
+                        .ForYouRanker.buildLibraryIndex(books)
+                    val primary =
                         app.xreader.data.foryou.ForYouRanker.forBook(
                             snapshots = snapshots,
                             book = book,
                             bookTags = tags,
-                            library = app.xreader.data.foryou
-                                .ForYouRanker.buildLibraryIndex(books)
+                            library = library
                         )
+                    // Code 143 (A2, C-A2): the primary is
+                    // narrow by construction — a local-file
+                    // book with no tags got an empty tab
+                    // GUARANTEED. When it yields fewer than
+                    // 3 posters, the labelled fallback
+                    // (kind-matched to this book) takes over
+                    // whenever it offers more; the tab is
+                    // then never just a text line unless the
+                    // pool itself is empty.
+                    if (primary.size >= 3) {
+                        _forYouBooks.value = primary
+                        _forYouFallback.value = false
+                    } else {
+                        val kind = container.bookKindResolver
+                            .kindOf(book)
+                        val fallback = app.xreader.data.foryou
+                            .ForYouRanker.forBookFallback(
+                                snapshots = snapshots,
+                                book = book,
+                                bookTags = tags,
+                                library = library,
+                                side = kind
+                            )
+                        if (fallback.size > primary.size) {
+                            _forYouBooks.value = fallback
+                            _forYouFallback.value = true
+                        } else {
+                            _forYouBooks.value = primary
+                            _forYouFallback.value = false
+                        }
+                    }
                 }
         }
     }

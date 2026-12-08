@@ -172,6 +172,8 @@ class ReaderPrefs(private val store: DataStore<Preferences>) {
             prefs[KEY_SPREAD] = next.twoPageSpread
             prefs[KEY_EYE] = next.eyeTracking
             prefs[KEY_SPEECH_RATE] = next.speechRate
+            prefs[KEY_TTS_HIGHLIGHT] = next.ttsHighlightEnabled
+            prefs[KEY_TTS_HIGHLIGHT_TINT] = next.ttsHighlightTint
             prefs[KEY_AUTO_SCROLL] = next.autoScrollEnabled
             prefs[KEY_AUTO_SCROLL_SPEED] = next.autoScrollSpeed
             prefs[KEY_TAP_ZONES] = next.tapZoneLayout.name
@@ -246,6 +248,8 @@ class ReaderPrefs(private val store: DataStore<Preferences>) {
             twoPageSpread = this[KEY_SPREAD] ?: true,
             eyeTracking = this[KEY_EYE] ?: false,
             speechRate = this[KEY_SPEECH_RATE] ?: 1f,
+            ttsHighlightEnabled = this[KEY_TTS_HIGHLIGHT] ?: true,
+            ttsHighlightTint = this[KEY_TTS_HIGHLIGHT_TINT] ?: "scheme",
             autoScrollEnabled = this[KEY_AUTO_SCROLL] ?: false,
             autoScrollSpeed = this[KEY_AUTO_SCROLL_SPEED] ?: 1f,
             tapZoneLayout = ReaderValidation.parseEnum(
@@ -354,6 +358,10 @@ class ReaderPrefs(private val store: DataStore<Preferences>) {
         val KEY_SPREAD = booleanPreferencesKey("reader.two_page_spread")
         val KEY_EYE = booleanPreferencesKey("reader.eye_tracking")
         val KEY_SPEECH_RATE = floatPreferencesKey("reader.speech_rate")
+        // Code 143 (B5): the read-aloud highlight's switch
+        // and tint token (defaults: on, "scheme").
+        val KEY_TTS_HIGHLIGHT = booleanPreferencesKey("reader.tts_highlight")
+        val KEY_TTS_HIGHLIGHT_TINT = stringPreferencesKey("reader.tts_highlight_tint")
         val KEY_AUTO_SCROLL = booleanPreferencesKey("reader.auto_scroll")
         val KEY_AUTO_SCROLL_SPEED = floatPreferencesKey("reader.auto_scroll_speed")
         val KEY_TAP_ZONES = stringPreferencesKey("reader.tap_zones")

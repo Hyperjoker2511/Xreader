@@ -198,6 +198,28 @@ class AniListMangaService private constructor(
 
     private val refreshMutex = Mutex()
 
+    // Code 143 (A1): phase timings of the current/last
+    // refresh for the round instrument (the SourcesViewModel
+    // reads them at round close): the seed pass's matching
+    // time, the charts snapshot-match phase, the charts live
+    // phase. Written only inside a refresh (the mutex keeps
+    // refreshes serial), read via [takePhaseTimings].
+    private var perfSeedMatchMs = 0L
+    private var perfSnapshotMatchMs = 0L
+    private var perfLiveMatchMs = 0L
+
+    /** The phase timings since the last take:
+     * (seed match ms, snapshot match ms, live match ms). */
+    fun takePhaseTimings(): Triple<Long, Long, Long> {
+        val taken = Triple(
+            perfSeedMatchMs, perfSnapshotMatchMs, perfLiveMatchMs
+        )
+        perfSeedMatchMs = 0L
+        perfSnapshotMatchMs = 0L
+        perfLiveMatchMs = 0L
+        return taken
+    }
+
     /** The Recommend page's trigger (via
      * SourcesViewModel.onRecommendVisible). */
     fun start() = refreshIfNeeded()
@@ -335,10 +357,14 @@ class AniListMangaService private constructor(
                                 .thenByDescending { it.ratingSum }
                                 .thenByDescending { it.averageScore ?: 0 }
                         )
+                    val seedMatchStart =
+                        System.currentTimeMillis()
                     seedPicks = matchToSources(
                         ranked, visibility,
                         seenSiteKeys = seenSiteKeys
                     )
+                    perfSeedMatchMs +=
+                        System.currentTimeMillis() - seedMatchStart
                 }
             }
             var merged: List<PoolBook> = seedPicks
@@ -615,8 +641,12 @@ class AniListMangaService private constructor(
      * matching then runs in TWO phases — snapshot matching
      * over every candidate first ([onSnapshotMatched] fires
      * with the result), live searches afterwards
-     * ([onPicksGrown] fires after each batch that adds
-     * picks). Snapshot matching precomputes each snapshot
+     * ([onPicksGrown] fires BATCHED — code 143, A1: the
+     * first added pick publishes immediately, thereafter at
+     * most once per 5 added picks or 500 ms, with a final
+     * flush when the live phase ends; it used to fire per
+     * single pick, and every republication re-ran the whole
+     * Recommend transform). Snapshot matching precomputes each snapshot
      * book's normalised title ONCE per matching run (both
      * paths) — no per-candidate re-normalisation.
      */
@@ -779,6 +809,7 @@ class AniListMangaService private constructor(
         // the phase, and the picks matched so far are the
         // result.
         val liveCandidates = ArrayList<AniListCandidate>()
+        val phaseOneStart = System.currentTimeMillis()
         for (candidate in ranked) {
             if (picks.size >= maxPicks) break
             val keys = candidate.titleKeys
@@ -793,8 +824,17 @@ class AniListMangaService private constructor(
                 liveCandidates += candidate
             }
         }
+        perfSnapshotMatchMs +=
+            System.currentTimeMillis() - phaseOneStart
         onSnapshotMatched.invoke(picks.toList())
         val livePhaseStart = System.currentTimeMillis()
+        // Code 143 (A1, C-A1-4): batched growth publishing —
+        // first pick immediate (zero worst-case delay), then
+        // at most one publish per BATCH_PICKS added picks or
+        // BATCH_WINDOW_MS, and a flush when the phase ends.
+        var growthPublishedSize = picks.size
+        var growthPublishedAt = 0L
+        var growthFirstDone = false
         for (candidate in liveCandidates) {
             if (picks.size >= maxPicks) break
             if (liveSearches >= liveSearchBudget) break
@@ -808,9 +848,27 @@ class AniListMangaService private constructor(
                 seenSiteKeys.add(matched.siteKey)
             ) {
                 picks += matched
-                onPicksGrown?.invoke(picks.toList())
+                val nowMs = System.currentTimeMillis()
+                if (!growthFirstDone ||
+                    picks.size - growthPublishedSize >=
+                    GROWTH_BATCH_PICKS ||
+                    nowMs - growthPublishedAt >=
+                    GROWTH_BATCH_WINDOW_MS
+                ) {
+                    onPicksGrown?.invoke(picks.toList())
+                    growthFirstDone = true
+                    growthPublishedSize = picks.size
+                    growthPublishedAt = nowMs
+                }
             }
         }
+        if (growthFirstDone &&
+            picks.size != growthPublishedSize
+        ) {
+            onPicksGrown?.invoke(picks.toList())
+        }
+        perfLiveMatchMs +=
+            System.currentTimeMillis() - livePhaseStart
         return if (maxPicks == Int.MAX_VALUE) {
             picks
         } else {
@@ -861,6 +919,14 @@ class AniListMangaService private constructor(
 
         /** Matched picks kept per refresh. */
         const val MAX_PICKS = 12
+
+        /** Code 143 (A1, C-A1-4): the charts live phase's
+         * growth-publish batching — after the first pick
+         * (published immediately), at most one republication
+         * per this many added picks or this many ms,
+         * whichever comes first, plus a flush at phase end. */
+        const val GROWTH_BATCH_PICKS = 5
+        const val GROWTH_BATCH_WINDOW_MS = 500L
 
         /** One live search's timeout. */
         const val SEARCH_TIMEOUT_MS = 20_000L

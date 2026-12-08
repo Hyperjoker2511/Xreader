@@ -174,6 +174,21 @@ data class ReaderConfig(
     val eyeTracking: Boolean = false,
     /** Speech rate multiplier for TTS / overlay playback. */
     val speechRate: Float = 1f,
+    /** Code 143 (B5): the read-aloud sentence highlight's
+     * master switch (the Librera bounded lift — Xreader's
+     * sentence highlight already ships on every surface and
+     * voice path; this adds the off switch). Off means no
+     * spoken wash and no scroll-follow; speech itself is
+     * untouched. Default ON = today's behaviour. */
+    val ttsHighlightEnabled: Boolean = true,
+    /** Code 143 (B5): the spoken wash's tint, stored as a
+     * TOKEN in the highlight vocabulary (ReaderSelection's
+     * highlightTintForToken): "scheme" (the default) means
+     * each surface's own existing colour source, so the
+     * default rendering is unchanged; any other token
+     * resolves through highlightTintForToken at the wash
+     * sites, at each site's own alpha. */
+    val ttsHighlightTint: String = "scheme",
     /** v1.0.1 auto-scroll (scroll mode) / auto page-turn (paged mode):
      * the master switch from the reader sheet's Auto-scroll section. */
     val autoScrollEnabled: Boolean = false,
@@ -350,6 +365,22 @@ object ReaderValidation {
         paragraphIndentEm = clamp(config.paragraphIndentEm, INDENT_EM_RANGE, 2f),
         warmLight = clamp(config.warmLight, WARM_LIGHT_RANGE, 0f),
         speechRate = clamp(config.speechRate, SPEECH_RATE_RANGE, 1f),
+        // Code 143 (B5): the tint token is validated against
+        // the highlight vocabulary — a named token, or a
+        // "#AARRGGBB" hex token; anything else falls back to
+        // "scheme" (the surface default).
+        ttsHighlightTint = config.ttsHighlightTint
+            .takeIf { token ->
+                token in setOf(
+                    "violet", "scheme", "sage", "orange",
+                    "pink", "amber"
+                ) || (token.startsWith("#") &&
+                    token.length == 9 &&
+                    token.drop(1).all {
+                        it in '0'..'9' || it in 'A'..'F' ||
+                            it in 'a'..'f'
+                    })
+            } ?: "scheme",
         autoScrollSpeed = clamp(config.autoScrollSpeed, AUTO_SCROLL_SPEED_RANGE, 1f),
         brightness = config.brightness?.let {
             if (it.isNaN()) null else it.coerceIn(0.02f, 1f)

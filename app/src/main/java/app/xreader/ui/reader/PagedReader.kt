@@ -985,7 +985,18 @@ private fun PageContent(
     modifier: Modifier = Modifier
 ) {
     val highlightColor = palette.accent.copy(alpha = 0.38f)
-    val spokenColor = palette.accent.copy(alpha = 0.30f)
+    // Code 143 (B5): the spoken wash's colour follows the
+    // config's tint token — "scheme" keeps this site's own
+    // default (the palette accent, byte-identical to
+    // before); any other token resolves through the
+    // highlight vocabulary. The alpha is this site's own
+    // and never changes with the tint.
+    val spokenColor = if (config.ttsHighlightTint == "scheme") {
+        palette.accent.copy(alpha = 0.30f)
+    } else {
+        Color(highlightTintForToken(config.ttsHighlightTint))
+            .copy(alpha = 0.30f)
+    }
     val overlayColor = palette.accent.copy(alpha = 0.20f)
     // v1.0.1: every page paints its own opaque background. Without
     // it, the FULL/MID turn tiers composite the incoming page UNDER

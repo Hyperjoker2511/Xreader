@@ -304,6 +304,11 @@ private fun EditorialBookDetailContent(
     }
     val forYouBooks by viewModel.forYouBooks
         .collectAsStateWithLifecycle()
+    // Code 143 (A2): whether the For You tab's posters are
+    // the labelled fallback ("From your sources") rather
+    // than the primary same-source / shared-tag result.
+    val forYouFallback by viewModel.forYouFallback
+        .collectAsStateWithLifecycle()
     // Patch B (gaps 4–5): the chapter list's own state —
     // the jump scrolls this list, and its window + sentinel
     // grow the rendered rows exactly as the shared page's
@@ -536,24 +541,23 @@ private fun EditorialBookDetailContent(
     // index is the chapter's display position plus the number
     // of items the column emits before the first chapter row —
     // counted from the same conditions that gate those items
-    // below. Code 139 (fix plan item 3, Goldfish B11):
-    // RECOMPUTED for the reordered page. The items ahead of
-    // the first chapter row are now: band (1), progress (1),
-    // the Chapters / For You tab bar (1), the synopsis when
-    // the book has one (1), the local-readd offer when it
-    // renders (1), the Contents head (1) and the contents
-    // tools (1) — base 5 plus the two conditionals. The
-    // source banner, tiles, AI tiles, status/alerts/remove
-    // (now one compact card) and the encoding door all moved
-    // BELOW the chapter rows, so the old base-9 count and its
-    // EXTENSION / encoding-door conditionals are gone. The
-    // contents-tools item is counted unconditionally: it
-    // renders whenever a jump can exist (a non-empty chapter
-    // list with no local outline), and the filter-empty item
-    // stays uncounted, as before — it renders only when the
-    // filtered list is empty, in which case no jump position
-    // exists to scroll to.
-    val chapterRowPrefixCount = 5 +
+    // below. Code 143 (A3): RECOMPUTED for the tiles-up
+    // order. The items ahead of the first chapter row are
+    // now: band (1), progress (1), the Chapters / For You
+    // tab bar (1), the tiles item (1), the ai-tiles item
+    // (1), the synopsis when the book has one (1), the
+    // local-readd offer when it renders (1), the Contents
+    // head (1) and the contents tools (1) — base 7 plus the
+    // two conditionals. The two tile items moved UP to
+    // directly under the tab bar in this build; the status
+    // card, source banner and encoding door stay BELOW the
+    // chapter rows. The contents-tools item is counted
+    // unconditionally: it renders whenever a jump can exist
+    // (a non-empty chapter list with no local outline), and
+    // the filter-empty item stays uncounted, as before — it
+    // renders only when the filtered list is empty, in
+    // which case no jump position exists to scroll to.
+    val chapterRowPrefixCount = 7 +
         (if (!book.description.isNullOrBlank()) 1 else 0) +
         (if (book.sourceType == SourceType.LOCAL_FILE &&
             book.documentUri == null && book.filePath == null &&
@@ -1143,6 +1147,87 @@ private fun EditorialBookDetailContent(
                 }
             }
 
+            // Code 143 (A3): the four AI tiles — Catch
+            // me up, Lore, Ask AI, Illustrate — moved UP
+            // from below the chapter rows to directly
+            // under the tab bar (owner, 2026-12-08
+            // ~14:41 IST), in this face's own tile
+            // language. Both items emit under BOTH tabs:
+            // book actions are never buried under a tab
+            // (A2). The tiles themselves are unchanged.
+            // ── Catch me up + Lore ─────────────────────────────
+            item(key = "tiles") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EditorialDetailTile(
+                        title = "Catch me up",
+                        sub = "Recap so far",
+                        icon = Icons.Filled.History,
+                        container = colors.primaryContainer,
+                        onContainer = colors.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.storySoFar() }
+                    )
+                    EditorialDetailTile(
+                        title = "Lore",
+                        sub = "Characters & world",
+                        icon = Icons.Filled.AutoStories,
+                        container = colors.tertiaryContainer,
+                        onContainer = colors.onTertiaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenLore
+                    )
+                }
+            }
+
+            // Code 125 (F9): the AI doors, beside Catch me up
+            // + Lore as the owner ordered — Ask AI opens the
+            // full Ask AI page (chat, summary, illustrate —
+            // the same AiSheetContent the reader's AI page
+            // hosts); Illustrate opens it and starts the
+            // paint of this chapter's moment.
+            item(key = "ai-tiles") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EditorialDetailTile(
+                        title = "Ask AI",
+                        sub = "Chat & answers",
+                        icon = Icons.Filled.AutoAwesome,
+                        container = colors.secondaryContainer,
+                        onContainer = colors.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onOpenAiPage(
+                                state.continueChapterIndex,
+                                aiChapterId, false
+                            )
+                        }
+                    )
+                    EditorialDetailTile(
+                        title = "Illustrate",
+                        sub = "Paint this moment",
+                        icon = Icons.Filled.Image,
+                        container = colors.primaryContainer,
+                        onContainer = colors.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onOpenAiPage(
+                                state.continueChapterIndex,
+                                aiChapterId, true
+                            )
+                        }
+                    )
+                }
+            }
+
             // ── Synopsis ───────────────────────────────────────
             if (!book.description.isNullOrBlank()) {
                 item(key = "synopsis") {
@@ -1198,6 +1283,26 @@ private fun EditorialBookDetailContent(
                         }
                     }
                 } else {
+                    // Code 143 (A2, BK-2): the fallback
+                    // ranking carries its own plain label —
+                    // it is never passed off as "more like
+                    // this".
+                    if (forYouFallback) {
+                        item(key = "ed-foryou-fallback-label") {
+                            Box(
+                                Modifier.padding(
+                                    start = 20.dp, end = 20.dp,
+                                    top = 16.dp
+                                )
+                            ) {
+                                Text(
+                                    "From your sources",
+                                    style = MaterialTheme.typography
+                                        .titleLarge
+                                )
+                            }
+                        }
+                    }
                     items(
                         forYouBooks.chunked(2),
                         key = { rowBooks ->
@@ -2035,6 +2140,18 @@ private fun EditorialBookDetailContent(
                 }
             }
 
+            // Code 143 (A2): the whole tail — the Status /
+            // Track / Remove card, the source banner, the
+            // encoding door, tags, progress links,
+            // sources-merge, reviews, book tools and the
+            // cleanup actions — belongs to the CHAPTERS
+            // tab. Under FOR_YOU the page is the tab bar,
+            // the AI tiles, the synopsis and the
+            // recommendation content only: the 142 proof
+            // showed this tail rendering unchanged under
+            // For You, which is what made the tab read as
+            // dead.
+            if (bookTab == BookPageTab.CHAPTERS) {
             // ── Code 139: the compact Status / Track / Remove card ──
             // Fix plan item 3: the same controls and information
             // the three separate items carried (the five status
@@ -2202,79 +2319,6 @@ private fun EditorialBookDetailContent(
                             }
                         }
                     }
-                }
-            }
-
-            // ── Catch me up + Lore ─────────────────────────────
-            item(key = "tiles") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    EditorialDetailTile(
-                        title = "Catch me up",
-                        sub = "Recap so far",
-                        icon = Icons.Filled.History,
-                        container = colors.primaryContainer,
-                        onContainer = colors.onPrimaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.storySoFar() }
-                    )
-                    EditorialDetailTile(
-                        title = "Lore",
-                        sub = "Characters & world",
-                        icon = Icons.Filled.AutoStories,
-                        container = colors.tertiaryContainer,
-                        onContainer = colors.onTertiaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenLore
-                    )
-                }
-            }
-
-            // Code 125 (F9): the AI doors, beside Catch me up
-            // + Lore as the owner ordered — Ask AI opens the
-            // full Ask AI page (chat, summary, illustrate —
-            // the same AiSheetContent the reader's AI page
-            // hosts); Illustrate opens it and starts the
-            // paint of this chapter's moment.
-            item(key = "ai-tiles") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    EditorialDetailTile(
-                        title = "Ask AI",
-                        sub = "Chat & answers",
-                        icon = Icons.Filled.AutoAwesome,
-                        container = colors.secondaryContainer,
-                        onContainer = colors.onSecondaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onOpenAiPage(
-                                state.continueChapterIndex,
-                                aiChapterId, false
-                            )
-                        }
-                    )
-                    EditorialDetailTile(
-                        title = "Illustrate",
-                        sub = "Paint this moment",
-                        icon = Icons.Filled.Image,
-                        container = colors.primaryContainer,
-                        onContainer = colors.onPrimaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onOpenAiPage(
-                                state.continueChapterIndex,
-                                aiChapterId, true
-                            )
-                        }
-                    )
                 }
             }
 
@@ -2574,6 +2618,7 @@ private fun EditorialBookDetailContent(
                         onConfirmRemoveChange = { confirmRemove = it }
                     )
                 }
+            }
             }
         }
 

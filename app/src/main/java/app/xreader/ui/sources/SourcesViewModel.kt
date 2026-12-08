@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -355,16 +357,166 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
     val forYouOpenedBook: SharedFlow<Long> =
         _forYouOpenedBook.asSharedFlow()
 
+    // ── Code 143 (A1): the library index as its OWN
+    // pipeline. It used to be rebuilt from scratch inside
+    // every combine invocation (buildLibraryIndex over the
+    // whole library, per publish — the diagnosis' candidate
+    // 1). Now the books flow maps to the index once per
+    // library emission, on Dispatchers.Default, and the
+    // combine consumes the ready index. The rebuild counter
+    // counts only emissions whose index CONTENT changed
+    // (C-A1-2's definition of a library change).
+    @Volatile
+    private var indexRebuildCount = 0
+
+    @Volatile
+    private var lastBuiltIndex:
+        app.xreader.data.foryou.LibraryIndex? = null
+
+    private val libraryIndexFlow:
+        StateFlow<app.xreader.data.foryou.LibraryIndex> =
+        container.database.bookDao().observeAllBooks()
+            .map { books ->
+                val built = app.xreader.data.foryou.ForYouRanker
+                    .buildLibraryIndex(books)
+                if (built != lastBuiltIndex) {
+                    lastBuiltIndex = built
+                    indexRebuildCount++
+                }
+                built
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                app.xreader.data.foryou.LibraryIndex()
+            )
+
+    // ── Code 143 (A1): the round instrument (C-A1-3/8). A
+    // round opens when a refresh cycle starts (the pool's
+    // filling-in signal rises, or an AniList refresh enters
+    // Loading) and closes when the pool is idle AND no
+    // AniList refresh is in flight; the holder then writes
+    // ONE foryou-perf summary entry to DiagnosticLog as the
+    // round's last action. DiagnosticLog is a 5-entry global
+    // ring with 340-char messages — the summary is built to
+    // fit one entry, and the phone-proof instruction is to
+    // copy problem details immediately after a laggy visit,
+    // before later entries evict it (a stated known limit).
+    private class ForYouRoundStats {
+        var roundOpen = false
+        var aniListInFlight = false
+        var combineInvocations = 0
+        var transformTotalMs = 0L
+        var transformMaxMs = 0L
+        var poolPublishes = 0
+        var aniListPublishes = 0
+        var indexRebuildsAtOpen = 0
+        var lastLibSize = 0
+        var lastPoolSize = 0
+        var lastFeedSize = 0
+    }
+
+    private val roundStats = ForYouRoundStats()
+
+    private fun openRound() {
+        if (roundStats.roundOpen) return
+        roundStats.roundOpen = true
+        roundStats.combineInvocations = 0
+        roundStats.transformTotalMs = 0L
+        roundStats.transformMaxMs = 0L
+        roundStats.poolPublishes = 0
+        roundStats.aniListPublishes = 0
+        roundStats.indexRebuildsAtOpen = indexRebuildCount
+    }
+
+    private fun maybeCloseRound() {
+        if (!roundStats.roundOpen) return
+        if (forYouService.progress.value.fillingIn) return
+        if (roundStats.aniListInFlight) return
+        roundStats.roundOpen = false
+        val (saveCount, saveMs) = forYouService.takeSaveStats()
+        val (seedMs, snapMs, liveMs) =
+            aniListService.takePhaseTimings()
+        app.xreader.data.extension.DiagnosticLog.record(
+            "foryou-perf",
+            "round combine=${roundStats.combineInvocations} " +
+                "tot=${roundStats.transformTotalMs}ms " +
+                "max=${roundStats.transformMaxMs}ms " +
+                "idx=${indexRebuildCount - roundStats.indexRebuildsAtOpen} " +
+                "poolPub=${roundStats.poolPublishes} " +
+                "aniPub=${roundStats.aniListPublishes} " +
+                "saves=$saveCount/${saveMs}ms " +
+                "ani seed=${seedMs} snap=${snapMs} live=${liveMs} " +
+                "lib=${roundStats.lastLibSize} " +
+                "pool=${roundStats.lastPoolSize} " +
+                "feed=${roundStats.lastFeedSize}"
+        )
+    }
+
+    private val instrumentedSnapshots =
+        forYouService.snapshots.onEach {
+            if (roundStats.roundOpen) roundStats.poolPublishes++
+        }
+
+    private val instrumentedProgress =
+        forYouService.progress.onEach { progress ->
+            if (progress.fillingIn) openRound()
+            maybeCloseRound()
+        }
+
+    private val instrumentedAniList =
+        aniListService.state.onEach { aniState ->
+            when (aniState) {
+                is app.xreader.data.foryou.AniListPicksState
+                    .Loading -> {
+                    roundStats.aniListInFlight = true
+                    openRound()
+                }
+                is app.xreader.data.foryou.AniListPicksState
+                    .Ready -> {
+                    if (roundStats.roundOpen) {
+                        roundStats.aniListPublishes++
+                    }
+                    roundStats.aniListInFlight = false
+                    maybeCloseRound()
+                }
+                else -> {
+                    roundStats.aniListInFlight = false
+                    maybeCloseRound()
+                }
+            }
+        }
+
+    /** Code 143 (A1, C-A1-5): chunk a poster list into
+     * keyed rows of 3 HERE, in the transform (off-Main), so
+     * the Recommend LazyColumn renders ready rows instead
+     * of re-chunking the whole uncapped list on every
+     * emission. The hero (first book) is not part of the
+     * rows — the emitters render it separately, as before. */
+    private fun chunkPosterRows(
+        books: List<app.xreader.data.foryou.PoolBook>,
+        keyPrefix: String
+    ): List<PosterRow> =
+        books.drop(1).chunked(3).map { rowBooks ->
+            PosterRow(
+                key = keyPrefix +
+                    rowBooks.joinToString("-") { it.siteKey },
+                books = rowBooks
+            )
+        }
+
     val forYouState: StateFlow<ForYouUiState> = combine(
-        forYouService.snapshots,
-        forYouService.progress,
+        instrumentedSnapshots,
+        instrumentedProgress,
         container.database.tagDao().observeFollows(),
         container.database.tagDao().observeAllBookTags(),
         container.bookMetaPrefs.all,
-        container.database.bookDao().observeAllBooks(),
+        libraryIndexFlow,
         container.libraryPrefs.librarySide,
-        aniListService.state
+        instrumentedAniList
     ) { values ->
+        val transformStart = System.nanoTime()
         @Suppress("UNCHECKED_CAST")
         val snapshots = values[0] as List<
             app.xreader.data.foryou.SourceSnapshot>
@@ -379,7 +531,11 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
             .groupBy({ it.bookId }, { it.slug })
         val metas = values[4] as Map<Long,
             app.xreader.data.library.BookMeta>
-        val books = values[5] as List<app.xreader.data.db.Book>
+        // Code 143 (A1): the library index arrives READY
+        // from its own pipeline (above) — the transform
+        // never rebuilds it.
+        val libraryIndex = values[5] as
+            app.xreader.data.foryou.LibraryIndex
         // Code 139 (B9): the Recommend page shows novels and
         // manga SIMULTANEOUSLY in separate areas, so the one
         // side-filtered pool is gone — the ranker runs TWICE
@@ -399,34 +555,136 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                 metas[bookId]?.status ==
                 app.xreader.data.library.ReadingStatus.COMPLETED
         }.values.flatten()
-        val libraryIndex = app.xreader.data.foryou.ForYouRanker
-            .buildLibraryIndex(books)
+        // Code 143 (A1, C-A1-1): rank() already filters
+        // every candidate through isInLibrary against THIS
+        // index in THIS invocation — the code-141 C11
+        // excludingLibrary pass re-ran the same check over
+        // every ranked book a second time (the duplicated
+        // pass both Goldfish personas flagged). It no
+        // longer runs here; the function itself stays (it
+        // has its own live test and remains the pure
+        // display-time filter for other callers).
+        val novelsRanking =
+            app.xreader.data.foryou.ForYouRanker.rank(
+                snapshots = snapshots,
+                taste = taste,
+                library = libraryIndex,
+                side = app.xreader.data.extension.MediaKind.TEXT
+            )
+        val mangaRanking =
+            app.xreader.data.foryou.ForYouRanker.rank(
+                snapshots = snapshots,
+                taste = taste,
+                library = libraryIndex,
+                side = app.xreader.data.extension.MediaKind.MANGA
+            )
+        // Code 142 (Item 3, correction 5): the Novels
+        // feed, computed HERE in the combine (never in a
+        // composable) from the LATEST TEXT snapshots:
+        // per-source book lists in listing order, sources
+        // ordered by sourceName, position-interleaved
+        // (position 0 of every source, then position 1,
+        // …), deduped by siteKey, library-excluded
+        // through the same isInLibrary. Position is the
+        // only honest cross-source freshness key the API
+        // carries — SourceBook has no date field and none
+        // is fabricated.
+        val novelsFeedComputed = run {
+            val latestQueues = snapshots
+                .filter { snapshot ->
+                    snapshot.listing == "LATEST" &&
+                        snapshot.mediaKind ==
+                        app.xreader.data.extension.MediaKind
+                            .TEXT.name
+                }
+                .sortedBy { it.sourceName.lowercase() }
+                .map { snapshot ->
+                    ArrayDeque(
+                        snapshot.books.map { entry ->
+                            app.xreader.data.foryou.PoolBook(
+                                extensionId = snapshot.extensionId,
+                                sourceId = snapshot.sourceId,
+                                sourceName = snapshot.sourceName,
+                                remoteId = entry.remoteId,
+                                title = entry.title,
+                                author = entry.author,
+                                coverUrl = entry.coverUrl,
+                                kind = entry.kind,
+                                tagSlugs = entry.tagSlugs.toSet()
+                            )
+                        }
+                    )
+                }
+            val interleaved =
+                ArrayList<app.xreader.data.foryou.PoolBook>()
+            var anyLeft = true
+            while (anyLeft) {
+                anyLeft = false
+                for (queue in latestQueues) {
+                    val next = queue.removeFirstOrNull()
+                        ?: continue
+                    interleaved += next
+                    anyLeft = true
+                }
+            }
+            interleaved
+                .distinctBy { it.siteKey }
+                .filter { book ->
+                    !app.xreader.data.foryou.ForYouRanker
+                        .isInLibrary(book, libraryIndex)
+                }
+        }
+        // Code 140 (2b): the AniList picks, with the
+        // library exclusion applied HERE, at display
+        // time (C-19's isInLibrary against the live
+        // library index) — the service's cache stays
+        // unfiltered, so a book added to the library
+        // disappears from the picks on the next
+        // emission, not at the cache's 24 h expiry.
+        val aniListUiComputed = when (
+            val aniState = values[7] as
+                app.xreader.data.foryou.AniListPicksState
+        ) {
+            is app.xreader.data.foryou.AniListPicksState.Ready ->
+                AniListMangaUiState(
+                    status = AniListMangaStatus.READY,
+                    picks = aniState.picks.filter { pick ->
+                        !app.xreader.data.foryou.ForYouRanker
+                            .isInLibrary(pick, libraryIndex)
+                    }
+                )
+            app.xreader.data.foryou.AniListPicksState.Loading ->
+                AniListMangaUiState(
+                    status = AniListMangaStatus.LOADING
+                )
+            app.xreader.data.foryou.AniListPicksState.NoTaste ->
+                AniListMangaUiState(
+                    status = AniListMangaStatus.NO_TASTE
+                )
+            app.xreader.data.foryou.AniListPicksState.Failed ->
+                AniListMangaUiState(
+                    status = AniListMangaStatus.FAILED
+                )
+            app.xreader.data.foryou.AniListPicksState.Idle ->
+                AniListMangaUiState(
+                    status = AniListMangaStatus.IDLE
+                )
+        }
         ForYouUiState(
             started = progress.started,
             hasTaste = taste.isNotEmpty(),
-            // Code 141 (C11): BOTH ranked pools pass through
-            // the pure display-time exclusion
-            // (RankedPool.excludingLibrary) before the state
-            // is built — exclusion is a property of the state
-            // the page renders, not only of the rank call.
-            // (AniList picks keep their own display-time
-            // isInLibrary filter below.)
-            novels = with(app.xreader.data.foryou.ForYouRanker) {
-                rank(
-                    snapshots = snapshots,
-                    taste = taste,
-                    library = libraryIndex,
-                    side = app.xreader.data.extension.MediaKind.TEXT
-                ).excludingLibrary(libraryIndex)
-            },
-            manga = with(app.xreader.data.foryou.ForYouRanker) {
-                rank(
-                    snapshots = snapshots,
-                    taste = taste,
-                    library = libraryIndex,
-                    side = app.xreader.data.extension.MediaKind.MANGA
-                ).excludingLibrary(libraryIndex)
-            },
+            novels = novelsRanking,
+            manga = mangaRanking,
+            novelsFeed = novelsFeedComputed,
+            // Code 143 (A1, C-A1-5): the pre-chunked rows
+            // the Recommend emitters render directly.
+            novelsFeedRows = chunkPosterRows(
+                novelsFeedComputed, "recommend-feed-row-"
+            ),
+            aniListPickRows = chunkPosterRows(
+                aniListUiComputed.picks,
+                "recommend-manga-anilist-row-"
+            ),
             // Code 140 (2c): the pool's per-snapshot label
             // lines are gone — the areas no longer label the pool with source
             // names or fetch times. What remains is the
@@ -447,102 +705,29 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                     snapshot.mediaKind ==
                     app.xreader.data.extension.MediaKind.MANGA.name
             },
-            // Code 142 (Item 3, correction 5): the Novels
-            // feed, computed HERE in the combine (never in a
-            // composable) from the LATEST TEXT snapshots:
-            // per-source book lists in listing order, sources
-            // ordered by sourceName, position-interleaved
-            // (position 0 of every source, then position 1,
-            // …), deduped by siteKey, library-excluded
-            // through the same isInLibrary. Position is the
-            // only honest cross-source freshness key the API
-            // carries — SourceBook has no date field and none
-            // is fabricated.
-            novelsFeed = run {
-                val latestQueues = snapshots
-                    .filter { snapshot ->
-                        snapshot.listing == "LATEST" &&
-                            snapshot.mediaKind ==
-                            app.xreader.data.extension.MediaKind
-                                .TEXT.name
-                    }
-                    .sortedBy { it.sourceName.lowercase() }
-                    .map { snapshot ->
-                        ArrayDeque(
-                            snapshot.books.map { entry ->
-                                app.xreader.data.foryou.PoolBook(
-                                    extensionId = snapshot.extensionId,
-                                    sourceId = snapshot.sourceId,
-                                    sourceName = snapshot.sourceName,
-                                    remoteId = entry.remoteId,
-                                    title = entry.title,
-                                    author = entry.author,
-                                    coverUrl = entry.coverUrl,
-                                    kind = entry.kind,
-                                    tagSlugs = entry.tagSlugs.toSet()
-                                )
-                            }
-                        )
-                    }
-                val interleaved =
-                    ArrayList<app.xreader.data.foryou.PoolBook>()
-                var anyLeft = true
-                while (anyLeft) {
-                    anyLeft = false
-                    for (queue in latestQueues) {
-                        val next = queue.removeFirstOrNull()
-                            ?: continue
-                        interleaved += next
-                        anyLeft = true
-                    }
-                }
-                interleaved
-                    .distinctBy { it.siteKey }
-                    .filter { book ->
-                        !app.xreader.data.foryou.ForYouRanker
-                            .isInLibrary(book, libraryIndex)
-                    }
-            },
-            // Code 140 (2b): the AniList picks, with the
-            // library exclusion applied HERE, at display
-            // time (C-19's isInLibrary against the live
-            // library index) — the service's cache stays
-            // unfiltered, so a book added to the library
-            // disappears from the picks on the next
-            // emission, not at the cache's 24 h expiry.
-            aniListManga = when (
-                val aniState = values[7] as
-                    app.xreader.data.foryou.AniListPicksState
-            ) {
-                is app.xreader.data.foryou.AniListPicksState.Ready ->
-                    AniListMangaUiState(
-                        status = AniListMangaStatus.READY,
-                        picks = aniState.picks.filter { pick ->
-                            !app.xreader.data.foryou.ForYouRanker
-                                .isInLibrary(pick, libraryIndex)
-                        }
-                    )
-                app.xreader.data.foryou.AniListPicksState.Loading ->
-                    AniListMangaUiState(
-                        status = AniListMangaStatus.LOADING
-                    )
-                app.xreader.data.foryou.AniListPicksState.NoTaste ->
-                    AniListMangaUiState(
-                        status = AniListMangaStatus.NO_TASTE
-                    )
-                app.xreader.data.foryou.AniListPicksState.Failed ->
-                    AniListMangaUiState(
-                        status = AniListMangaStatus.FAILED
-                    )
-                app.xreader.data.foryou.AniListPicksState.Idle ->
-                    AniListMangaUiState(
-                        status = AniListMangaStatus.IDLE
-                    )
-            },
+            aniListManga = aniListUiComputed,
             fillingIn = progress.fillingIn,
             failedSources = progress.failedSources,
             followedTags = followed
-        )
+        ).also { built ->
+            // Code 143 (A1): the round instrument's
+            // transform timing + sizes, recorded per
+            // invocation; the summary is written at round
+            // close (see maybeCloseRound).
+            val elapsedMs =
+                (System.nanoTime() - transformStart) / 1_000_000
+            if (roundStats.roundOpen) {
+                roundStats.combineInvocations++
+                roundStats.transformTotalMs += elapsedMs
+                if (elapsedMs > roundStats.transformMaxMs) {
+                    roundStats.transformMaxMs = elapsedMs
+                }
+            }
+            roundStats.lastLibSize = libraryIndex.works.size
+            roundStats.lastPoolSize =
+                built.novels.poolSize + built.manga.poolSize
+            roundStats.lastFeedSize = built.novelsFeed.size
+        }
     }
         // Code 142 (Item 1a): the whole transform — library
         // index, both rankings, both display-time exclusion
@@ -550,6 +735,8 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         // Dispatchers.Default, NEVER on the collector's Main
         // context. (stateIn's StateFlow already suppresses
         // equal states; no distinctUntilChanged is credited.)
+        // Code 143 (A1): the index build itself now lives in
+        // libraryIndexFlow's own pipeline, also on Default.
         .flowOn(Dispatchers.Default)
         .stateIn(
             viewModelScope,

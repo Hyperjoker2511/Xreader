@@ -38,7 +38,12 @@ class SpeechSettingsViewModel(
         val elevenKeyPresent: Boolean = false,
         val testing: Boolean = false,
         val statusMessage: String? = null,
-        val statusIsError: Boolean = false
+        val statusIsError: Boolean = false,
+        // Code 143 (B5): the read-aloud highlight's persisted
+        // fields, read from the reader config so this page
+        // and the reader's Listen sheet always agree.
+        val ttsHighlightEnabled: Boolean = true,
+        val ttsHighlightTint: String = "scheme"
     )
 
     private data class LocalState(
@@ -52,16 +57,40 @@ class SpeechSettingsViewModel(
     val state: StateFlow<UiState> = combine(
         container.voicePrefs.settings,
         container.keyVault.presentKeys,
+        container.readerPrefs.config,
         local
-    ) { voiceSettings, presentKeys, localState ->
+    ) { voiceSettings, presentKeys, readerConfig, localState ->
         UiState(
             voiceSettings = voiceSettings,
             elevenKeyPresent = KeyVault.ELEVENLABS_KEY in presentKeys,
             testing = localState.testing,
             statusMessage = localState.statusMessage,
-            statusIsError = localState.statusIsError
+            statusIsError = localState.statusIsError,
+            ttsHighlightEnabled = readerConfig.ttsHighlightEnabled,
+            ttsHighlightTint = readerConfig.ttsHighlightTint
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState())
+
+    /** Code 143 (B5): the highlight switch (the Listen sheet
+     * carries the same field). */
+    fun setTtsHighlightEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.readerPrefs.update {
+                it.copy(ttsHighlightEnabled = enabled)
+            }
+        }
+    }
+
+    /** Code 143 (B5): the highlight tint token (the
+     * highlight vocabulary; "scheme" = each surface's own
+     * default colour). */
+    fun setTtsHighlightTint(token: String) {
+        viewModelScope.launch {
+            container.readerPrefs.update {
+                it.copy(ttsHighlightTint = token)
+            }
+        }
+    }
 
     private fun say(message: String, isError: Boolean = false) {
         local.update {
