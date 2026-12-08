@@ -51,8 +51,9 @@ sealed interface AniListPicksState {
      * exclusion is display-time, in SourcesViewModel. */
     data class Ready(val picks: List<PoolBook>) : AniListPicksState
 
-    /** The reader has no Reading/Completed library manga —
-     * no taste to seed from, and no AniList call was made. */
+    /** Retained for shape compatibility only: since code
+     * 141 (2c) the empty-seed case runs the trending fetch
+     * instead, so this state is no longer emitted. */
     data object NoTaste : AniListPicksState
 
     /** AniList could not be reached (HTTP 429 included) or
@@ -236,7 +237,14 @@ class AniListMangaService private constructor(
                 .sortedByDescending { it.updatedAt }
                 .take(MAX_SEEDS)
             if (seeds.isEmpty()) {
-                _state.value = AniListPicksState.NoTaste
+                // Code 141 (2c): no seeds no longer means
+                // NoTaste — the TRENDING fetch runs instead,
+                // through the same matching pipeline, cached
+                // under the sentinel seed key "trending" (real
+                // keys are comma-joined book ids, so the
+                // sentinel can never collide). NoTaste is no
+                // longer emitted for the empty-seed case.
+                refreshTrending()
                 return
             }
             // The seed-set key is built from seed BOOK IDS
@@ -318,6 +326,108 @@ class AniListMangaService private constructor(
             // Never a throw across to the UI.
             _state.value = AniListPicksState.Failed
         }
+    }
+
+    /**
+     * Code 141 (2c): the empty-seed refresh — AniList's
+     * trending manga, matched onto the reader's sources by
+     * the SAME [matchToSources] pipeline as seed picks.
+     * Candidates keep API (TRENDING_DESC) order: the seed
+     * path's seedCount/ratingSum sort is NOT applied. Cached
+     * under the sentinel seed key [TRENDING_SEED_KEY] with
+     * the same 24 h freshness as seed caches. A trending
+     * fetch failure is [AniListPicksState.Failed] — the page
+     * then shows the source-pool manga area alone.
+     */
+    private suspend fun refreshTrending() {
+        val now = System.currentTimeMillis()
+        val cache = loadCache()
+        if (cache != null && cache.seedKey == TRENDING_SEED_KEY &&
+            now - cache.fetchedAtMillis < CACHE_FRESH_MS
+        ) {
+            _state.value = AniListPicksState.Ready(
+                cache.picks.map { it.toPoolBook() }
+            )
+            return
+        }
+        _state.value = AniListPicksState.Loading
+        val visibility = container.sourcePrefs
+            .contentVisibility.first()
+        val candidates = fetchTrending(visibility)
+        if (candidates == null) {
+            _state.value = AniListPicksState.Failed
+            return
+        }
+        // The per-item adult gate, as on the seed path (the
+        // query's isAdult argument already applies it; this
+        // keeps the invariant if AniList widens a reply).
+        val ranked = candidates.filter {
+            !it.isAdult ||
+                visibility == ContentVisibility.SHOW_ALL
+        }
+        val picks = matchToSources(ranked, visibility)
+        saveCache(
+            AniListPicksCache(
+                seedKey = TRENDING_SEED_KEY,
+                fetchedAtMillis = System.currentTimeMillis(),
+                picks = picks.map { CachedPick.of(it) }
+            )
+        )
+        _state.value = AniListPicksState.Ready(picks)
+    }
+
+    /** The trending GraphQL call: ONE Page query, candidates
+     * in API order. Null on any transport / HTTP / parse
+     * failure (an empty Page is a successful empty list). */
+    private suspend fun fetchTrending(
+        visibility: ContentVisibility
+    ): List<AniListCandidate>? {
+        val payload = buildJsonObject {
+            put(
+                "query",
+                JsonPrimitive(trendingQuery(visibility))
+            )
+        }
+        val request = Request.Builder()
+            .url(ANILIST_URL)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        val bodyText = withContext(Dispatchers.IO) {
+            runCatching {
+                container.anilistClient.newCall(request).execute()
+                    .use { response ->
+                        if (!response.isSuccessful) return@runCatching null
+                        response.body?.string()
+                    }
+            }.getOrNull()
+        } ?: return null
+        val root = runCatching {
+            Json.parseToJsonElement(bodyText).jsonObject
+        }.getOrNull() ?: return null
+        val media = ((root["data"] as? JsonObject)
+            ?.get("Page") as? JsonObject)
+            ?.get("media")?.jsonArray ?: return null
+        val parsed = ArrayList<AniListCandidate>()
+        for (element in media) {
+            val item = element as? JsonObject ?: continue
+            val mediaId = item["id"]?.jsonPrimitive?.intOrNull
+                ?.toLong() ?: continue
+            val title = item["title"] as? JsonObject
+            parsed += AniListCandidate(
+                mediaId = mediaId,
+                romaji = title?.get("romaji")?.jsonPrimitive
+                    ?.contentOrNull,
+                english = title?.get("english")?.jsonPrimitive
+                    ?.contentOrNull,
+                averageScore = item["averageScore"]?.jsonPrimitive
+                    ?.intOrNull,
+                isAdult = item["isAdult"]?.jsonPrimitive
+                    ?.contentOrNull?.toBoolean() ?: false
+            )
+        }
+        return parsed
     }
 
     /** One seed's GraphQL call on the plain
@@ -547,6 +657,36 @@ class AniListMangaService private constructor(
         /** A cache younger than this, for the same seed set,
          * is served without any network call. */
         const val CACHE_FRESH_MS: Long = 24L * 60L * 60L * 1000L
+
+        /** Code 141 (2c): the trending cache's sentinel seed
+         * key. Real seed keys are comma-joined book ids, so
+         * this can never collide with one. */
+        const val TRENDING_SEED_KEY = "trending"
+
+        /** Trending candidates fetched per refresh. */
+        const val TRENDING_PER_PAGE = 25
+
+        /** Code 141 (2c): the trending query — one Page of
+         * manga by TRENDING_DESC; adult titles are excluded
+         * at the API unless the reader shows all content. */
+        fun trendingQuery(visibility: ContentVisibility): String {
+            val adultClause = if (
+                visibility == ContentVisibility.SHOW_ALL
+            ) {
+                ""
+            } else {
+                ", isAdult: false"
+            }
+            return "query { " +
+                "Page(perPage: $TRENDING_PER_PAGE) { " +
+                "media(type: MANGA, sort: TRENDING_DESC" +
+                adultClause + ") { " +
+                "id " +
+                "title { romaji english } " +
+                "averageScore " +
+                "isAdult " +
+                "} } }"
+        }
 
         private val JSON_MEDIA = "application/json".toMediaType()
 

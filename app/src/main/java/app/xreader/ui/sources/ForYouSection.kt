@@ -16,16 +16,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,123 +105,71 @@ private val PICKER_TAGS: List<String> = listOf(
 )
 
 /**
- * The compact tag door (code 139, B9): the resting page
- * carries ONE line and ONE button — never the rejected
- * 20-chip wall. The chips live inside the picker sheet the
- * button opens.
- *
- * Two wordings, one door: with no taste yet the line is the
- * page's whole no-taste state ("Follow a few tags…"); with
- * taste it names how many tags are followed and offers the
- * same picker to change them.
+ * Code 141 (2d): the tag picker sheet, extracted from the
+ * old ForYouTagDoor — whose resting paragraph + button are
+ * DELETED from the page (the Recommend header's tags icon
+ * opens this sheet instead; the no-taste explainer died
+ * with the door, and 2b's never-empty ranking makes its
+ * claim false anyway). The sheet content is unchanged:
+ * PICKER_TAGS chips with follow toggles and a Done button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ForYouTagDoor(
+fun TagPickerSheet(
     state: ForYouUiState,
     onSetTagFollowed: (slug: String, followed: Boolean) -> Unit,
-    editorial: Boolean = false,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit
 ) {
-    var pickerOpen by remember { mutableStateOf(false) }
-    val body: @Composable () -> Unit = {
+    val sheetState = rememberModalBottomSheetState()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
         Column(
-            Modifier.padding(if (editorial) 16.dp else 4.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                if (state.hasTaste) {
-                    "Matched to the tags you follow" +
-                        (if (state.followedTags.isNotEmpty()) {
-                            " (${state.followedTags.size})"
-                        } else {
-                            ""
-                        }) + " and the tags of books you're " +
-                        "reading or have finished."
-                } else {
-                    "Follow a few tags and this page fills " +
-                        "with new books from your sources, " +
-                        "matched to what you read. Nothing is " +
-                        "recommended until there's something " +
-                        "real to match against."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                "Tags you follow",
+                style = MaterialTheme.typography.titleMedium
             )
-            OutlinedButton(onClick = { pickerOpen = true }) {
-                Text(
-                    if (state.hasTaste) {
-                        "Change the tags you follow"
-                    } else {
-                        "Pick tags to follow"
-                    }
-                )
-            }
-        }
-    }
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (editorial) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
-            ) { body() }
-        } else {
-            GlassCard(modifier = Modifier.fillMaxWidth()) { body() }
-        }
-    }
-    if (pickerOpen) {
-        val sheetState = rememberModalBottomSheetState()
-        ModalBottomSheet(
-            onDismissRequest = { pickerOpen = false },
-            sheetState = sheetState
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Text(
+                "Recommendations match these tags — and " +
+                    "the tags of books you're reading or " +
+                    "have finished.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme
+                    .onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement =
+                    Arrangement.spacedBy(8.dp),
+                verticalArrangement =
+                    Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    "Tags you follow",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Text(
-                    "Recommendations match these tags — and " +
-                        "the tags of books you're reading or " +
-                        "have finished.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement =
-                        Arrangement.spacedBy(8.dp),
-                    verticalArrangement =
-                        Arrangement.spacedBy(4.dp)
-                ) {
-                    PICKER_TAGS.forEach { slug ->
-                        val followed = slug in state.followedTags
-                        FilterChip(
-                            selected = followed,
-                            onClick = {
-                                onSetTagFollowed(slug, !followed)
-                            },
-                            label = {
-                                Text(
-                                    TagRegistry.displayFor(slug) +
-                                        if (followed) " ✓" else ""
-                                )
-                            }
-                        )
-                    }
+                PICKER_TAGS.forEach { slug ->
+                    val followed = slug in state.followedTags
+                    FilterChip(
+                        selected = followed,
+                        onClick = {
+                            onSetTagFollowed(slug, !followed)
+                        },
+                        label = {
+                            Text(
+                                TagRegistry.displayFor(slug) +
+                                    if (followed) " ✓" else ""
+                            )
+                        }
+                    )
                 }
-                TextButton(
-                    onClick = { pickerOpen = false },
-                    modifier = Modifier.align(Alignment.End)
-                ) { Text("Done") }
             }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End)
+            ) { Text("Done") }
         }
     }
 }
@@ -286,21 +229,13 @@ fun ForYouArea(
         }
         val best = ranked.bestMatch
         if (best == null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (fillingIn) {
-                    "Looking through your sources for books " +
-                        "in your tags…"
-                } else if (ranked.poolSize == 0) {
-                    "Your sources didn't offer anything new " +
-                        "of this kind this time."
-                } else {
-                    "Nothing in your tags yet — new books " +
-                        "land here as your sources list them."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // Code 141 (2b): the "Nothing in your tags yet…"
+            // and "Your sources didn't offer anything new…"
+            // sentences are DELETED — with candidates present
+            // the ranker's fallback ranking always yields a
+            // best match, so a null best means the side's
+            // pool is genuinely empty and the snapshotCount
+            // wording above is the area's only empty text.
             return@Column
         }
         Spacer(Modifier.height(10.dp))
@@ -335,7 +270,9 @@ fun ForYouArea(
                             ?.takeIf { it.isNotBlank() },
                         metaLine = book.sourceName,
                         onClick = { onOpenBook(book) },
-                        modifier = Modifier.width(104.dp)
+                        // Code 141 (2a): Kaiw proportions —
+                        // row posters are 150dp wide.
+                        modifier = Modifier.width(150.dp)
                     )
                 }
             }
@@ -344,13 +281,18 @@ fun ForYouArea(
 }
 
 /** The BEST MATCH card: big cover, the book, and the one-line
- * reason ("In your tags: …") — Kaiw's shape, Xreader's words. */
+ * reason ("In your tags: …") — Kaiw's shape, Xreader's words.
+ * Code 141 (C6): public so the Recommend page's AniList area
+ * renders its first pick in this same shape, with
+ * [reasonText] as its reason line ("AniList · matched to
+ * your sources") instead of a tags line. */
 @Composable
-private fun BestMatchCard(
+fun BestMatchCard(
     book: PoolBook,
     reasonTags: List<String>,
     editorial: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    reasonText: String? = null
 ) {
     val body: @Composable () -> Unit = {
         Row(
@@ -403,6 +345,12 @@ private fun BestMatchCard(
                     Text(
                         "In your tags: " +
                             reasonTags.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else if (reasonText != null) {
+                    Text(
+                        reasonText,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )

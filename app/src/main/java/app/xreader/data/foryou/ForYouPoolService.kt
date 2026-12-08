@@ -147,10 +147,35 @@ class ForYouPoolService private constructor(
                 if (!hasFallback) failed += handle.source.name
             }
         }
+        // Code 141 (C7/C8a): the failed list is born deduped
+        // here, at its finalisation — and the deduped names
+        // are recorded to DiagnosticLog (chunked) at this
+        // same point, since per-source names never render
+        // as page text anymore.
+        val dedupedFailed = failed.distinct()
+        recordFailedSources(dedupedFailed)
         _progress.value = _progress.value.copy(
             fillingIn = false,
-            failedSources = failed
+            failedSources = dedupedFailed
         )
+    }
+
+    /** Code 141 (C7): record deduped failed-source names to
+     * the tree's one recorder, joined and split into entries
+     * of at most 330 chars, at most 5 entries, in order —
+     * DiagnosticLog's own caps (5 entries, 340-char message)
+     * stand unchanged. */
+    private fun recordFailedSources(names: List<String>) {
+        if (names.isEmpty()) return
+        names.joinToString(", ")
+            .chunked(330)
+            .take(5)
+            .forEach { chunk ->
+                app.xreader.data.extension.DiagnosticLog.record(
+                    "foryou-pool",
+                    "sources that didn't answer: $chunk"
+                )
+            }
     }
 
     /** One source's fresh snapshot, or null on any failure

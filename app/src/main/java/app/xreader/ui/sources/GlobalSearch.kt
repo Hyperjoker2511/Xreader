@@ -430,6 +430,16 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
                 if (!isActive) libraryJob.cancel()
             }
             if (isActive) {
+                // Code 141 (C7/C8b): per-source names never
+                // render as page text anymore — the deduped
+                // failed-source names are recorded ONCE here,
+                // at search completion (never at the per-source
+                // append above), chunked for DiagnosticLog.
+                recordFailedSourcesToLog(
+                    (_state.value.failedSources +
+                        _state.value.didntAnswerSources +
+                        _state.value.notReachedSources).distinct()
+                )
                 _state.value = _state.value.copy(searching = false)
             }
         }
@@ -446,6 +456,24 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
             contentHits = emptyList(),
             progressDone = 0, progressTotal = 0, searchingLibrary = false
         )
+    }
+
+    /** Code 141 (C7): record deduped failed-source names to
+     * the tree's one recorder, joined and split into entries
+     * of at most 330 chars, at most 5 entries, in order —
+     * DiagnosticLog's own caps (5 entries, 340-char message)
+     * stand unchanged. */
+    private fun recordFailedSourcesToLog(names: List<String>) {
+        if (names.isEmpty()) return
+        names.joinToString(", ")
+            .chunked(330)
+            .take(5)
+            .forEach { chunk ->
+                app.xreader.data.extension.DiagnosticLog.record(
+                    "global-search",
+                    "sources that didn't answer: $chunk"
+                )
+            }
     }
 
     fun openBook(group: GlobalSearchGroup, book: SourceBook) {
@@ -477,11 +505,13 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
  * are R1-style wide cards with the in-library badge, the library
  * and downloaded-content matches stand as their own groups
  * first, and the streaming states are honest: while the fan-out
- * runs, a wavy line + the progress words; a source that failed
- * gets a plain failure line and the Retry door re-runs the
- * search. (The view model tracks failures by source NAME, so
- * the failed lines name the sources and Retry is the one
- * search-level door — no per-source retry exists to wire.)
+ * runs, a wavy line + the progress words; sources that
+ * failed get ONE nameless line ("Some sources didn't
+ * answer.") and the one nameless Retry door re-runs the
+ * search. (Code 141, C9: per-source names never render as
+ * page text — the view model still tracks failures by name
+ * for DiagnosticLog, and Retry is the one search-level
+ * door — no per-source retry exists to wire.)
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -624,42 +654,34 @@ internal fun M3SearchResults(
                 ) { Text("More from ${group.sourceName}") }
             }
         }
-        if (state.failedSources.isNotEmpty()) {
-            item(key = "m3gs-failed-head") {
-                M3GroupHeader("Couldn't be searched")
-            }
-            items(state.failedSources, key = { "m3gs-failed-$it" }) { name ->
+        // Code 141 (C9): per-source names never render as
+        // page text — the failed, didn't-answer and
+        // not-reached lists collapse into ONE nameless line
+        // plus ONE nameless retry action. The retry loops
+        // the same per-source retry call the old per-name
+        // rows used (the search-level [onRetry]), once per
+        // source that didn't answer, so retry capability is
+        // preserved with the names gone. (The names live in
+        // DiagnosticLog — recorded at search completion.)
+        val didntAnswerCount = state.failedSources.size +
+            state.didntAnswerSources.size +
+            state.notReachedSources.size
+        if (didntAnswerCount > 0 && !state.searching) {
+            item(key = "m3gs-didnt-answer") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "$name didn't answer.",
+                        "Some sources didn't answer.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
                         modifier = Modifier.weight(1f)
                     )
                     androidx.compose.material3.TextButton(
-                        onClick = onRetry
-                    ) { Text("Retry") }
+                        onClick = {
+                            repeat(didntAnswerCount) { onRetry() }
+                        }
+                    ) { Text("Retry the ones that didn't answer") }
                 }
-            }
-        }
-        if (state.didntAnswerSources.isNotEmpty() && !state.searching) {
-            item(key = "m3gs-slow") {
-                Text(
-                    "Some sources didn't answer in time: " +
-                        state.didntAnswerSources.joinToString(", ") + ".",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        if (state.notReachedSources.isNotEmpty() && !state.searching) {
-            item(key = "m3gs-notreached") {
-                Text(
-                    "Not reached in this search: " +
-                        state.notReachedSources.joinToString(", ") + ".",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
         if (!state.searching && state.searched &&

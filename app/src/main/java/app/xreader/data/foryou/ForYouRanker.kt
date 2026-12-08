@@ -62,7 +62,12 @@ data class RankedPool(
     val bestMatch: PoolBook? = null,
     /** Display names of the tags the best match matched. */
     val bestMatchTags: List<String> = emptyList(),
-    val rowsByTag: List<TagRow> = emptyList()
+    val rowsByTag: List<TagRow> = emptyList(),
+    /** Code 141 (2b): true ONLY for the never-empty fallback
+     * ranking (no taste match, candidates present) — the page
+     * words its pool line from this, and the hero claims no
+     * tag reason for a fallback pool. */
+    val fallback: Boolean = false
 )
 
 /**
@@ -111,13 +116,103 @@ object ForYouRanker {
 
     /** C-19's order: the source's own remote identity first
      * (full triple, then the twin-proof site key), WorkMatcher
-     * (title AND author) only as the cross-source fallback. */
+     * (title AND author) only as the cross-source fallback.
+     *
+     * Code 141 (C10): the cross-source fallback is
+     * strengthened for differing NON-BLANK authors (sameWork
+     * already treats a blank author as compatible; its hole
+     * was variant author strings). After the identity checks,
+     * a candidate is library when its normalised title is
+     * NON-EMPTY and equals a library work's normalised title
+     * AND the authors are compatible: sameWork's author test
+     * (blank or equal), OR author token-set equality
+     * (order-insensitive — "smith john" ≡ "john smith"), OR
+     * containment of one normalised author in the other when
+     * the shorter is ≥ 4 chars (the "li" ⊄ "lin wei" guard).
+     * The non-empty title guard keeps two distinct CJK works
+     * from colliding on the shared "" normalisation. */
     fun isInLibrary(book: PoolBook, library: LibraryIndex): Boolean {
         if (book.identityKey in library.identityKeys) return true
         if (book.siteKey in library.siteKeys) return true
+        if (library.works.any { (title, author) ->
+                WorkMatcher.sameWork(
+                    book.title, book.author.orEmpty(), title, author
+                )
+            }
+        ) {
+            return true
+        }
+        val candidateTitle = WorkMatcher.normaliseTitle(book.title)
+        if (candidateTitle.isEmpty()) return false
+        val candidateAuthor =
+            WorkMatcher.normaliseAuthor(book.author.orEmpty())
         return library.works.any { (title, author) ->
-            WorkMatcher.sameWork(
-                book.title, book.author.orEmpty(), title, author
+            if (WorkMatcher.normaliseTitle(title) != candidateTitle) {
+                false
+            } else {
+                val libraryAuthor = WorkMatcher.normaliseAuthor(author)
+                authorsCompatible(candidateAuthor, libraryAuthor)
+            }
+        }
+    }
+
+    /** Code 141 (C10): author compatibility beyond sameWork's
+     * blank-or-equal test — token-set equality, or containment
+     * with the ≥ 4-char shorter-side guard. Both inputs are
+     * already normalised ([WorkMatcher.normaliseAuthor]). */
+    private fun authorsCompatible(a: String, b: String): Boolean {
+        if (a.isEmpty() || b.isEmpty() || a == b) return true
+        val aTokens = a.split(" ").filter { it.isNotEmpty() }.toSet()
+        val bTokens = b.split(" ").filter { it.isNotEmpty() }.toSet()
+        if (aTokens.isNotEmpty() && aTokens == bTokens) return true
+        val shorter = minOf(a.length, b.length)
+        return shorter >= 4 && (a.contains(b) || b.contains(a))
+    }
+
+    /**
+     * Code 141 (C11): the display-time library exclusion, as a
+     * pure function of the pool and the library index — the
+     * Recommend state builder applies it to BOTH ranked pools
+     * so exclusion is a property of the state the page
+     * renders, not only of the rank call. Filters [bestMatch]
+     * and every row's books through [isInLibrary]; when the
+     * best match is excluded, the first surviving row book is
+     * promoted to bestMatch (its reason tags recomputed from
+     * its own matchedTags). Rows left empty are dropped.
+     * [RankedPool.poolSize] and [RankedPool.sourceCount] are
+     * pool statistics, not render lists — left untouched.
+     */
+    fun RankedPool.excludingLibrary(
+        library: LibraryIndex
+    ): RankedPool {
+        val filteredRows = rowsByTag
+            .map { row ->
+                row.copy(
+                    books = row.books.filter {
+                        !isInLibrary(it, library)
+                    }
+                )
+            }
+            .filter { it.books.isNotEmpty() }
+        val survivingBest = bestMatch?.takeIf {
+            !isInLibrary(it, library)
+        }
+        if (survivingBest != null) {
+            return copy(rowsByTag = filteredRows)
+        }
+        val promoted = filteredRows.firstOrNull()?.books?.firstOrNull()
+        return if (promoted == null) {
+            copy(
+                bestMatch = null,
+                bestMatchTags = emptyList(),
+                rowsByTag = filteredRows
+            )
+        } else {
+            copy(
+                bestMatch = promoted,
+                bestMatchTags = promoted.matchedTags
+                    .map { TagRegistry.displayFor(it) },
+                rowsByTag = filteredRows
             )
         }
     }
@@ -130,8 +225,11 @@ object ForYouRanker {
      * set (followed tags + tags of Reading/Completed books),
      * most-overlap first. [side] filters by the SOURCE's media
      * kind (Explore's Novels | Manga switch); null = both.
-     * Books with no tag evidence stay in the pool count but
-     * cannot rank — nothing is invented for them.
+     * Code 141 (2b): when the taste ranking yields no best
+     * match (empty taste, or no candidate's tags intersect
+     * it) the side falls back to [fallbackPool] — books with
+     * no tag evidence rank there by source interleave, with
+     * no tag reason invented for them.
      */
     fun rank(
         snapshots: List<SourceSnapshot>,
@@ -161,13 +259,15 @@ object ForYouRanker {
             }
             .distinctBy { it.siteKey }
             .filter { !isInLibrary(it, library) }
+        val poolSize = candidates.size
+        val sourceCount = candidates
+            .map { it.extensionId to it.sourceId }
+            .distinct().size
         if (taste.isEmpty()) {
-            return RankedPool(
-                poolSize = candidates.size,
-                sourceCount = candidates
-                    .map { it.extensionId to it.sourceId }
-                    .distinct().size
-            )
+            // Code 141 (2b): no taste is no longer an empty
+            // page — the fallback ranking carries the side
+            // whenever candidates exist.
+            return fallbackPool(candidates, poolSize, sourceCount)
         }
         val ranked = candidates
             .map { it.withMatches(taste) }
@@ -190,16 +290,77 @@ object ForYouRanker {
             .filter { it.books.isNotEmpty() }
             .sortedByDescending { it.books.size }
         val best = ranked.firstOrNull()
+        if (best == null) {
+            // Code 141 (2b): taste exists but no candidate
+            // matched it — the side still renders, from the
+            // fallback ranking, whenever candidates exist.
+            return fallbackPool(candidates, poolSize, sourceCount)
+        }
         return RankedPool(
-            poolSize = candidates.size,
-            sourceCount = candidates
-                .map { it.extensionId to it.sourceId }
-                .distinct().size,
+            poolSize = poolSize,
+            sourceCount = sourceCount,
             bestMatch = best,
-            bestMatchTags = best?.matchedTags
-                ?.map { TagRegistry.displayFor(it) }
-                ?: emptyList(),
+            bestMatchTags = best.matchedTags
+                .map { TagRegistry.displayFor(it) },
             rowsByTag = rows
+        )
+    }
+
+    /**
+     * Code 141 (2b): the never-empty fallback ranking. Order:
+     * candidates interleaved round-robin across sources
+     * (sources ordered by sourceName, each source's books by
+     * title) so one source cannot fill the row; deterministic
+     * for a given candidate set. The result is ONE row
+     * ("From your sources") carrying the top [MAX_PER_ROW]
+     * candidates in fallback order, the first of them as the
+     * best match, NO tag reason claimed (bestMatchTags empty),
+     * and [RankedPool.fallback] set — the only place it is.
+     * With no candidates the pool is honestly empty and
+     * fallback stays false.
+     */
+    private fun fallbackPool(
+        candidates: List<PoolBook>,
+        poolSize: Int,
+        sourceCount: Int
+    ): RankedPool {
+        if (candidates.isEmpty()) {
+            return RankedPool(
+                poolSize = poolSize,
+                sourceCount = sourceCount
+            )
+        }
+        val bySource = candidates
+            .groupBy { it.sourceName }
+            .entries
+            .sortedBy { it.key.lowercase() }
+            .map { (_, books) ->
+                ArrayDeque(
+                    books.sortedBy { it.title.lowercase() }
+                )
+            }
+        val ordered = ArrayList<PoolBook>(candidates.size)
+        var remaining = candidates.size
+        while (remaining > 0) {
+            for (queue in bySource) {
+                val next = queue.removeFirstOrNull() ?: continue
+                ordered += next
+                remaining--
+            }
+        }
+        return RankedPool(
+            poolSize = poolSize,
+            sourceCount = sourceCount,
+            bestMatch = ordered.first(),
+            bestMatchTags = emptyList(),
+            rowsByTag = listOf(
+                TagRow(
+                    slug = "",
+                    display = "From your sources",
+                    books = ordered.take(MAX_PER_ROW)
+                )
+            ),
+            fallback = true
         )
     }
 

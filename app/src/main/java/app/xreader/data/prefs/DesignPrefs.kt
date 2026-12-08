@@ -91,6 +91,17 @@ enum class M3TabLabels { ALWAYS, SELECTED_ONLY, ICONS_ONLY }
  * classes; Bar/Rail pin one form at every width. */
 enum class M3NavForm { AUTO, BAR, RAIL }
 
+/** Code 141 (Item 1c): the phone bar's form in the Material 3
+ * design — the restored floating pill (the code-138 form,
+ * default) or the same pill-row docked in the layout flow. */
+enum class M3BarStyle { FLOATING_PILL, DOCKED_BAR }
+
+/** Code 141 (Item 1c): where the picked item's pill ground
+ * comes from — the colour scheme's primary, or a colour the
+ * user picked for the pill alone (kept in this face's own
+ * store, read only by this face's shell). */
+enum class M3PillColourMode { THEME, CUSTOM }
+
 /** The reader's chrome form in the M3 design (§2.6 R28): the
  * floating toolbar is the default; top-and-bottom bars is the
  * docked alternative (addendum A2). */
@@ -174,6 +185,14 @@ data class DesignState(
     // Navigation (§2.11).
     val tabLabels: M3TabLabels = M3TabLabels.ALWAYS,
     val navForm: M3NavForm = M3NavForm.AUTO,
+    // Code 141 (Item 1c): the restored phone bar's own knobs.
+    val m3BarStyle: M3BarStyle = M3BarStyle.FLOATING_PILL,
+    val m3PillColourMode: M3PillColourMode = M3PillColourMode.THEME,
+    /** The custom pill ground (ARGB), or 0 when none has been
+     * picked yet — the picker then starts from the scheme's
+     * primary. Validated opaque-only via
+     * [DesignValidation.seedOrNull], like the seed. */
+    val m3PillColourArgb: Long = 0,
     // Library (§2.11 + M1).
     val libraryContinueRail: Boolean = true,
     val libraryProgressOnCovers: Boolean = true,
@@ -317,6 +336,13 @@ class DesignPrefs(
         navForm = DesignValidation.enumOr(
             this[KEY_NAV_FORM], M3NavForm.values(), M3NavForm.AUTO
         ),
+        m3BarStyle = DesignValidation.enumOr(
+            this[KEY_BAR_STYLE], M3BarStyle.values(), M3BarStyle.FLOATING_PILL
+        ),
+        m3PillColourMode = DesignValidation.enumOr(
+            this[KEY_PILL_COLOUR_MODE], M3PillColourMode.values(), M3PillColourMode.THEME
+        ),
+        m3PillColourArgb = DesignValidation.seedOrNull(this[KEY_PILL_COLOUR]) ?: 0L,
         libraryContinueRail = this[KEY_LIB_CONTINUE] ?: true,
         libraryProgressOnCovers = this[KEY_LIB_PROGRESS] ?: true,
         libraryFilterRow = this[KEY_LIB_FILTERS] ?: true,
@@ -476,6 +502,19 @@ class DesignPrefs(
     suspend fun setNavForm(value: M3NavForm) =
         store.edit { it[KEY_NAV_FORM] = value.name }
 
+    suspend fun setM3BarStyle(value: M3BarStyle) =
+        store.edit { it[KEY_BAR_STYLE] = value.name }
+
+    suspend fun setM3PillColourMode(value: M3PillColourMode) =
+        store.edit { it[KEY_PILL_COLOUR_MODE] = value.name }
+
+    /** Code 141 (Item 1c): the custom pill ground — honoured
+     * only as a real opaque colour, like the seed. */
+    suspend fun setM3PillColour(argb: Long) {
+        val clean = DesignValidation.seedOrNull(argb) ?: return
+        store.edit { it[KEY_PILL_COLOUR] = clean }
+    }
+
     suspend fun setLibraryContinueRail(value: Boolean) =
         store.edit { it[KEY_LIB_CONTINUE] = value }
 
@@ -597,6 +636,9 @@ class DesignPrefs(
         val KEY_BOOK_COVER = booleanPreferencesKey("design.m3.bookPageCoverColour")
         val KEY_TAB_LABELS = stringPreferencesKey("design.m3.tabLabels")
         val KEY_NAV_FORM = stringPreferencesKey("design.m3.navForm")
+        val KEY_BAR_STYLE = stringPreferencesKey("design.m3.barStyle")
+        val KEY_PILL_COLOUR_MODE = stringPreferencesKey("design.m3.pillColourMode")
+        val KEY_PILL_COLOUR = longPreferencesKey("design.m3.pillColourArgb")
         val KEY_LIB_CONTINUE = booleanPreferencesKey("design.m3.libraryContinueRail")
         val KEY_LIB_PROGRESS = booleanPreferencesKey("design.m3.libraryProgressOnCovers")
         val KEY_LIB_FILTERS = booleanPreferencesKey("design.m3.libraryFilterRow")

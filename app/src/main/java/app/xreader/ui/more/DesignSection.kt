@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -48,7 +49,9 @@ import app.xreader.data.prefs.M3HistoryGrouping
 import app.xreader.data.prefs.M3LibraryTab
 import app.xreader.data.prefs.M3ListView
 import app.xreader.data.prefs.M3MotionChoice
+import app.xreader.data.prefs.M3BarStyle
 import app.xreader.data.prefs.M3NavForm
+import app.xreader.data.prefs.M3PillColourMode
 import app.xreader.data.prefs.M3RepoSort
 import app.xreader.data.prefs.M3TabLabels
 import app.xreader.data.prefs.M3ThemeMode
@@ -312,6 +315,9 @@ fun M3CustomisePage(
     val repairCount by viewModel.repairCount.collectAsState()
     var confirmReset by remember { mutableStateOf(false) }
     var confirmLegacy by remember { mutableStateOf(false) }
+    // Code 141 (Item 1c): the pill-colour wheel for the
+    // Navigation page's "Selected colour" row.
+    var pillWheelOpen by remember { mutableStateOf(false) }
     val legacyNote by viewModel.legacyClearNote.collectAsState()
     // The open focused page's door id, or null for the hub.
     var openDoor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -429,6 +435,11 @@ fun M3CustomisePage(
                                 M3TabLabels.ALWAYS -> "Always"
                                 M3TabLabels.SELECTED_ONLY -> "Selected only"
                                 M3TabLabels.ICONS_ONLY -> "Icons only"
+                            } to true,
+                            " · Bar: " to false,
+                            when (design.m3BarStyle) {
+                                M3BarStyle.FLOATING_PILL -> "Floating pill"
+                                M3BarStyle.DOCKED_BAR -> "Docked bar"
                             } to true,
                         ),
                         onClick = { openDoor = "navigation" }
@@ -780,7 +791,10 @@ fun M3CustomisePage(
                     // anywhere.
                     // Code 140 (Item 1b): the bar is the stock
                     // Material 3 component, so this page carries
-                    // only this face's own knobs.
+                    // only this face's own knobs. Code 141
+                    // (Item 1c): the restored pill bar brings
+                    // its own Bar style + Selected colour rows
+                    // below — still this face's own knobs only.
                     M3SettingsGroup("Navigation")
                     M3GroupCard {
                         M3SegmentedRow(
@@ -829,12 +843,74 @@ fun M3CustomisePage(
                         Text(
                             "On wide screens: Auto follows the " +
                                 "width, Bar keeps the bottom bar, " +
-                                "Rail pins the side rail.",
+                                "Rail pins the side rail. On a " +
+                                "phone, the Bar style below picks " +
+                                "the bar's form.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp)
                         )
+                        // Code 141 (Item 1c): the restored
+                        // phone bar's own controls — its form
+                        // and its picked pill's colour, in this
+                        // face's own DesignPrefs store.
+                        M3SegmentedRow(
+                            label = "Bar style",
+                            options = listOf(
+                                M3BarStyle.FLOATING_PILL to
+                                    "Floating pill",
+                                M3BarStyle.DOCKED_BAR to "Docked bar"
+                            ),
+                            selected = design.m3BarStyle,
+                            onPick = viewModel::setM3BarStyle
+                        )
+                        M3SegmentedRow(
+                            label = "Selected colour",
+                            options = listOf(
+                                M3PillColourMode.THEME to "Theme",
+                                M3PillColourMode.CUSTOM to "Custom…"
+                            ),
+                            selected = design.m3PillColourMode,
+                            onPick = { mode ->
+                                if (mode == M3PillColourMode.CUSTOM) {
+                                    pillWheelOpen = true
+                                } else {
+                                    viewModel.setM3PillColourMode(mode)
+                                }
+                            }
+                        )
+                        Text(
+                            "The colour of the picked tab's " +
+                                "pill. Custom colours only the " +
+                                "bar — nothing else recolours.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        if (pillWheelOpen) {
+                            app.xreader.ui.common
+                                .ColourWheelPickerDialog(
+                                    title = "Selected colour",
+                                    initialArgb =
+                                        if (design.m3PillColourArgb != 0L) {
+                                            design.m3PillColourArgb
+                                        } else {
+                                            MaterialTheme.colorScheme
+                                                .primary.toArgb()
+                                                .toLong() and 0xFFFFFFFFL
+                                        },
+                                    onDismiss = { pillWheelOpen = false },
+                                    onPick = { argb ->
+                                        viewModel.setM3PillColour(argb)
+                                        viewModel.setM3PillColourMode(
+                                            M3PillColourMode.CUSTOM
+                                        )
+                                        pillWheelOpen = false
+                                    }
+                                )
+                        }
                     }
                     Spacer(Modifier.height(16.dp))
                 }

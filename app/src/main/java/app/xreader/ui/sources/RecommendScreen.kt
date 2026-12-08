@@ -10,15 +10,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -66,10 +71,9 @@ import java.io.File
  *    automatically as each source lands. The pool's start
  *    trigger lives HERE now — this page becoming visible
  *    calls [SourcesViewModel.onRecommendVisible].
- *  - Tags/categories are a COMPACT door (one line + one
- *    button opening the picker sheet — [ForYouTagDoor]);
- *    the resting page is never the rejected chip wall, and
- *    the no-taste state is that one line plus the door.
+ *  - Tags/categories live behind the header's tags icon
+ *    (code 141: the picker sheet — [TagPickerSheet]); the
+ *    resting page is never the rejected chip wall.
  *  - Search ON the page: the all-sources catalogue search
  *    (GlobalSearchViewModel — the same machinery Explore's
  *    field drives, chosen because it is the tree's only
@@ -90,17 +94,32 @@ import java.io.File
  * by the shared Novels | Manga switch (MediaKindSwitch,
  * LibrarySplit labels with the sides' pool counts) — the
  * page's OWN rememberSaveable side, defaulting to Novels,
- * never writing the Library's librarySide pref. The layout
- * is pinned: title → search field → tag door + failed-sources
- * line (non-search state only) → the switch (ALWAYS visible,
- * including while search is active) → the selected side's
- * content. Search results are filtered by the selected side
- * too (content hits ride Novels). The Manga side is powered
- * by AniList (Item 2b, AniListMangaService) with the
- * source-pool manga area — as amended by 2c — as its
- * fallback. The switch's indicator styling on this shared
- * page is intended in both faces: it is the same control
- * the Library and Explore already show.
+ * never writing the Library's librarySide pref. Search
+ * results are filtered by the selected side too (content
+ * hits ride Novels). The Manga side is powered by AniList
+ * (Item 2b, AniListMangaService) with the source-pool manga
+ * area — as amended by 2c — as its fallback. The switch's
+ * indicator styling on this shared page is intended in
+ * both faces: it is the same control the Library and
+ * Explore already show.
+ *
+ * Code 141 (Item 2, Kaiw rebuild): the page stack is now
+ * (1) a slim 48dp header row — "Recommend", a spinner chip
+ * ("Getting started") while the pool fills or hasn't
+ * started, a search ICON (tapping it expands the search
+ * field in place of the header row; the search machinery
+ * below the header is unchanged) and a tags ICON opening
+ * [TagPickerSheet]; (2) ONE pool line — the page's only
+ * status text, carrying the partial-failure case as one
+ * nameless sentence (per-source names never render; they
+ * are recorded to DiagnosticLog at their producers);
+ * (3) the MediaKindSwitch AS-IS, counts in its labels;
+ * (4) the selected side's content — novels from
+ * [ForYouArea] (hero + tag/fallback rows), manga from the
+ * AniList area (first pick as hero, rest in the grid) or
+ * the pool area. Neither side can sit empty while its pool
+ * has candidates (2b fallback ranking; 2c AniList trending
+ * for the no-seed case).
  */
 @Composable
 fun RecommendScreen(
@@ -155,6 +174,14 @@ fun RecommendScreen(
             designState.motionChoice ==
             app.xreader.data.prefs.M3MotionChoice.REDUCED)
 
+    // Code 141 (2a): the Kaiw stack's doors — search rests
+    // as an ICON in the slim header row and expands its
+    // field in place of that row; the tags icon opens the
+    // TagPickerSheet (the old ForYouTagDoor's resting
+    // paragraph + button are gone from the page).
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var tagPickerOpen by rememberSaveable { mutableStateOf(false) }
+
     Column(
         modifier
             .fillMaxSize()
@@ -165,105 +192,153 @@ fun RecommendScreen(
                 top = 16.dp
             )
     ) {
-        Text(
-            "Recommend",
-            style = if (editorial) {
-                MaterialTheme.typography.headlineLarge
-            } else {
-                MaterialTheme.typography.headlineMedium
-            }
-        )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = searchState.query,
-            onValueChange = { searchViewModel.setQuery(it) },
-            label = { Text("Search all your sources") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            leadingIcon = {
-                Icon(Icons.Filled.Search, contentDescription = null)
-            },
-            trailingIcon = {
-                if (searchState.query.isNotBlank() ||
-                    searchState.searched
-                ) {
-                    TextButton(
-                        onClick = { searchViewModel.clearSearch() }
-                    ) { Text("Clear") }
-                }
-            },
-            keyboardOptions = KeyboardOptions(
-                imeAction = ImeAction.Search
-            ),
-            keyboardActions = KeyboardActions(
-                onSearch = { searchViewModel.search() }
+        if (searchExpanded) {
+            OutlinedTextField(
+                value = searchState.query,
+                onValueChange = { searchViewModel.setQuery(it) },
+                label = { Text("Search all your sources") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (searchState.query.isNotBlank() ||
+                        searchState.searched
+                    ) {
+                        TextButton(
+                            onClick = {
+                                searchViewModel.clearSearch()
+                                searchExpanded = false
+                            }
+                        ) { Text("Clear") }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Search
+                ),
+                keyboardActions = KeyboardActions(
+                    onSearch = { searchViewModel.search() }
+                )
             )
-        )
-        if (searchState.searching) {
-            Spacer(Modifier.height(8.dp))
+            if (searchState.searching) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        SearchProgressLine.text(
+                            done = searchState.progressDone,
+                            total = searchState.progressTotal,
+                            searchingLibrary = searchState.searchingLibrary
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = { searchViewModel.cancelSearch() }
+                    ) { Text("Cancel") }
+                }
+                LinearProgressIndicator(
+                    progress = {
+                        SearchProgressLine.fraction(
+                            searchState.progressDone,
+                            searchState.progressTotal
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            // ── (1) Slim header row (48dp): the title, the
+            // spinner chip while the pool fills (Kaiw's
+            // "Getting started" pill pattern — the header
+            // chip covers loading; no text block stands in
+            // for content), then the search and tags icons.
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    SearchProgressLine.text(
-                        done = searchState.progressDone,
-                        total = searchState.progressTotal,
-                        searchingLibrary = searchState.searchingLibrary
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant,
+                    "Recommend",
+                    style = if (editorial) {
+                        MaterialTheme.typography.headlineLarge
+                    } else {
+                        MaterialTheme.typography.headlineMedium
+                    },
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(
-                    onClick = { searchViewModel.cancelSearch() }
-                ) { Text("Cancel") }
-            }
-            LinearProgressIndicator(
-                progress = {
-                    SearchProgressLine.fraction(
-                        searchState.progressDone,
-                        searchState.progressTotal
+                if (forYouState.fillingIn || !forYouState.started) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
                     )
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Getting started",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(onClick = { searchExpanded = true }) {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = "Search"
+                    )
+                }
+                IconButton(onClick = { tagPickerOpen = true }) {
+                    Icon(
+                        Icons.Filled.Label,
+                        contentDescription = "Tags you follow"
+                    )
+                }
+            }
         }
-        // ── Pinned layout (code 140, 2a): the tag door +
-        // failed-sources line sit ABOVE the switch in the
-        // non-search state only, exactly as they behaved
-        // before; the switch itself is ALWAYS visible,
-        // including while search is active.
+        // ── (2) The pool line (~20dp, bodySmall): the page's
+        // ONLY status text. Code 141 (C6): N is the novels
+        // poolSize on the Novels side; on the Manga side it
+        // is the AniList pick count while AniList picks show,
+        // else the manga poolSize. A partial failure takes
+        // this line's slot with the ONE nameless sentence
+        // when the side would otherwise show the plain pool
+        // line — per-source names never render (2d/C9).
         if (!searchActive) {
-            Spacer(Modifier.height(16.dp))
-            // ── The compact tag door: the no-taste state
-            // is this one line + the picker affordance,
-            // and with taste it stays the page's only
-            // resting tag surface.
-            ForYouTagDoor(
-                state = forYouState,
-                onSetTagFollowed = { slug, followed ->
-                    viewModel.setForYouTagFollowed(
-                        slug, followed
-                    )
-                },
-                editorial = editorial
-            )
-            if (forYouState.failedSources.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Couldn't reach " +
-                        forYouState.failedSources
-                            .joinToString(", ") +
-                        " this time — showing what " +
-                        "your other sources offered.",
-                    style = MaterialTheme.typography
-                        .bodySmall,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant
-                )
+            Spacer(Modifier.height(4.dp))
+            val aniListShowing = side == MediaKind.MANGA &&
+                forYouState.aniListManga.status ==
+                AniListMangaStatus.READY &&
+                forYouState.aniListManga.picks.isNotEmpty()
+            val plainPoolLine = when {
+                side == MediaKind.TEXT ->
+                    "From your sources · " +
+                        "${forYouState.novels.poolSize} novels"
+                aniListShowing -> null
+                else ->
+                    "From your sources · " +
+                        "${forYouState.manga.poolSize} manga"
             }
+            Text(
+                if (forYouState.failedSources.isNotEmpty() &&
+                    plainPoolLine != null
+                ) {
+                    "Some sources didn't answer — showing " +
+                        "what the rest offered."
+                } else if (plainPoolLine != null) {
+                    plainPoolLine
+                } else {
+                    "From AniList, on your sources · " +
+                        "${forYouState.aniListManga.picks.size} manga"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Spacer(Modifier.height(16.dp))
         MediaKindSwitch(
@@ -296,16 +371,6 @@ fun RecommendScreen(
                     coverFile = coverFile,
                     side = side
                 )
-            } else if (!forYouState.started) {
-                item(key = "recommend-loading") {
-                    Text(
-                        "Reading your sources' lists…",
-                        style = MaterialTheme.typography
-                            .bodyMedium,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
-                    )
-                }
             } else if (side == MediaKind.TEXT) {
                 // ── Novels side: its own ranking only.
                 item(key = "recommend-novels") {
@@ -334,18 +399,29 @@ fun RecommendScreen(
             }
         }
     }
+    if (tagPickerOpen) {
+        TagPickerSheet(
+            state = forYouState,
+            onSetTagFollowed = { slug, followed ->
+                viewModel.setForYouTagFollowed(slug, followed)
+            },
+            onDismiss = { tagPickerOpen = false }
+        )
+    }
 }
 
 /**
- * Code 140 (2b): the Manga side's content, by AniList state.
- * Ready with picks → the AniList list alone; Loading → one
- * quiet line with the "Still filling in…" label; Failed /
- * Ready-but-empty → their one plain line above the
- * source-pool manga area (as amended by 2c); NoTaste (and
- * the pre-trigger Idle) → the pool area only, no extra line.
- * The pool area's own "Still filling in…" label is driven
- * by the pool's fillingIn; in AniList Loading the label
- * rides the AniList header instead — never both.
+ * Code 141 (2a/C6): the Manga side's content, by AniList
+ * state. Ready with picks → the AniList area alone (first
+ * pick as hero, the rest in the chunked-3 grid). Loading →
+ * the source-pool area renders beneath the pool line with
+ * its own filling label (no "Looking for manga picks…"
+ * text block). Failed / Ready-but-empty (incl. a trending
+ * fetch that matched nothing) / NoTaste / Idle → the pool
+ * area alone under the pool line — the 140 status
+ * paragraphs ("AniList couldn't be reached…", "AniList's
+ * picks aren't on your sources…") are deleted; the pool
+ * line carries the side's whole narration.
  */
 private fun LazyListScope.recommendMangaSide(
     forYouState: ForYouUiState,
@@ -354,69 +430,23 @@ private fun LazyListScope.recommendMangaSide(
 ) {
     val aniList = forYouState.aniListManga
     when (aniList.status) {
-        AniListMangaStatus.LOADING -> {
-            item(key = "recommend-manga-anilist-loading") {
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Manga",
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            "Still filling in…",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Looking for manga picks…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
-                    )
-                }
-            }
-        }
         AniListMangaStatus.READY -> {
             if (aniList.picks.isNotEmpty()) {
                 item(key = "recommend-manga-anilist") {
                     AniListPicksArea(
                         picks = aniList.picks,
+                        editorial = editorial,
                         onOpenBook = {
                             viewModel.openForYouBook(it)
                         }
                     )
                 }
             } else {
-                item(key = "recommend-manga-anilist-empty") {
-                    Text(
-                        "AniList's picks aren't on your " +
-                            "sources — showing your sources' " +
-                            "picks instead.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
-                    )
-                }
                 mangaPoolAreaItem(forYouState, viewModel, editorial)
             }
         }
-        AniListMangaStatus.FAILED -> {
-            item(key = "recommend-manga-anilist-failed") {
-                Text(
-                    "AniList couldn't be reached — showing " +
-                        "your sources' picks instead.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant
-                )
-            }
-            mangaPoolAreaItem(forYouState, viewModel, editorial)
-        }
+        AniListMangaStatus.LOADING,
+        AniListMangaStatus.FAILED,
         AniListMangaStatus.NO_TASTE,
         AniListMangaStatus.IDLE -> {
             mangaPoolAreaItem(forYouState, viewModel, editorial)
@@ -444,7 +474,8 @@ private fun LazyListScope.mangaPoolAreaItem(
 }
 
 /**
- * The AniList picks area: the plain heading, then the picks
+ * The AniList picks area: the plain heading, the FIRST pick
+ * as the hero card (code 141, C6), then the remaining picks
  * as chunked-3 poster rows (the recommendLibraryRows shape)
  * inside this one item — cover/title from the MATCHED
  * SOURCE's book (the PoolBook itself), the source name as
@@ -454,6 +485,7 @@ private fun LazyListScope.mangaPoolAreaItem(
 @Composable
 private fun AniListPicksArea(
     picks: List<PoolBook>,
+    editorial: Boolean,
     onOpenBook: (PoolBook) -> Unit
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -462,7 +494,22 @@ private fun AniListPicksArea(
             style = MaterialTheme.typography.titleLarge
         )
         Spacer(Modifier.height(10.dp))
-        picks.chunked(3).forEach { rowBooks ->
+        // Code 141 (C6): the FIRST pick is the hero, in the
+        // shared BestMatchCard shape (made public in
+        // ForYouSection.kt for this — the smaller diff than
+        // replicating the card here), with the AniList
+        // reason line and no tags line. The remaining picks
+        // keep the chunked-3 poster grid below it.
+        val hero = picks.first()
+        BestMatchCard(
+            book = hero,
+            reasonTags = emptyList(),
+            editorial = editorial,
+            onClick = { onOpenBook(hero) },
+            reasonText = "AniList · matched to your sources"
+        )
+        Spacer(Modifier.height(12.dp))
+        picks.drop(1).chunked(3).forEach { rowBooks ->
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -617,15 +664,10 @@ private fun LazyListScope.recommendSearchResults(
     if (!searchState.searching && searchState.searched && sideEmpty) {
         item(key = "rec-gs-empty") {
             Text(
-                "Nothing found for “${searchState.query}”." +
-                    if (searchState.failedSources.isNotEmpty()) {
-                        " These sources couldn't be searched: " +
-                            searchState.failedSources
-                                .joinToString(", ") + "."
-                    } else {
-                        " Try a different word, or check the " +
-                            "spelling."
-                    },
+                // Code 141 (2d): the failed-source names clause
+                // is deleted — per-source names never render.
+                "Nothing found for “${searchState.query}”. " +
+                    "Try a different word, or check the spelling.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -402,18 +402,29 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         ForYouUiState(
             started = progress.started,
             hasTaste = taste.isNotEmpty(),
-            novels = app.xreader.data.foryou.ForYouRanker.rank(
-                snapshots = snapshots,
-                taste = taste,
-                library = libraryIndex,
-                side = app.xreader.data.extension.MediaKind.TEXT
-            ),
-            manga = app.xreader.data.foryou.ForYouRanker.rank(
-                snapshots = snapshots,
-                taste = taste,
-                library = libraryIndex,
-                side = app.xreader.data.extension.MediaKind.MANGA
-            ),
+            // Code 141 (C11): BOTH ranked pools pass through
+            // the pure display-time exclusion
+            // (RankedPool.excludingLibrary) before the state
+            // is built — exclusion is a property of the state
+            // the page renders, not only of the rank call.
+            // (AniList picks keep their own display-time
+            // isInLibrary filter below.)
+            novels = with(app.xreader.data.foryou.ForYouRanker) {
+                rank(
+                    snapshots = snapshots,
+                    taste = taste,
+                    library = libraryIndex,
+                    side = app.xreader.data.extension.MediaKind.TEXT
+                ).excludingLibrary(libraryIndex)
+            },
+            manga = with(app.xreader.data.foryou.ForYouRanker) {
+                rank(
+                    snapshots = snapshots,
+                    taste = taste,
+                    library = libraryIndex,
+                    side = app.xreader.data.extension.MediaKind.MANGA
+                ).excludingLibrary(libraryIndex)
+            },
             // Code 140 (2c): the pool's per-snapshot label
             // lines are gone — the areas no longer label the pool with source
             // names or fetch times. What remains is the

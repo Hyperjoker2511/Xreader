@@ -817,15 +817,13 @@ fun SourcesScreen(
                 ) {
                     item {
                         Text(
-                            "Nothing found for “${searchState.query}”." +
-                                if (searchState.failedSources.isNotEmpty()) {
-                                    " These sources couldn't be searched: " +
-                                        searchState.failedSources
-                                            .joinToString(", ") + "."
-                                } else {
-                                    " Try a different word, or check " +
-                                        "the spelling."
-                                },
+                            // Code 141 (C9): per-source names
+                            // never render as page text — the
+                            // empty state is the plain sentence,
+                            // with no failed-source names clause.
+                            "Nothing found for “${searchState.query}”. " +
+                                "Try a different word, or check " +
+                                "the spelling.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant
@@ -837,9 +835,9 @@ fun SourcesScreen(
                 ) {
                     item {
                         Text(
-                            "These sources couldn't be searched: " +
-                                searchState.failedSources
-                                    .joinToString(", ") + ".",
+                            // Code 141 (C9): the nameless line
+                            // pattern — no per-source names.
+                            "Some sources didn't answer.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant
@@ -854,9 +852,12 @@ fun SourcesScreen(
                 ) {
                     item {
                         Text(
-                            "Some sources didn't answer in time: " +
-                                searchState.didntAnswerSources
-                                    .joinToString(", ") + ".",
+                            // Code 141 (C9): the distinction
+                            // stays, the names go — per-source
+                            // names never render as page text;
+                            // they are recorded in Diagnostics
+                            // at search completion.
+                            "Some sources didn't answer in time.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant
@@ -868,9 +869,8 @@ fun SourcesScreen(
                 ) {
                     item {
                         Text(
-                            "Not reached in this search: " +
-                                searchState.notReachedSources
-                                    .joinToString(", ") + ".",
+                            "Some sources weren't reached " +
+                                "in this search.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant

@@ -473,6 +473,18 @@ class CustomiseViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.designPrefs.setNavForm(value) }
     }
 
+    fun setM3BarStyle(value: app.xreader.data.prefs.M3BarStyle) {
+        viewModelScope.launch { container.designPrefs.setM3BarStyle(value) }
+    }
+
+    fun setM3PillColourMode(value: app.xreader.data.prefs.M3PillColourMode) {
+        viewModelScope.launch { container.designPrefs.setM3PillColourMode(value) }
+    }
+
+    fun setM3PillColour(argb: Long) {
+        viewModelScope.launch { container.designPrefs.setM3PillColour(argb) }
+    }
+
     fun setM3LibraryContinueRail(value: Boolean) {
         viewModelScope.launch { container.designPrefs.setLibraryContinueRail(value) }
     }
