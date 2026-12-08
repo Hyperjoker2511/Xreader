@@ -56,6 +56,7 @@ import app.xreader.data.prefs.M3TabLabels
 import app.xreader.data.prefs.M3ThemeMode
 import app.xreader.data.prefs.M3VocabSort
 import app.xreader.ui.common.ColourWheelPickerDialog
+import app.xreader.ui.common.NocturneChip
 import app.xreader.ui.common.NocturneSwitch
 import app.xreader.ui.theme.m3DarkTheme
 // Code 121 (R30): the Material 3 Customise page's imports.
@@ -124,6 +125,7 @@ import app.xreader.ui.common.ColourBarSelection
  * its surface under Material 3; under Nocturne none of them is
  * shown and no surface reads them.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DesignPageContent(
     state: DesignState,
@@ -167,6 +169,33 @@ fun DesignPageContent(
         checked = state.launchIntro,
         onChange = viewModel::setLaunchIntro
     )
+    // §D5 parity (owner Q6, both faces get the knob):
+    // catalogueColumns is the ONE design knob the two faces
+    // SHARE — the catalogue reads it under Nocturne too
+    // (SourceCatalogScreen), so Nocturne must expose it too;
+    // until now only the M3 Explore group did, leaving a
+    // Nocturne user no door to it. It stands here on the
+    // Design page (the Nocturne hub has no Explore door),
+    // in this hub's own chip-row idiom — a label plus a
+    // wrapping NocturneChip row, as on every other Nocturne
+    // hub page — wired to the SAME setter and the SAME
+    // DesignState field the M3 row uses. No new prefs key.
+    Text("Catalogue posters", style = MaterialTheme.typography.bodyLarge)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        NocturneChip(
+            selected = state.catalogueColumns == M3CatalogueColumns.TWO,
+            onClick = { viewModel.setM3CatalogueColumns(M3CatalogueColumns.TWO) },
+            label = "Two"
+        )
+        NocturneChip(
+            selected = state.catalogueColumns == M3CatalogueColumns.THREE,
+            onClick = { viewModel.setM3CatalogueColumns(M3CatalogueColumns.THREE) },
+            label = "Three"
+        )
+    }
 }
 
 /** One design card on the Design page — the Colour theme
