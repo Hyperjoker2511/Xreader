@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -77,6 +78,10 @@ fun MoreScreen(
     onMigration: () -> Unit = {},
     onHistory: () -> Unit = {},
     onCustomise: () -> Unit = {},
+    /** Code 139 (B7): the Storage door — Storage moved out of
+     * Customise into Settings (this hub); the door opens the
+     * standalone "storage" destination. */
+    onStorage: () -> Unit = {},
     onVocab: () -> Unit = {},
     /** v1.3.5: the "Updates & about" section (check, switch,
      * links, app details) — its own door, nothing scattered. */
@@ -132,6 +137,7 @@ fun MoreScreen(
             artCount = artCount,
             onProfile = onProfile,
             onCustomise = onCustomise,
+            onStorage = onStorage,
             // Patch B (gap 51): the History door Nocturne's
             // hub has always carried — the shell already
             // passes onHistory to this screen; the M3 hub
@@ -234,6 +240,12 @@ fun MoreScreen(
                 title = "Customise",
                 subtitle = "Colours, glass, library layout, navigation, reader look, downloads",
                 onClick = onCustomise
+            ),
+            MeDoorData(
+                icon = Icons.Filled.Storage,
+                title = "Storage",
+                subtitle = "How much space Xreader uses, caches and automatic cleanup",
+                onClick = onStorage
             ),
             MeDoorData(
                 icon = Icons.AutoMirrored.Filled.MenuBook,
@@ -544,6 +556,7 @@ private fun M3MeHub(
     artCount: Int,
     onProfile: () -> Unit,
     onCustomise: () -> Unit,
+    onStorage: () -> Unit,
     onHistory: () -> Unit,
     onSync: () -> Unit,
     onProviders: () -> Unit,
@@ -664,6 +677,12 @@ private fun M3MeHub(
                     title = "Customise",
                     subtitle = "Design, colours, reader and the rest",
                     onClick = onCustomise
+                ),
+                MeDoorData(
+                    icon = Icons.Filled.Storage,
+                    title = "Storage",
+                    subtitle = "Sizes, caches and automatic cleanup",
+                    onClick = onStorage
                 ),
                 MeDoorData(
                     icon = Icons.Filled.History,

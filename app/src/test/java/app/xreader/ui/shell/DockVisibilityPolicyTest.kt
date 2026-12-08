@@ -14,10 +14,13 @@ import org.junit.Test
 class DockVisibilityPolicyTest {
 
     private val tabRoutes = listOf(
-        "library", "browse", "history", "downloads", "me"
+        "library", "recommend", "browse", "history", "downloads", "me"
     )
 
     private val settingsRoutes = listOf(
+        // Code 139 (owner-directed): "storage" joins this set —
+        // Storage moved from Customise into Settings (Me hub door).
+        "storage",
         "customise", "appearance", "profile", "providers", "sync",
         "migration", "more", "labs", "about",
         // Patch 11 (owner-directed): "terms" leaves this set —

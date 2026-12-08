@@ -168,20 +168,10 @@ fun SourcesScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val searchState by searchViewModel.state.collectAsStateWithLifecycle()
-    // D1 (Dec-7 update): the For You pool — Explore open starts
-    // the snapshot fill-in (Q8: the section below renders from
-    // snapshots and updates as sources land), and a poster's
-    // opened book routes like any book open from this tab.
-    val forYouState by viewModel.forYouState
-        .collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel) {
-        viewModel.onExploreVisible()
-    }
-    LaunchedEffect(viewModel) {
-        viewModel.forYouOpenedBook.collect { bookId ->
-            onOpenBook(bookId)
-        }
-    }
+    // Code 139 (Item 2): For You LEFT this page — the pool,
+    // its start trigger and its opened-book flow all live on
+    // the Recommend tab now (RecommendScreen). Explore is
+    // sources + search again, uncluttered.
     // Code 120 completion (§2.11 Explore + M1): the Material 3
     // design's Explore knobs. The landing side writes the SAME
     // remembered side switch the Library uses (the two tabs
@@ -351,11 +341,6 @@ fun SourcesScreen(
             opdsServers = opdsServers,
             ratingBadgeOf = { ext -> ratingBadgeOf(ext) },
             coverFile = coverFile,
-            forYouState = forYouState,
-            onOpenForYouBook = { viewModel.openForYouBook(it) },
-            onSetForYouTagFollowed = { slug, followed ->
-                viewModel.setForYouTagFollowed(slug, followed)
-            },
             onOpenSource = onOpenSource,
             onOpenExtension = onOpenExtension,
             onOpenOpdsServer = onOpenOpdsServer,
@@ -715,29 +700,6 @@ fun SourcesScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme
                             .onSurfaceVariant
-                    )
-                }
-            }
-
-            // ── D1: For You — the local pool, ranked ────────
-            // Under the search field, above the sources list:
-            // the header names the real pool ("From your
-            // sources · N books"), a BEST MATCH card leads,
-            // then "In your tags" poster rows. It renders
-            // from snapshots the moment Explore opens and
-            // fills in automatically as sources answer (Q8);
-            // while a search is on screen the results own the
-            // list and the section steps aside.
-            if (!searchActive) {
-                item(key = "for-you") {
-                    ForYouSection(
-                        state = forYouState,
-                        onOpenBook = { viewModel.openForYouBook(it) },
-                        onSetTagFollowed = { slug, followed ->
-                            viewModel.setForYouTagFollowed(
-                                slug, followed
-                            )
-                        }
                     )
                 }
             }
@@ -1639,12 +1601,7 @@ private fun EditorialExploreContent(
     onAddFromLink: () -> Unit,
     onOpenStore: () -> Unit,
     onOpenManageSources: () -> Unit,
-    onOpenMangaSources: () -> Unit,
-    /** D1: the For You pool state + its doors (the Editorial
-     * face renders the same section as Nocturne's list). */
-    forYouState: ForYouUiState,
-    onOpenForYouBook: (app.xreader.data.foryou.PoolBook) -> Unit,
-    onSetForYouTagFollowed: (String, Boolean) -> Unit
+    onOpenMangaSources: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     var query by remember { mutableStateOf(searchState.query) }
@@ -1941,21 +1898,6 @@ private fun EditorialExploreContent(
                             }
                         }
                     }
-                }
-            }
-            // ── D1: For You — the local pool, ranked ────────
-            // Same section as the Nocturne list carries, in
-            // this face's spacing: header naming the real
-            // pool, BEST MATCH, then the tag rows; the honest
-            // follow-tags door when there's no taste yet.
-            item(key = "paper-explore-foryou") {
-                Box(Modifier.padding(top = 16.dp)) {
-                    ForYouSection(
-                        state = forYouState,
-                        onOpenBook = onOpenForYouBook,
-                        onSetTagFollowed = onSetForYouTagFollowed,
-                        editorial = true
-                    )
                 }
             }
             // ── 11–15: the receipt banner (real pass summary) ──

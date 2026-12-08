@@ -20,11 +20,11 @@ class ShellNavTest {
         // "Explore" and Me is labelled "Profile"; routes below
         // are unchanged.
         assertEquals(
-            listOf("Library", "Explore", "History", "Downloads", "Profile"),
+            listOf("Library", "Recommend", "Explore", "History", "Downloads", "Profile"),
             Tab.entries.map { it.label }
         )
         assertEquals(
-            listOf("library", "browse", "history", "downloads", "me"),
+            listOf("library", "recommend", "browse", "history", "downloads", "me"),
             Tab.entries.map { it.route }
         )
     }

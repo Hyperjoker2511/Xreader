@@ -16,8 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -71,6 +69,26 @@ import app.xreader.ui.theme.LocalDockClearance
  *
  * Tab order, routes, labels and navigation behaviour are the
  * shared [Tab] system's — pinned by ShellNavTest, unchanged.
+ *
+ * Code 139 (B8) six-tab fit: this shell's forms are VERTICAL
+ * rails (NavigationRail at 600–839dp, WideNavigationRail at
+ * 840dp+) — the six tabs stack, so width is never the
+ * constraint: a rail item is the rail's own 80dp+ width with
+ * the label under (or beside, wide rail) the icon, and
+ * "Recommend" / "Downloads" at labelSmall (≈50dp) fit that
+ * width with room. Six items × ≈64dp of rail height ≈ 384dp
+ * also fits the shortest rail height these widths imply.
+ *
+ * Code 139 (B12): at phone widths the Editorial face's bar
+ * (EditorialShell's M3IndicatorBar) carries the shared
+ * travelling-indicator system in Material 3 materials. The
+ * rail forms keep the stock M3 rail items — a vertical
+ * rail has no horizontal travelling marker to port — but
+ * their selection indicator now animates on the aligned
+ * component MotionScheme (SharedMotionScheme, built from
+ * the shared MotionSpecs), and the rail's form / labels
+ * stay governed by this face's own M3NavForm / M3TabLabels
+ * knobs, as before.
  */
 @Composable
 internal fun M3RailShell(

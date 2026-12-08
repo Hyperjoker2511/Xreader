@@ -620,24 +620,32 @@ fun BookDetailScreen(
         // scroll index is the chapter's display position plus
         // the number of items the column emits before the first
         // chapter row — counted here from the same conditions
-        // that gate those items below (hero, CTA, the source
-        // banner, the progress card, Synopsis, the local
-        // Contents block, the Chapters header). When the target
-        // row is beyond the display window, the pending effect
-        // below first grows the window (the field's own handler
-        // already requested it), then scrolls once the row
-        // exists. An out-of-range entry sets no pending
-        // position at all: the page stays put.
-        val chapterRowPrefixCount = 2 +
-            (if (book.sourceType ==
-                app.xreader.data.db.SourceType.EXTENSION
-            ) 1 else 0) +
+        // that gate those items below. Code 139 (fix plan
+        // item 3, Goldfish B11): RECOMPUTED for the reordered
+        // page. The items ahead of the first chapter row are
+        // now: hero (1), the progress card when it renders (1),
+        // the slimmed cta item — Continue + Refresh only (1),
+        // the Chapters / For You tab bar (1), the synopsis (1),
+        // the local Contents block when present (header +
+        // rows), the legacy re-add offer when present (1), the
+        // Chapters header (1), and the filter-empty item when
+        // it renders (1). The source banner and the encoding
+        // door moved BELOW the chapter rows with the compact
+        // card, so the old EXTENSION +1 is gone (the old count
+        // also never counted the encoding door — a latent
+        // miscount for local TXT books that this order makes
+        // moot). When the target row is beyond the display
+        // window, the pending effect below first grows the
+        // window (the field's own handler already requested
+        // it), then scrolls once the row exists. An
+        // out-of-range entry sets no pending position at all:
+        // the page stays put.
+        val chapterRowPrefixCount = 5 +
             (if (state.progress != null || state.downloadedCount > 0) {
                 1
             } else {
                 0
             }) +
-            1 +
             (if (localOutline.isNotEmpty()) {
                 1 + localOutline.size
             } else {
@@ -648,12 +656,6 @@ fun BookDetailScreen(
                 book.documentUri == null && book.filePath == null &&
                 localOutline.isEmpty()
             ) 1 else 0) +
-            // D4: the Chapters / For You tab bar item rides
-            // directly under the synopsis, before the local
-            // Contents block — one more item ahead of the
-            // chapter rows than the pre-tab page had.
-            1 +
-            1 +
             (if (section.kind == ChaptersSectionKind.LIST &&
                 visibleChapters.isEmpty() && state.chapters.isNotEmpty()
             ) 1 else 0)
@@ -1122,6 +1124,222 @@ fun BookDetailScreen(
                 }
                 }
             }
+
+            if (state.progress != null || state.downloadedCount > 0) {
+                item(key = "progress") {
+                    // Reference reading-progress card: header,
+                    // luminescent bar, then the two micro-metric
+                    // tiles — time left at the reader's own pace
+                    // and what's on the device.
+                    val remainingEstimate = remember(state.chapters, state.wpm) {
+                        app.xreader.domain.reader.WpmEstimator
+                            .estimateRemainingMinutes(
+                                state.chapters.map {
+                                    app.xreader.domain.reader
+                                        .WpmEstimator.ChapterWords(
+                                            it.read, it.wordCount
+                                        )
+                                },
+                                state.wpm
+                            )
+                    }
+                    val latestChapterLabel = remember(state.chapters) {
+                        app.xreader.domain.reader.ChapterDateText
+                            .latestRelative(
+                                state.chapters.map { it.dateText }
+                            )
+                    }
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    "Reading Progress",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
+                                Spacer(Modifier.weight(1f))
+                                latestChapterLabel?.let { label ->
+                                    Text(
+                                        "Latest · $label",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    // v1.7 OE-4 patch (Fix B): a PDF's
+                                    // place is a page — no chapter
+                                    // word, no chapter denominator.
+                                    // Code 122 (conviction §3.4): the
+                                    // number is the RESOLVED chapter's
+                                    // own parsed number (the hero
+                                    // sub-line's derivation), never
+                                    // position+1 on the stored index.
+                                    if (
+                                        book.localFormat ==
+                                        app.xreader.data.db.BookFormat.PDF
+                                    ) {
+                                        continuePlaceLabel
+                                    } else {
+                                        "$continuePlaceLabel" +
+                                            " / ${state.chapters.size}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "$bookPercent%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = primaryTextColor()
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        MaterialTheme.colorScheme
+                                            .surfaceContainerHighest
+                                    )
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(bookPercent / 100f)
+                                        .height(8.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    MaterialTheme.colorScheme
+                                                        .tertiary,
+                                                    MaterialTheme.colorScheme
+                                                        .primary
+                                                )
+                                            )
+                                        )
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme
+                                        .surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(28.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme
+                                                        .surfaceContainerHighest,
+                                                    RoundedCornerShape(8.dp)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Schedule,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme
+                                                    .primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                "TIME LEFT",
+                                                style = NocturneOverline,
+                                                color = MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            )
+                                            Text(
+                                                if (remainingEstimate.first > 0) {
+                                                    app.xreader.domain.reader
+                                                        .WpmEstimator.formatMinutes(
+                                                            remainingEstimate.first
+                                                        ) + " left"
+                                                } else {
+                                                    "—"
+                                                },
+                                                style = MaterialTheme.typography
+                                                    .labelMedium
+                                            )
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme
+                                        .surfaceContainer,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(28.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme
+                                                        .surfaceContainerHighest,
+                                                    RoundedCornerShape(8.dp)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Download,
+                                                contentDescription = null,
+                                                tint = sageTextColor(),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                "ON DEVICE",
+                                                style = NocturneOverline,
+                                                color = MaterialTheme.colorScheme
+                                                    .onSurfaceVariant
+                                            )
+                                            Text(
+                                                "${state.downloadedCount} chapters",
+                                                style = MaterialTheme.typography
+                                                    .labelMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            // Sweep addendum: the rhythm line —
+                            // shown only when the cadence is
+                            // actually knowable (UpdateRhythm).
+                            state.expectedNextLabel?.let { label ->
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "cta") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (isM3Book) {
@@ -1366,98 +1584,6 @@ fun BookDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    // Secondary quick actions (reference 4-tile
-                    // grid): Favourite / Download / Catch me up /
-                    // Lore & glossary — the same actions this
-                    // screen has always had, in the design's
-                    // tactile tiles.
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickActionTile(
-                            icon = if (state.favourite) {
-                                Icons.Filled.Bookmark
-                            } else {
-                                Icons.Filled.BookmarkBorder
-                            },
-                            label = if (state.favourite) {
-                                "Favourited"
-                            } else {
-                                "Favourite"
-                            },
-                            active = state.favourite,
-                            onClick = { viewModel.setFavourite(!state.favourite) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (state.hasUndownloadedChapters) {
-                            QuickActionTile(
-                                icon = Icons.Filled.Download,
-                                label = "Download",
-                                active = false,
-                                onClick = { downloadSheetOpen = true },
-                                modifier = Modifier.weight(1f)
-                            )
-                        } else {
-                            QuickActionTile(
-                                icon = Icons.Filled.CheckCircle,
-                                label = "On device",
-                                active = true,
-                                onClick = null,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        QuickActionTile(
-                            icon = Icons.Filled.History,
-                            label = "Catch me up",
-                            active = false,
-                            onClick = { viewModel.storySoFar() },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickActionTile(
-                            icon = Icons.Filled.MenuBook,
-                            label = "Lore",
-                            active = false,
-                            onClick = onOpenLore,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    // Code 125 (F9): the AI door pair — Ask AI
-                    // + Illustrate — in a second tile row under
-                    // the shipped four (the Material 3 page
-                    // carries the same doors; one app, one
-                    // feature set). Both navigate to the full
-                    // Ask AI page now; Illustrate starts the
-                    // paint of the continue chapter's moment
-                    // once the page binds.
-                    // The Ask AI page's bind target — the
-                    // continue chapter and its id.
-                    val aiChapterId = state.chapters.firstOrNull {
-                        it.index == state.continueChapterIndex
-                    }?.id
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickActionTile(
-                            icon = Icons.Filled.AutoAwesome,
-                            label = "Ask AI",
-                            active = false,
-                            onClick = {
-                                onOpenAiPage(
-                                    state.continueChapterIndex,
-                                    aiChapterId, false
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        QuickActionTile(
-                            icon = Icons.Filled.Image,
-                            label = "Illustrate",
-                            active = false,
-                            onClick = {
-                                onOpenAiPage(
-                                    state.continueChapterIndex,
-                                    aiChapterId, true
-                                )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                     // v1.5.7 (owner-ordered 2026-11-04, re-demanded
                     // 2026-11-05 — "I told you to add refresh
                     // function on the novel page"): the first-class
@@ -1534,480 +1660,27 @@ fun BookDetailScreen(
                             }
                         }
                     }
-                    // v1.7 Patch 1 (item 1): the visible
-                    // "Remove from library" door — in the
-                    // action area, in the Refresh tile's own
-                    // visual language (same tier-1 tile
-                    // surface, full width), for books in the
-                    // library. Preview rows (never members)
-                    // don't get it. It opens the same confirm
-                    // dialog the cleanup section's buried
-                    // button opened — nothing about the remove
-                    // itself changes.
-                    if (book.inLibrary) {
-                        Surface(
-                            onClick = { confirmRemove = true },
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme
-                                .surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                Modifier.padding(
-                                    horizontal = 12.dp, vertical = 10.dp
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = null,
-                                    tint = errorTextColor(),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    "Remove from library",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = errorTextColor()
-                                )
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    "Also removes progress and bookmarks",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                    }
-                    // Reading status (v1.0.1, kept): the chips
-                    // WRAP (B3/D25). v1.5.4 (owner, 17:46): the
-                    // five statuses get their own labelled
-                    // section — unheaded, they sat under the
-                    // quick-action tiles in the same pill shape
-                    // as the genre tags and read as genres
-                    // ("The options look like the novel
-                    // geners"). The heading is the page's
-                    // section style (titleMedium, as Synopsis /
-                    // Chapters), and the chips are styled as
-                    // the CONTROL they are: the chosen status
-                    // fills violet with a check, never the
-                    // muted stadium pill of a genre tag.
-                    // Behaviour is byte-identical: tap sets,
-                    // tap-again clears to NONE.
-                    Text(
-                        "Status",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    // Code 121 (R8): under Material 3 the status
-                    // picker is the spec's segmented buttons
-                    // (five statuses; tap-again clears to NONE,
-                    // the shipped behaviour). Nocturne keeps the
-                    // FilterChip row in the else branch.
-                    if (isM3Book) {
-                        M3StatusToggleGroup(
-                            current = state.bookMeta.status,
-                            onPick = { picked ->
-                                viewModel.setReadingStatus(
-                                    if (state.bookMeta.status == picked) {
-                                        ReadingStatus.NONE
-                                    } else {
-                                        picked
-                                    }
-                                )
-                            }
-                        )
-                    } else {
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            // v1.5.3 (item 29): all five donor
-                            // statuses, in the donor tab order.
-                            ReadingStatus.READING to "Reading",
-                            ReadingStatus.ON_HOLD to "On hold",
-                            ReadingStatus.PLAN_TO_READ to "Plan to read",
-                            ReadingStatus.COMPLETED to "Completed",
-                            ReadingStatus.DROPPED to "Dropped"
-                        ).forEach { (status, label) ->
-                            val statusSelected =
-                                state.bookMeta.status == status
-                            FilterChip(
-                                selected = statusSelected,
-                                onClick = {
-                                    viewModel.setReadingStatus(
-                                        if (state.bookMeta.status == status) {
-                                            ReadingStatus.NONE
-                                        } else {
-                                            status
-                                        }
-                                    )
-                                },
-                                label = { Text(label) },
-                                leadingIcon = if (statusSelected) {
-                                    {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                colors = androidx.compose.material3
-                                    .FilterChipDefaults.filterChipColors(
-                                        containerColor =
-                                            MaterialTheme.colorScheme
-                                                .surfaceContainerHigh,
-                                        labelColor =
-                                            MaterialTheme.colorScheme
-                                                .onSurface,
-                                        selectedContainerColor =
-                                            MaterialTheme.colorScheme
-                                                .primary,
-                                        selectedLabelColor =
-                                            MaterialTheme.colorScheme
-                                                .onPrimary,
-                                        selectedLeadingIconColor =
-                                            MaterialTheme.colorScheme
-                                                .onPrimary
-                                    ),
-                                border = androidx.compose.material3
-                                    .FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = statusSelected,
-                                        borderColor =
-                                            MaterialTheme.colorScheme
-                                                .outlineVariant,
-                                        selectedBorderColor =
-                                            MaterialTheme.colorScheme
-                                                .primary
-                                    )
-                            )
-                        }
-                    }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        androidx.compose.material3.Switch(
-                            checked = state.bookMeta.tracked,
-                            onCheckedChange = { viewModel.setTracked(it) }
-                        )
-                        Text(
-                            "Track this book — tell me when new chapters land",
-                            style = MaterialTheme.typography.bodyMedium,
-                            // Code 122 (conviction §3.1): explicit
-                            // colour — bare, this label rendered
-                            // black-on-dark under M3 and the switch
-                            // read as unlabelled.
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                     }
                 }
             }
-            // MR-6 Item 5: the per-book encoding door — a
-            // local TXT book only (the VM publishes
-            // visible=false for everything else). Both book
-            // faces render this same section (parity).
-            if (encodingDoor.visible) {
-                item(key = "encoding-door") {
-                    EncodingDoorSection(
-                        door = encodingDoor,
-                        onPick = { viewModel.setBookEncoding(it) },
-                        onDismissNote = { viewModel.clearEncodingNote() }
-                    )
-                }
+
+            // D4 (Q7): the Chapters / For You tab bar — the
+            // lower page's switch. Code 139 (fix plan item 3,
+            // Goldfish B11): it now rides directly under the
+            // header block (hero + progress + Continue), and the
+            // synopsis sits directly under it, before the
+            // chapter rows — never buried under the chapter
+            // list. The chapter furniture below belongs to the
+            // Chapters tab; the For You tab carries this book's
+            // local pool plus the AI "More like this" block,
+            // re-homed here from the page's tail (D4).
+            item(key = "book-tabs") {
+                BookPageTabBar(
+                    selected = bookTab,
+                    onSelect = { bookTab = it }
+                )
             }
-            if (book.sourceType == app.xreader.data.db.SourceType.EXTENSION) {
-                item(key = "source-banner") {
-                    // Reference source & network banner: the
-                    // host the book came from, how much of it
-                    // is on the device, and the site check
-                    // (browser-view sources that need setup).
-                    // v1.5.4 (WS-8): no Repair door on this
-                    // line — beside the chapter count it read
-                    // as "this source is broken" on healthy
-                    // books (owner, 2026-11-04). Repair lives
-                    // on the Chapters recovery card below
-                    // (failure states) and on the source's own
-                    // Details page, and nowhere beside a
-                    // chapter-state line. Addendum 3 (same
-                    // evening): no "partial list" marker either
-                    // — partiality is invisible; the line shows
-                    // the plain loaded count, complete or not.
-                    val host = remember(section.sourcePageUrl) {
-                        section.sourcePageUrl?.let { url ->
-                            runCatching { java.net.URI(url).host }
-                                .getOrNull()
-                        }
-                    }
-                    Surface(
-                        Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        if (state.sourceNeedsSiteCheck) {
-                                            Color(0xFFF59E0B)
-                                        } else {
-                                            Color(0xFF34D399)
-                                        },
-                                        CircleShape
-                                    )
-                            )
-                            Text(
-                                host ?: "Source book",
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "· ${state.chapters.size} loaded",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.weight(1f))
-                            if (state.sourceNeedsSiteCheck) {
-                                TextButton(
-                                    onClick = {
-                                        book.extensionId?.let {
-                                            onSiteCheck(it)
-                                        }
-                                    }
-                                ) { Text("Site check") }
-                            }
-                        }
-                    }
-                }
-            }
-            if (state.progress != null || state.downloadedCount > 0) {
-                item(key = "progress") {
-                    // Reference reading-progress card: header,
-                    // luminescent bar, then the two micro-metric
-                    // tiles — time left at the reader's own pace
-                    // and what's on the device.
-                    val remainingEstimate = remember(state.chapters, state.wpm) {
-                        app.xreader.domain.reader.WpmEstimator
-                            .estimateRemainingMinutes(
-                                state.chapters.map {
-                                    app.xreader.domain.reader
-                                        .WpmEstimator.ChapterWords(
-                                            it.read, it.wordCount
-                                        )
-                                },
-                                state.wpm
-                            )
-                    }
-                    val latestChapterLabel = remember(state.chapters) {
-                        app.xreader.domain.reader.ChapterDateText
-                            .latestRelative(
-                                state.chapters.map { it.dateText }
-                            )
-                    }
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Filled.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    "Reading Progress",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
-                                Spacer(Modifier.weight(1f))
-                                latestChapterLabel?.let { label ->
-                                    Text(
-                                        "Latest · $label",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme
-                                            .onSurfaceVariant
-                                    )
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    // v1.7 OE-4 patch (Fix B): a PDF's
-                                    // place is a page — no chapter
-                                    // word, no chapter denominator.
-                                    // Code 122 (conviction §3.4): the
-                                    // number is the RESOLVED chapter's
-                                    // own parsed number (the hero
-                                    // sub-line's derivation), never
-                                    // position+1 on the stored index.
-                                    if (
-                                        book.localFormat ==
-                                        app.xreader.data.db.BookFormat.PDF
-                                    ) {
-                                        continuePlaceLabel
-                                    } else {
-                                        "$continuePlaceLabel" +
-                                            " / ${state.chapters.size}"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    "$bookPercent%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = primaryTextColor()
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        MaterialTheme.colorScheme
-                                            .surfaceContainerHighest
-                                    )
-                            ) {
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth(bookPercent / 100f)
-                                        .height(8.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    MaterialTheme.colorScheme
-                                                        .tertiary,
-                                                    MaterialTheme.colorScheme
-                                                        .primary
-                                                )
-                                            )
-                                        )
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme
-                                        .surfaceContainer,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(28.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme
-                                                        .surfaceContainerHighest,
-                                                    RoundedCornerShape(8.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Schedule,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme
-                                                    .primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Column {
-                                            Text(
-                                                "TIME LEFT",
-                                                style = NocturneOverline,
-                                                color = MaterialTheme.colorScheme
-                                                    .onSurfaceVariant
-                                            )
-                                            Text(
-                                                if (remainingEstimate.first > 0) {
-                                                    app.xreader.domain.reader
-                                                        .WpmEstimator.formatMinutes(
-                                                            remainingEstimate.first
-                                                        ) + " left"
-                                                } else {
-                                                    "—"
-                                                },
-                                                style = MaterialTheme.typography
-                                                    .labelMedium
-                                            )
-                                        }
-                                    }
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme
-                                        .surfaceContainer,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
-                                            Modifier
-                                                .size(28.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme
-                                                        .surfaceContainerHighest,
-                                                    RoundedCornerShape(8.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Download,
-                                                contentDescription = null,
-                                                tint = sageTextColor(),
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Column {
-                                            Text(
-                                                "ON DEVICE",
-                                                style = NocturneOverline,
-                                                color = MaterialTheme.colorScheme
-                                                    .onSurfaceVariant
-                                            )
-                                            Text(
-                                                "${state.downloadedCount} chapters",
-                                                style = MaterialTheme.typography
-                                                    .labelMedium
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            // Sweep addendum: the rhythm line —
-                            // shown only when the cadence is
-                            // actually knowable (UpdateRhythm).
-                            state.expectedNextLabel?.let { label ->
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+
             item(key = "synopsis") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Reference synopsis card: heading + source
@@ -2178,19 +1851,6 @@ fun BookDetailScreen(
                     }
                 }
             }
-            // D4 (Q7): the Chapters / For You tab bar — the
-            // lower page's switch, directly under the synopsis
-            // (Kaiw's position). The chapter furniture below
-            // belongs to the Chapters tab; the For You tab
-            // carries this book's local pool plus the AI
-            // "More like this" block, re-homed here from the
-            // page's tail (D4).
-            item(key = "book-tabs") {
-                BookPageTabBar(
-                    selected = bookTab,
-                    onSelect = { bookTab = it }
-                )
-            }
             if (bookTab == BookPageTab.FOR_YOU) {
                 if (forYouBooks.isEmpty()) {
                     item(key = "foryou-empty") {
@@ -2238,6 +1898,7 @@ fun BookDetailScreen(
             // via onReadLocalTarget when the shell provided it;
             // otherwise the chapter-index door opens the book at
             // its resume point.
+
             if (localOutline.isNotEmpty() &&
                 bookTab == BookPageTab.CHAPTERS
             ) {
@@ -2276,6 +1937,7 @@ fun BookDetailScreen(
             }
             // v1.5.6 (§3.4(b)): the legacy lane's offered re-add —
             // plain words, never forced, never silent.
+
             if (book.sourceType ==
                 app.xreader.data.db.SourceType.LOCAL_FILE &&
                 book.documentUri == null && book.filePath == null &&
@@ -2293,6 +1955,7 @@ fun BookDetailScreen(
             // state cards, rows — belongs to the Chapters tab;
             // under For You none of it emits (the jump prefix
             // count above only ever runs against this tab).
+
             if (bookTab == BookPageTab.CHAPTERS) {
             item(key = "chapters-header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2676,6 +2339,7 @@ fun BookDetailScreen(
             // D4: under the For You tab the section reads as
             // LIST (whose arm emits nothing) — the state cards
             // are Chapters-tab furniture.
+
             when (
                 if (bookTab == BookPageTab.FOR_YOU) {
                     ChaptersSectionKind.LIST
@@ -2835,6 +2499,7 @@ fun BookDetailScreen(
                     }
                 }
             }
+
             if (bookTab == BookPageTab.CHAPTERS &&
                 section.kind == ChaptersSectionKind.LIST &&
                 visibleChapters.isEmpty() && state.chapters.isNotEmpty()
@@ -2863,6 +2528,7 @@ fun BookDetailScreen(
                     }
                 }
             }
+
             if (bookTab == BookPageTab.CHAPTERS &&
                 section.kind == ChaptersSectionKind.LIST
             ) {
@@ -3070,6 +2736,403 @@ fun BookDetailScreen(
                 // the walk from the cursor stored on the
                 // book row — growth at the edge is silent.
             }
+
+            // Code 139 (fix plan item 3, Goldfish B10/B11): the
+            // compact Status / Track / Remove card — the same
+            // controls and information the monolithic cta item's
+            // tail carried (five status chips, the track toggle
+            // with its explanation, the remove door with its
+            // note), in one slim card below the chapter rows
+            // instead of the old tall slab inside the cta item.
+            item(key = "status-track-remove") {
+                GlassCard(
+                    Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(12.dp)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Reading status (v1.0.1, kept): the chips
+                        // WRAP (B3/D25). v1.5.4 (owner, 17:46): the
+                        // five statuses get their own labelled
+                        // section — unheaded, they sat under the
+                        // quick-action tiles in the same pill shape
+                        // as the genre tags and read as genres
+                        // ("The options look like the novel
+                        // geners"). The heading is the page's
+                        // section style (titleMedium, as Synopsis /
+                        // Chapters), and the chips are styled as
+                        // the CONTROL they are: the chosen status
+                        // fills violet with a check, never the
+                        // muted stadium pill of a genre tag.
+                        // Behaviour is byte-identical: tap sets,
+                        // tap-again clears to NONE.
+                        Text(
+                            "Status",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        // Code 121 (R8): under Material 3 the status
+                        // picker is the spec's segmented buttons
+                        // (five statuses; tap-again clears to NONE,
+                        // the shipped behaviour). Nocturne keeps the
+                        // FilterChip row in the else branch.
+                        if (isM3Book) {
+                            M3StatusToggleGroup(
+                                current = state.bookMeta.status,
+                                onPick = { picked ->
+                                    viewModel.setReadingStatus(
+                                        if (state.bookMeta.status == picked) {
+                                            ReadingStatus.NONE
+                                        } else {
+                                            picked
+                                        }
+                                    )
+                                }
+                            )
+                        } else {
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(
+                                // v1.5.3 (item 29): all five donor
+                                // statuses, in the donor tab order.
+                                ReadingStatus.READING to "Reading",
+                                ReadingStatus.ON_HOLD to "On hold",
+                                ReadingStatus.PLAN_TO_READ to "Plan to read",
+                                ReadingStatus.COMPLETED to "Completed",
+                                ReadingStatus.DROPPED to "Dropped"
+                            ).forEach { (status, label) ->
+                                val statusSelected =
+                                    state.bookMeta.status == status
+                                FilterChip(
+                                    selected = statusSelected,
+                                    onClick = {
+                                        viewModel.setReadingStatus(
+                                            if (state.bookMeta.status == status) {
+                                                ReadingStatus.NONE
+                                            } else {
+                                                status
+                                            }
+                                        )
+                                    },
+                                    label = { Text(label) },
+                                    leadingIcon = if (statusSelected) {
+                                        {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    colors = androidx.compose.material3
+                                        .FilterChipDefaults.filterChipColors(
+                                            containerColor =
+                                                MaterialTheme.colorScheme
+                                                    .surfaceContainerHigh,
+                                            labelColor =
+                                                MaterialTheme.colorScheme
+                                                    .onSurface,
+                                            selectedContainerColor =
+                                                MaterialTheme.colorScheme
+                                                    .primary,
+                                            selectedLabelColor =
+                                                MaterialTheme.colorScheme
+                                                    .onPrimary,
+                                            selectedLeadingIconColor =
+                                                MaterialTheme.colorScheme
+                                                    .onPrimary
+                                        ),
+                                    border = androidx.compose.material3
+                                        .FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = statusSelected,
+                                            borderColor =
+                                                MaterialTheme.colorScheme
+                                                    .outlineVariant,
+                                            selectedBorderColor =
+                                                MaterialTheme.colorScheme
+                                                    .primary
+                                        )
+                                )
+                            }
+                        }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.material3.Switch(
+                                checked = state.bookMeta.tracked,
+                                onCheckedChange = { viewModel.setTracked(it) }
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Track this book",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "Tell me when new chapters land",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outlineVariant
+                                )
+                        )
+                        // v1.7 Patch 1 (item 1): the visible
+                        // "Remove from library" door — in the
+                        // action area, in the Refresh tile's own
+                        // visual language (same tier-1 tile
+                        // surface, full width), for books in the
+                        // library. Preview rows (never members)
+                        // don't get it. It opens the same confirm
+                        // dialog the cleanup section's buried
+                        // button opened — nothing about the remove
+                        // itself changes.
+                        if (!isM3Book && book.inLibrary) {
+                            Surface(
+                                onClick = { confirmRemove = true },
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme
+                                    .surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    Modifier.padding(
+                                        horizontal = 12.dp, vertical = 6.dp
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = errorTextColor(),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        "Remove from library",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = errorTextColor()
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        "Also removes progress and bookmarks",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme
+                                            .onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Code 139: the AI / quick-action tiles, moved out of
+            // the old cta item to below the compact card — the
+            // tiles themselves (Catch me up / Lore / Ask AI /
+            // Illustrate, with Favourite / Download riding the
+            // same grid) are byte-for-byte the shipped ones: same
+            // sizes, same styles, same click behaviour.
+            if (!isM3Book) {
+                item(key = "ai-tiles") {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Secondary quick actions (reference 4-tile
+                        // grid): Favourite / Download / Catch me up /
+                        // Lore & glossary — the same actions this
+                        // screen has always had, in the design's
+                        // tactile tiles.
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuickActionTile(
+                                icon = if (state.favourite) {
+                                    Icons.Filled.Bookmark
+                                } else {
+                                    Icons.Filled.BookmarkBorder
+                                },
+                                label = if (state.favourite) {
+                                    "Favourited"
+                                } else {
+                                    "Favourite"
+                                },
+                                active = state.favourite,
+                                onClick = { viewModel.setFavourite(!state.favourite) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (state.hasUndownloadedChapters) {
+                                QuickActionTile(
+                                    icon = Icons.Filled.Download,
+                                    label = "Download",
+                                    active = false,
+                                    onClick = { downloadSheetOpen = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                QuickActionTile(
+                                    icon = Icons.Filled.CheckCircle,
+                                    label = "On device",
+                                    active = true,
+                                    onClick = null,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            QuickActionTile(
+                                icon = Icons.Filled.History,
+                                label = "Catch me up",
+                                active = false,
+                                onClick = { viewModel.storySoFar() },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                icon = Icons.Filled.MenuBook,
+                                label = "Lore",
+                                active = false,
+                                onClick = onOpenLore,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        // Code 125 (F9): the AI door pair — Ask AI
+                        // + Illustrate — in a second tile row under
+                        // the shipped four (the Material 3 page
+                        // carries the same doors; one app, one
+                        // feature set). Both navigate to the full
+                        // Ask AI page now; Illustrate starts the
+                        // paint of the continue chapter's moment
+                        // once the page binds.
+                        // The Ask AI page's bind target — the
+                        // continue chapter and its id.
+                        val aiChapterId = state.chapters.firstOrNull {
+                            it.index == state.continueChapterIndex
+                        }?.id
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            QuickActionTile(
+                                icon = Icons.Filled.AutoAwesome,
+                                label = "Ask AI",
+                                active = false,
+                                onClick = {
+                                    onOpenAiPage(
+                                        state.continueChapterIndex,
+                                        aiChapterId, false
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                icon = Icons.Filled.Image,
+                                label = "Illustrate",
+                                active = false,
+                                onClick = {
+                                    onOpenAiPage(
+                                        state.continueChapterIndex,
+                                        aiChapterId, true
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // MR-6 Item 5: the per-book encoding door — a
+            // local TXT book only (the VM publishes
+            // visible=false for everything else). Both book
+            // faces render this same section (parity).
+            if (encodingDoor.visible) {
+                item(key = "encoding-door") {
+                    EncodingDoorSection(
+                        door = encodingDoor,
+                        onPick = { viewModel.setBookEncoding(it) },
+                        onDismissNote = { viewModel.clearEncodingNote() }
+                    )
+                }
+            }
+
+            if (book.sourceType == app.xreader.data.db.SourceType.EXTENSION) {
+                item(key = "source-banner") {
+                    // Reference source & network banner: the
+                    // host the book came from, how much of it
+                    // is on the device, and the site check
+                    // (browser-view sources that need setup).
+                    // v1.5.4 (WS-8): no Repair door on this
+                    // line — beside the chapter count it read
+                    // as "this source is broken" on healthy
+                    // books (owner, 2026-11-04). Repair lives
+                    // on the Chapters recovery card below
+                    // (failure states) and on the source's own
+                    // Details page, and nowhere beside a
+                    // chapter-state line. Addendum 3 (same
+                    // evening): no "partial list" marker either
+                    // — partiality is invisible; the line shows
+                    // the plain loaded count, complete or not.
+                    val host = remember(section.sourcePageUrl) {
+                        section.sourcePageUrl?.let { url ->
+                            runCatching { java.net.URI(url).host }
+                                .getOrNull()
+                        }
+                    }
+                    Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        if (state.sourceNeedsSiteCheck) {
+                                            Color(0xFFF59E0B)
+                                        } else {
+                                            Color(0xFF34D399)
+                                        },
+                                        CircleShape
+                                    )
+                            )
+                            Text(
+                                host ?: "Source book",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "· ${state.chapters.size} loaded",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (state.sourceNeedsSiteCheck) {
+                                TextButton(
+                                    onClick = {
+                                        book.extensionId?.let {
+                                            onSiteCheck(it)
+                                        }
+                                    }
+                                ) { Text("Site check") }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "tags") {
                 GlassCard(Modifier.fillMaxWidth()) {
                     TagsSection(
@@ -3085,6 +3148,7 @@ fun BookDetailScreen(
                     )
                 }
             }
+
             if (state.linkedCopies.isNotEmpty()) {
                 item(key = "progress-links") {
                     GlassCard(Modifier.fillMaxWidth()) {
@@ -3096,6 +3160,7 @@ fun BookDetailScreen(
                     }
                 }
             }
+
             if (book.sourceType == app.xreader.data.db.SourceType.EXTENSION ||
                 state.duplicates.isNotEmpty() || state.mergedCopies.isNotEmpty()
             ) {
@@ -3112,6 +3177,7 @@ fun BookDetailScreen(
                     }
                 }
             }
+
             item(key = "reviews") {
                 EnrichmentSections(
                     state = state,
@@ -3124,6 +3190,7 @@ fun BookDetailScreen(
             // sit here is re-homed into the For You tab (see
             // the "ai-suggestions" item under the tab bar) —
             // it is not duplicated at the page's tail.
+
             item(key = "book-actions") {
                 BookCleanupActions(
                     viewModel = viewModel,

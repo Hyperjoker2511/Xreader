@@ -300,14 +300,23 @@ fun EditorialThemeRoot(
         editorialSchemeFor(seed, dark = false, design.colourStyle)
     }
     val colors = if (dark) darkColors else lightColors
+    // Code 139 (B12(ii)): the component MotionScheme is
+    // built from the app's shared MotionSpecs now (see
+    // SharedMotionScheme.kt) — EXPRESSIVE takes the shared
+    // specs at face value, STANDARD takes them at Heavy
+    // mass; REDUCED and the Reduce-motion gate keep the
+    // stock standard scheme they have always taken. The
+    // face's own motion choice governs, as before.
     val motionScheme = if (
-        design.motionChoice == M3MotionChoice.STANDARD ||
         design.motionChoice == M3MotionChoice.REDUCED ||
         reduceMotion
     ) {
         MotionScheme.standard()
     } else {
-        MotionScheme.expressive()
+        sharedMotionScheme(
+            expressive = design.motionChoice ==
+                M3MotionChoice.EXPRESSIVE
+        )
     }
     val appScheme = remember(darkColors, lightColors) {
         editorialAppScheme(darkColors, lightColors)

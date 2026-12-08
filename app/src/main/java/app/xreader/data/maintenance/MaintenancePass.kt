@@ -5,6 +5,7 @@ import app.xreader.data.db.BookDao
 import app.xreader.data.db.BookFormat
 import app.xreader.data.db.ChapterDao
 import app.xreader.data.db.DownloadQueueDao
+import app.xreader.data.db.InstalledExtensionDao
 import app.xreader.data.db.QueueState
 import app.xreader.data.db.SourceType
 import app.xreader.data.download.BodyOrigin152
@@ -47,18 +48,37 @@ import kotlinx.coroutines.flow.first
  * a live chapter references. Anything doubtful is left alone.
  *
  * The C-9 fence (binding on the sweep and on every routine
- * pass): the `img-*` reaping acts ONLY in a book that has at
- * least one live chapter row with a decodable body; in-place
+ * pass), as widened by code 139 (Goldfish B3+B4): in-place
  * books (`documentUri != null`) and prepare-landed books
- * (local EPUB/PDF) are out; a book with a download/prepare
- * write in flight (C-8) or an undecodable body (C-6, reported
- * to Diagnostics) is out for this pass.
+ * (local EPUB/PDF) are out; a book on the active download
+ * queue is out; a book whose provider row is absent or
+ * `needsRepair` is out (the §8.3/§12.7 exemption, carried
+ * over explicitly from CacheEviction152 — B3); a book with a
+ * download/prepare write in flight (C-8) or an undecodable
+ * body (C-6, reported to Diagnostics) is out for this pass.
+ * Code 139 REMOVED the one remaining gate — "at least one
+ * decodable chapter body" — so a fully-evicted book (every
+ * body cleared, its pictures left behind) is reapable: that
+ * exclusion was exactly the deepest leak case. Books with NO
+ * chapter rows at all stay out of the image reap; their trees
+ * are Phase 2's business. References stay ChapterImageIndex's
+ * per-book C-5 set (`scan.allReferenced`): an image any live
+ * body of the book references — USER downloads included — is
+ * never an orphan.
+ *
+ * Code 139 (plan 1a): [reapOrphanedImages] is THE one
+ * orphan-reaping road. Its three doors are this pass (the
+ * one-time sweep, the widened re-sweep and the routine
+ * automatic pass) and AppContainer.cleanCache (Clear caches),
+ * which calls it after its own body deletion with a fresh
+ * re-scan. No door carries its own copy of the logic.
  */
 class MaintenancePass(
     context: Context,
     private val bookDao: BookDao,
     private val chapterDao: ChapterDao,
     private val downloadQueueDao: DownloadQueueDao,
+    private val extensionDao: InstalledExtensionDao,
     private val storage: BookStorage,
     private val imageIndex: ChapterImageIndex,
     private val eviction: CacheEviction152,
@@ -82,7 +102,17 @@ class MaintenancePass(
         /** True when this pass was the one-time sweep. */
         val wasSweep: Boolean,
         val sweepBytes: Long,
-        val sweepFiles: Int
+        val sweepFiles: Int,
+        /** Code 139 (B1): true when this pass was the WIDENED
+         * re-sweep owed to an install that already ran an older
+         * sweep version; [resweepBytes]/[resweepFiles] are then
+         * the orphan reap's reclaim, also recorded on
+         * MaintenanceSettings as the re-sweep's own report line.
+         * (On a re-sweep pass [sweepBytes]/[sweepFiles] carry
+         * the same orphan figures, for existing readers.) */
+        val wasResweep: Boolean = false,
+        val resweepBytes: Long = 0L,
+        val resweepFiles: Int = 0
     )
 
     /**
@@ -91,10 +121,19 @@ class MaintenancePass(
      * (it is the update's own reconciliation, not a recurring
      * job); after that, an at-start pass runs only when storage
      * has crossed the threshold AND automatic maintenance is on.
+     *
+     * Code 139 (B1): an install whose stored sweep version is
+     * below [MaintenancePrefs.CURRENT_SWEEP_VERSION] — every
+     * install that ran 138's narrower sweep — is owed the
+     * widened re-sweep, and it runs on the first start of the
+     * new build on the same unconditional terms as the original
+     * sweep (NOT gated by the 120 MB threshold or the switch).
      */
     suspend fun runAtStart() {
         val settings = prefs.settings.first()
-        if (!settings.sweepDone) {
+        if (!settings.sweepDone ||
+            settings.sweepVersion < MaintenancePrefs.CURRENT_SWEEP_VERSION
+        ) {
             runPass(Trigger.START, notify = false)
             return
         }
@@ -113,7 +152,14 @@ class MaintenancePass(
      * class is recorded and the rest still run. */
     suspend fun runPass(trigger: Trigger, notify: Boolean): PassResult {
         val settings = prefs.settings.first()
-        val isSweep = !settings.sweepDone
+        // B1: a pass is the first sweep when no sweep has run,
+        // and the widened RE-sweep when an older-version sweep
+        // has. Either way the orphan reap's reclaim is recorded
+        // separately (under its own report line) exactly once.
+        val isFirstSweep = !settings.sweepDone
+        val isResweep = settings.sweepDone &&
+            settings.sweepVersion < MaintenancePrefs.CURRENT_SWEEP_VERSION
+        val isSweep = isFirstSweep || isResweep
         var bytes = 0L
         var files = 0
         var sweepBytes = 0L
@@ -159,8 +205,13 @@ class MaintenancePass(
         runCatching { sweepStaleUpdaterApks() }
             .onFailure { recordFailure("updater-apks", it) }
 
-        if (isSweep) {
+        if (isFirstSweep) {
             prefs.recordSweep(sweepFiles, sweepBytes)
+        } else if (isResweep) {
+            // B1: the re-sweep gets its OWN record (bytes + file
+            // count) for its own Storage report line — the 138
+            // sweep's headline and shown-flag stay untouched.
+            prefs.recordResweep(sweepFiles, sweepBytes)
         }
         prefs.recordPass(System.currentTimeMillis(), bytes, files)
         if (notify && bytes >= MaintenanceNotifier.NOTIFY_THRESHOLD_BYTES) {
@@ -171,12 +222,40 @@ class MaintenancePass(
             filesDeleted = files,
             wasSweep = isSweep,
             sweepBytes = sweepBytes,
-            sweepFiles = sweepFiles
+            sweepFiles = sweepFiles,
+            wasResweep = isResweep,
+            resweepBytes = if (isResweep) sweepBytes else 0L,
+            resweepFiles = if (isResweep) sweepFiles else 0
         )
     }
 
-    /** (bytes, files) reclaimed by the C-9-fenced img-* reap. */
-    private suspend fun reapOrphanedImages(): Pair<Long, Int> {
+    /**
+     * Code 139 (plan 1a): THE one orphan-reaping road —
+     * (bytes, files) reclaimed by deleting every `img-*` in a
+     * book's content dir that no living chapter row of that
+     * book references (per-book C-5 semantics:
+     * [ChapterImageIndex.BookScan.allReferenced], which covers
+     * USER chapters exactly like cached ones, so a USER
+     * chapter's referenced pictures are never orphans by
+     * construction). Called by this pass (sweep, re-sweep and
+     * routine doors) and by AppContainer.cleanCache after its
+     * body deletion. `internal` so the container can reach the
+     * same road; there is no second implementation.
+     *
+     * The fence (B3+B4 — every C-9 gate carried, ONE removed):
+     * documentUri in-place books out; LOCAL_FILE EPUB/PDF
+     * prepare-landed books out; active download queue out;
+     * absent/`needsRepair` provider out (B3 — the explicit
+     * CacheEviction152 §8.3/§12.7 predicate, which this pass
+     * lacked in 138); C-8 busy out; C-6 frozen out. REMOVED in
+     * 139: the `decodableChapters < 1` exclusion — a
+     * fully-evicted book's scan simply references nothing
+     * (missing bodies are not corrupt, C-6), so all its
+     * leftover pictures are orphans. A book with NO chapter
+     * rows is still skipped: row-less trees are
+     * [reapRowlessBookFiles]' business, never this road's.
+     */
+    internal suspend fun reapOrphanedImages(): Pair<Long, Int> {
         var bytes = 0L
         var files = 0
         val activeQueueBookIds = runCatching {
@@ -192,8 +271,20 @@ class MaintenancePass(
                 continue // prepare-landed: out of the sweep
             }
             if (book.id in activeQueueBookIds) continue
+            // B3: the needs-repair / absent-provider exemption —
+            // the same predicate CacheEviction152.enforce()
+            // applies (its §8.3/§12.7 exempt set): an EXTENSION
+            // book whose provider row is missing or flagged
+            // needsRepair cannot re-fetch anything, so its
+            // pictures are never reaped.
+            if (book.sourceType == SourceType.EXTENSION) {
+                val providerRow = book.extensionId?.let {
+                    runCatching { extensionDao.getById(it) }.getOrNull()
+                }
+                if (providerRow == null || providerRow.needsRepair) continue
+            }
             val chapters = chapterDao.forBook(book.id)
-            if (chapters.none { it.contentPath != null }) continue
+            if (chapters.isEmpty()) continue // row-less: Phase 2's road
             if (imageIndex.isBusy(book.id, chapters)) continue // C-8
             val scan = imageIndex.scan(book.id, chapters)
             if (scan.frozen) { // C-6
@@ -206,7 +297,10 @@ class MaintenancePass(
                 )
                 continue
             }
-            if (scan.decodableChapters < 1) continue // C-9
+            // Code 139 (B4/1b): NO decodableChapters gate here —
+            // fully-evicted books (scan.decodableChapters == 0)
+            // fall through and are reaped of every picture no
+            // living row references.
             val onDisk = imageIndex.imageFileSizes(book.id)
             for ((name, size) in onDisk) {
                 if (name in scan.allReferenced) continue

@@ -23,7 +23,20 @@ data class StorageBreakdown(
      * row means the ONE predicate, never the whole content dir.
      * The pure directory meter cannot know origins and leaves
      * this 0; the screen never reads the meter's raw split. */
-    val cacheBodyBytes: Long = 0
+    val cacheBodyBytes: Long = 0,
+    /** Code 139 (B6/1c): the measured bytes of chapter pictures
+     * (`img-*` files under content/) — a SUB-MEASURE of the
+     * content figure above (those bytes already sit inside
+     * [downloadedTextBytes]/[cacheBodyBytes] via the content
+     * total and its unowned remainder). It is deliberately NOT
+     * a summand of [totalBytes]: the Storage screen shows it
+     * as an "of which: chapter pictures" line only. Measured
+     * by walking the content dir for `img-*` files, never
+     * derived by subtraction. The referenced/orphaned split of
+     * the same figure lives on
+     * ChapterImageIndex.PictureMeasure (it needs the chapter
+     * rows and body scans the pure meter cannot see). */
+    val chapterPicturesBytes: Long = 0
 ) {
     val totalBytes: Long
         get() = downloadedTextBytes + bookFilesBytes + coverCacheBytes +
@@ -49,8 +62,36 @@ object StorageMeter {
             bookFilesBytes = books,
             coverCacheBytes = covers,
             tempBytes = temp + staging,
-            otherBytes = (total - known).coerceAtLeast(0)
+            otherBytes = (total - known).coerceAtLeast(0),
+            chapterPicturesBytes = chapterPictureBytes(filesDir)
         )
+    }
+
+    /**
+     * Code 139 (B6/1c): the total bytes of chapter pictures —
+     * every `img-*` file under content/ (they live one level
+     * down, in content/<bookId>/). A direct walk of the real
+     * files, so the Storage screen's "Chapter pictures" line is
+     * measured from disk like every other row.
+     */
+    fun chapterPictureBytes(filesDir: File): Long {
+        val contentDir = File(filesDir, "content")
+        if (!contentDir.exists()) return 0
+        var sum = 0L
+        val stack = ArrayDeque<File>()
+        stack.add(contentDir)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeLast()
+            val children = current.listFiles() ?: continue
+            for (child in children) {
+                if (child.isFile) {
+                    if (child.name.startsWith("img-")) sum += child.length()
+                } else {
+                    stack.add(child)
+                }
+            }
+        }
+        return sum
     }
 
     /**

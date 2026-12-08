@@ -557,6 +557,7 @@ class AppContainer(
             bookDao = database.bookDao(),
             chapterDao = database.chapterDao(),
             downloadQueueDao = database.downloadQueueDao(),
+            extensionDao = database.installedExtensionDao(),
             storage = bookStorage,
             imageIndex = chapterImageIndex,
             eviction = cacheEviction152,
@@ -580,6 +581,13 @@ class AppContainer(
      * lore-art, USER downloads, the session vault, the cookie jar,
      * the database or settings. Failures are returned with §12.3's
      * taxonomy so the calling screen can show them in plain words.
+     *
+     * Code 139 (plan 1a): after the body deletion, this also runs
+     * THE shared orphan reap (MaintenancePass.reapOrphanedImages —
+     * the same road as the sweep and the automatic pass), so
+     * pictures orphaned by past evictions are cleared here too.
+     * Both of this function's callers (Downloads screen and the
+     * Storage page) gain that meaning together.
      */
     suspend fun cleanCache(): CleanCacheResult {
         val failures = mutableListOf<String>()
@@ -653,6 +661,23 @@ class AppContainer(
         if (bodyFailure) {
             failures += "an I/O error stopped some read-chapter cache from clearing"
         }
+        // Code 139 (plan 1a + Goldfish B5): THE orphan reap —
+        // the same single road the sweep and the automatic
+        // maintenance pass run (MaintenancePass.reapOrphanedImages),
+        // invoked here AFTER the body deletion above, so pictures
+        // orphaned by PAST evictions (whose books have no bodies
+        // left for the per-book unlink above to visit) are
+        // reclaimed by Clear caches too. B5 ordering is binding:
+        // the index is invalidated first, so the reap re-scans
+        // the post-deletion state — reusing the pre-deletion
+        // scan would keep every picture the just-deleted bodies
+        // referenced, re-implementing the original bug.
+        runCatching {
+            chapterImageIndex.invalidateAll()
+            maintenancePass.reapOrphanedImages()
+        }.onFailure {
+            failures += "an I/O error stopped some orphaned chapter pictures from clearing"
+        }
         runCatching { clearImageCache() }
             .onFailure { failures += "an I/O error stopped the image cache from clearing" }
         // v1.5.2 fix (Track B, §12.1/§12.3): WebView WEB STORAGE
@@ -694,6 +719,38 @@ class AppContainer(
         // jar are credential state and never cache prey.
         bookStorage.invalidateAllBookFileSizes()
         return CleanCacheResult(failures)
+    }
+
+    /**
+     * Code 139 (B6/1c): the chapter-pictures measure for the
+     * Storage screen — every book's `img-*` bytes under
+     * content/, split referenced vs orphaned by the shared
+     * index's C-5 scans ([ChapterImageIndex.measurePictures]).
+     * A SUB-MEASURE of the Reading cache figure (the same bytes
+     * already sit inside it via the unowned remainder): the UI
+     * shows it as an "of which: chapter pictures" line and must
+     * never add it into the storage total. The cheap total-only
+     * twin is StorageBreakdown.chapterPicturesBytes /
+     * StorageMeter.chapterPictureBytes.
+     */
+    suspend fun chapterPictureMeasure():
+        app.xreader.data.download.ChapterImageIndex.PictureMeasure {
+        var total = 0L
+        var referenced = 0L
+        var orphaned = 0L
+        for (book in database.bookDao().allBooks()) {
+            val measure = chapterImageIndex.measurePictures(
+                book.id, database.chapterDao().forBook(book.id)
+            )
+            total += measure.totalBytes
+            referenced += measure.referencedBytes
+            orphaned += measure.orphanedBytes
+        }
+        return app.xreader.data.download.ChapterImageIndex.PictureMeasure(
+            totalBytes = total,
+            referencedBytes = referenced,
+            orphanedBytes = orphaned
+        )
     }
 
     // ── §1 pending-operation helpers (FIX-2) ─────────────────────

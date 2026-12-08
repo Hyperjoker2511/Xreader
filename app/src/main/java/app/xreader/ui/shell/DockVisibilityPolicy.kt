@@ -49,11 +49,13 @@ object DockVisibilityPolicy {
      * NavHost. */
     const val BOOK_PAGE_PATTERN = "book/{bookId}"
 
-    /** The five top-level tab routes (the [Tab] enum's routes —
+    /** The six top-level tab routes (the [Tab] enum's routes —
      * ShellNavTest pins those; this set is pinned against them
-     * by DockVisibilityPolicyTest). */
+     * by DockVisibilityPolicyTest). Code 139 (B8): "recommend"
+     * joins the set — without it the dock would hide on the
+     * new Recommend tab. */
     private val TAB_ROUTES = setOf(
-        "library", "browse", "history", "downloads", "me"
+        "library", "recommend", "browse", "history", "downloads", "me"
     )
 
     /** Settings destinations that keep the dock when — and only
@@ -70,7 +72,13 @@ object DockVisibilityPolicy {
     private val ME_ONLY_ROUTES = setOf(
         "customise", "appearance", "profile", "providers", "sync",
         "migration", "more", "labs", "about",
-        "vocab", "appUpdates", "generatedArt"
+        "vocab", "appUpdates", "generatedArt",
+        // Code 139 (B7): Storage is a Me-hub destination now
+        // (its own "storage" route, moved out of Customise) —
+        // it keeps the dock from the Me tab like the rest of
+        // this set, so the user judges the page with the dock
+        // they are configuring maintenance around.
+        "storage"
     )
 
     /**

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -166,9 +167,24 @@ import kotlin.math.roundToInt
  * "Explore" and Me is now labelled "Profile". Labels only: the
  * routes ("browse", "me"), icons, enum entries and slot order are
  * unchanged, and ShellNavTest's pin was updated in the same change.
+ *
+ * Code 139 (Item 2): SIX labelled tabs — Library · Recommend ·
+ * Explore · History · Downloads · Profile. Recommend is a new
+ * enum entry in second position (route "recommend"); every
+ * other entry keeps its route, label and icon. ShellNavTest's
+ * pin and DockVisibilityPolicyTest's tab-route list need the
+ * deliberate update for the new line-up (owner-ordered change,
+ * the B7 precedent — the pins change because the line-up
+ * changed by ruling, not to make a failure pass).
  */
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Library("library", "Library", Icons.Filled.MenuBook),
+    // Code 139 (Item 2): Recommend joins as the SECOND tab —
+    // Library · Recommend · Explore · History · Downloads ·
+    // Profile. Its route is its own word ("recommend"), not
+    // a repurposed one. Icon: the filled star — the bar's
+    // "picked for you" mark, distinct from Explore's compass.
+    Recommend("recommend", "Recommend", Icons.Filled.Star),
     Browse("browse", "Explore", Icons.Filled.Explore),
     History("history", "History", Icons.Filled.History),
     Downloads("downloads", "Downloads", Icons.Filled.Download),
@@ -1538,6 +1554,22 @@ internal fun XreaderNavHost(
                     ).tier
             )
         }
+        composable(Tab.Recommend.route) {
+            // Code 139 (Item 2 / B9): the Recommend page — one
+            // shared destination in the shared NavHost, so
+            // BOTH faces reach the same page (the "storage"
+            // pattern from wave 1). It rides the shell's
+            // SourcesViewModel (the pool state + its doors)
+            // and the host's all-sources search VM — the same
+            // instances Explore uses, so a search started here
+            // and one started there are the same search.
+            app.xreader.ui.sources.RecommendScreen(
+                viewModel = sourcesViewModel,
+                searchViewModel = globalSearchViewModel,
+                onOpenBook = { bookId -> navigateContent("book/$bookId") },
+                coverFile = coverFile
+            )
+        }
         composable("updates") {
             app.xreader.ui.library.UpdatesScreen(
                 viewModel = libraryViewModel,
@@ -2039,6 +2071,7 @@ internal fun XreaderNavHost(
                 onMigration = { navController.navigate("migration") },
                 onHistory = { navController.navigate("history") },
                 onCustomise = { navController.navigate("customise") },
+                onStorage = { navController.navigate("storage") },
                 onVocab = { navController.navigate("vocab") },
                 onUpdatesAbout = { navController.navigate("appUpdates") },
                 meName = meState.profile?.displayName ?: "",
@@ -2107,6 +2140,27 @@ internal fun XreaderNavHost(
                 reduceMotion = effectiveReduceMotion
             ) {
             app.xreader.ui.more.CustomiseScreen(
+                viewModel = viewModel,
+                onBack = { navController.popBackStack() }
+            )
+            }
+        }
+        composable("storage") {
+            // Code 139 (B7): Storage is its own destination —
+            // the Me hub's Storage door lands here in both
+            // faces. Its OWN CustomiseViewModel instance (this
+            // back-stack entry's), per the Goldfish correction:
+            // all storage state rides the same view model the
+            // Customise pages used, only the door moved.
+            val viewModel = androidx.lifecycle.viewmodel.compose.viewModel<
+                app.xreader.ui.more.CustomiseViewModel>(
+                factory = app.xreader.ui.more.CustomiseViewModel.factory(container)
+            )
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
+            app.xreader.ui.more.StorageScreen(
                 viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
@@ -2833,6 +2887,7 @@ internal fun selectedTab(navController: NavHostController): Tab {
             route == "providers" || route == "speech" ||
             route == "sync" || route == "profile" ||
             route == "migration" || route == "customise" || route == "more" ||
+            route == "storage" ||
             route == "generatedArt" -> Tab.Me
         route?.startsWith("book/") == true || route?.startsWith("reader/") == true ||
             route?.startsWith("ai/") == true ||
@@ -3253,190 +3308,279 @@ private fun FloatingNavBar(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                Row(Modifier.fillMaxSize()) {
-                    Tab.entries.forEachIndexed { index, tab ->
-                        // Nav engine round §2: under EXPANDING the
-                        // slots trade width — the selected slot
-                        // widens on the weight spring while the
-                        // bar itself keeps its size. The weight is
-                        // held as a State (travel-choreography
-                        // round, SPEC-NAV-TRAVEL-WAVE-2026-11-16
-                        // §B.1) so the slot's label coverage can
-                        // read the live value mid-flight.
-                        val weightState = if (effectiveIndicator ==
-                            app.xreader.data.library.NavIndicatorStyle.EXPANDING
-                        ) {
-                            expandingSlotWeightState(
-                                selected = tab == selected,
-                                perfTier = perfTier,
-                                reduceMotion = reduceMotion
-                            )
-                        } else {
-                            null
-                        }
-                        val slotWeight = weightState?.value ?: 1f
-                        // §B.1 label coverage: how much of THIS
-                        // slot the marker currently covers, as a
-                        // pure function of the ONE travel system
-                        // — the stretch edges for GOOEY / WORM,
-                        // the shared centre for every other
-                        // travelling style, EXPANDING's own
-                        // weight for EXPANDING. The lambda reads
-                        // animation values only when invoked,
-                        // and NavSlot invokes it in the layout /
-                        // draw phases, so travel frames never
-                        // recompose the slots (§B.4). PLAIN has
-                        // no travelling marker: null — its label
-                        // follows `selected` directly, as it
-                        // always has (PLAIN is also reduced
-                        // motion's rest, whose behaviour §A
-                        // leaves unchanged).
-                        val slotCoverage: (() -> Float)? = when {
-                            weightState != null -> {
-                                val ws = weightState
-                                {
-                                    ((ws.value - 1f) /
-                                        (NavIndicatorLogic
-                                            .EXPANDING_SELECTED_WEIGHT - 1f))
-                                        .coerceIn(0f, 1f)
-                                }
-                            }
-                            effectiveIndicator ==
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.PLAIN -> null
-                            effectiveIndicator ==
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.GOOEY ||
-                                effectiveIndicator ==
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.WORM -> {
-                                {
-                                    val pitch = NavGeometry
-                                        .slotWidthPx(barWidthPx, itemCount)
-                                        .toFloat()
-                                    // The lead edge is whichever
-                                    // side faces the target, so
-                                    // the span is ordered here.
-                                    NavIndicatorLogic.slotCoverage(
-                                        markerLeftPx = minOf(
-                                            indicatorLeadEdge.value,
-                                            indicatorTrailEdge.value
-                                        ),
-                                        markerRightPx = maxOf(
-                                            indicatorLeadEdge.value,
-                                            indicatorTrailEdge.value
-                                        ),
-                                        slotLeftPx = index * pitch,
-                                        slotRightPx = (index + 1) * pitch,
-                                        restWidthPx = pillWidth.toFloat()
-                                    )
-                                }
-                            }
-                            else -> {
-                                {
-                                    val pitch = NavGeometry
-                                        .slotWidthPx(barWidthPx, itemCount)
-                                        .toFloat()
-                                    NavIndicatorLogic.slotCoverage(
-                                        markerLeftPx =
-                                            indicatorTravel.value -
-                                                pitch / 2f,
-                                        markerRightPx =
-                                            indicatorTravel.value +
-                                                pitch / 2f,
-                                        slotLeftPx = index * pitch,
-                                        slotRightPx = (index + 1) * pitch,
-                                        restWidthPx = pitch
-                                    )
-                                }
-                            }
-                        }
-                        NavSlot(
-                            tab = tab,
-                            selected = tab == selected,
-                            onClick = { onSelect(tab) },
-                            modifier = Modifier
-                                .weight(slotWeight)
-                                .fillMaxHeight(),
-                            labelStyle = labelStyle,
-                            indicatorStyle = effectiveIndicator,
-                            indicatorColour = indicatorColour,
-                            onIndicatorColour = onIndicatorColour,
-                            reduceMotion = reduceMotion,
-                            labelCoverage = slotCoverage,
-                            badgeCount = tabBadgeCount(
-                                tab, exploreBadgeCount, updateAvailable
-                            )
+                NavBarSlotRow(
+                    selected = selected,
+                    onSelect = onSelect,
+                    labelStyle = labelStyle,
+                    effectiveIndicator = effectiveIndicator,
+                    indicatorColour = indicatorColour,
+                    onIndicatorColour = onIndicatorColour,
+                    reduceMotion = reduceMotion,
+                    perfTier = perfTier,
+                    barWidthPx = barWidthPx,
+                    pillWidth = pillWidth,
+                    indicatorTravel = indicatorTravel,
+                    indicatorLeadEdge = indicatorLeadEdge,
+                    indicatorTrailEdge = indicatorTrailEdge,
+                    exploreBadgeCount = exploreBadgeCount,
+                    updateAvailable = updateAvailable
+                )
+            }
+        }
+        NavIndicatorOverlays(
+            selected = selected,
+            effectiveIndicator = effectiveIndicator,
+            pillWidth = pillWidth,
+            barHeight = BarHeight,
+            barHeightPx = barHeightPx,
+            barWidthPx = barWidthPx,
+            itemCount = itemCount,
+            docked = docked,
+            indicatorTravel = indicatorTravel,
+            indicatorColour = indicatorColour,
+            onIndicatorColour = onIndicatorColour,
+            perfTier = perfTier
+        )
+    }
+}
+
+/**
+ * Code 139 (B12): the nav bar's slot row — the slots, their
+ * EXPANDING weight trade, and each slot's label coverage read
+ * off the ONE travel system — extracted verbatim from
+ * [FloatingNavBar] so the Material 3 face's bar
+ * (EditorialShell's M3IndicatorBar) renders through the SAME
+ * slots, the SAME coverage math and the SAME [NavSlot] as
+ * Nocturne's dock. One road: a fix here lands in both faces'
+ * bars at once. The bar's SURFACE stays each caller's own —
+ * Nocturne passes its glass dock's content box, M3 its
+ * Material 3 surface (B13: no glass crosses into M3).
+ */
+@Composable
+internal fun NavBarSlotRow(
+    selected: Tab,
+    onSelect: (Tab) -> Unit,
+    labelStyle: app.xreader.data.library.TabLabelStyle,
+    effectiveIndicator: app.xreader.data.library.NavIndicatorStyle,
+    indicatorColour: Color,
+    onIndicatorColour: Color,
+    reduceMotion: Boolean,
+    perfTier: app.xreader.data.prefs.PerfTier,
+    barWidthPx: Int,
+    pillWidth: Int,
+    indicatorTravel: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    indicatorLeadEdge: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    indicatorTrailEdge: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    exploreBadgeCount: Int,
+    updateAvailable: Boolean
+) {
+    val itemCount = Tab.entries.size
+    Row(Modifier.fillMaxSize()) {
+        Tab.entries.forEachIndexed { index, tab ->
+            // Nav engine round §2: under EXPANDING the
+            // slots trade width — the selected slot
+            // widens on the weight spring while the
+            // bar itself keeps its size. The weight is
+            // held as a State (travel-choreography
+            // round, SPEC-NAV-TRAVEL-WAVE-2026-11-16
+            // §B.1) so the slot's label coverage can
+            // read the live value mid-flight.
+            val weightState = if (effectiveIndicator ==
+                app.xreader.data.library.NavIndicatorStyle.EXPANDING
+            ) {
+                expandingSlotWeightState(
+                    selected = tab == selected,
+                    perfTier = perfTier,
+                    reduceMotion = reduceMotion
+                )
+            } else {
+                null
+            }
+            val slotWeight = weightState?.value ?: 1f
+            // §B.1 label coverage: how much of THIS
+            // slot the marker currently covers, as a
+            // pure function of the ONE travel system
+            // — the stretch edges for GOOEY / WORM,
+            // the shared centre for every other
+            // travelling style, EXPANDING's own
+            // weight for EXPANDING. The lambda reads
+            // animation values only when invoked,
+            // and NavSlot invokes it in the layout /
+            // draw phases, so travel frames never
+            // recompose the slots (§B.4). PLAIN has
+            // no travelling marker: null — its label
+            // follows `selected` directly, as it
+            // always has (PLAIN is also reduced
+            // motion's rest, whose behaviour §A
+            // leaves unchanged).
+            val slotCoverage: (() -> Float)? = when {
+                weightState != null -> {
+                    val ws = weightState
+                    {
+                        ((ws.value - 1f) /
+                            (NavIndicatorLogic
+                                .EXPANDING_SELECTED_WEIGHT - 1f))
+                            .coerceIn(0f, 1f)
+                    }
+                }
+                effectiveIndicator ==
+                    app.xreader.data.library
+                        .NavIndicatorStyle.PLAIN -> null
+                effectiveIndicator ==
+                    app.xreader.data.library
+                        .NavIndicatorStyle.GOOEY ||
+                    effectiveIndicator ==
+                    app.xreader.data.library
+                        .NavIndicatorStyle.WORM -> {
+                    {
+                        val pitch = NavGeometry
+                            .slotWidthPx(barWidthPx, itemCount)
+                            .toFloat()
+                        // The lead edge is whichever
+                        // side faces the target, so
+                        // the span is ordered here.
+                        NavIndicatorLogic.slotCoverage(
+                            markerLeftPx = minOf(
+                                indicatorLeadEdge.value,
+                                indicatorTrailEdge.value
+                            ),
+                            markerRightPx = maxOf(
+                                indicatorLeadEdge.value,
+                                indicatorTrailEdge.value
+                            ),
+                            slotLeftPx = index * pitch,
+                            slotRightPx = (index + 1) * pitch,
+                            restWidthPx = pillWidth.toFloat()
+                        )
+                    }
+                }
+                else -> {
+                    {
+                        val pitch = NavGeometry
+                            .slotWidthPx(barWidthPx, itemCount)
+                            .toFloat()
+                        NavIndicatorLogic.slotCoverage(
+                            markerLeftPx =
+                                indicatorTravel.value -
+                                    pitch / 2f,
+                            markerRightPx =
+                                indicatorTravel.value +
+                                    pitch / 2f,
+                            slotLeftPx = index * pitch,
+                            slotRightPx = (index + 1) * pitch,
+                            restWidthPx = pitch
                         )
                     }
                 }
             }
-        }
-        // Nav-bar styles (v1.6.2): the BUBBLE rides proud of the
-        // bar's top edge — outside the surface, whose clip would
-        // cut it — in an overlay sharing the bar's exact bounds,
-        // extended BubbleProud above it. Drawn after the surface
-        // (above it); nothing in the overlay is interactive, so
-        // touches fall through to the bar and the page.
-        if (effectiveIndicator ==
-            app.xreader.data.library.NavIndicatorStyle.BUBBLE &&
-            pillWidth > 0
-        ) {
-            // The wrapper is exactly the bar's height, so the
-            // overlay's proud part costs no layout — it simply
-            // draws above the wrapper's bounds (unclipped).
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(BarHeight)
-            ) {
-                BubbleIndicatorOverlay(
-                    travel = indicatorTravel,
-                    icon = selected.icon,
-                    colour = indicatorColour,
-                    onColour = onIndicatorColour,
-                    showScrim = NavIndicatorLogic.bubbleShowsScrim(
-                        effectiveIndicator, perfTier
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(BarHeight + BubbleProud)
-                        .offset(y = -BubbleProud)
+            NavSlot(
+                tab = tab,
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+                modifier = Modifier
+                    .weight(slotWeight)
+                    .fillMaxHeight(),
+                labelStyle = labelStyle,
+                indicatorStyle = effectiveIndicator,
+                indicatorColour = indicatorColour,
+                onIndicatorColour = onIndicatorColour,
+                reduceMotion = reduceMotion,
+                labelCoverage = slotCoverage,
+                badgeCount = tabBadgeCount(
+                    tab, exploreBadgeCount, updateAvailable
                 )
-            }
+            )
         }
-        // WAVE (travel-choreography round §C): the circle
-        // rides in the dip OUTSIDE the surface, whose shape
-        // clip would cut its crown — the bubble's split, with
-        // no proud offset: the overlay shares the bar's exact
-        // bounds, and the dip in the surface's own shape is
-        // carved around the same travel value, so the circle
-        // and the dip can never decouple.
-        if (effectiveIndicator ==
-            app.xreader.data.library.NavIndicatorStyle.WAVE &&
-            pillWidth > 0
+    }
+}
+
+/**
+ * Code 139 (B12): the two indicator overlays that must escape
+ * the bar surface's clip — BUBBLE's proud disc and WAVE's
+ * cradled circle — extracted verbatim from [FloatingNavBar]
+ * so the Material 3 bar draws the same overlays over its own
+ * surface. [barHeight] is the calling bar's height (the
+ * overlay wrappers share the bar's exact bounds).
+ */
+@Composable
+internal fun NavIndicatorOverlays(
+    selected: Tab,
+    effectiveIndicator: app.xreader.data.library.NavIndicatorStyle,
+    pillWidth: Int,
+    barHeight: androidx.compose.ui.unit.Dp,
+    barHeightPx: Int,
+    barWidthPx: Int,
+    itemCount: Int,
+    docked: Boolean,
+    indicatorTravel: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    indicatorColour: Color,
+    onIndicatorColour: Color,
+    perfTier: app.xreader.data.prefs.PerfTier
+) {
+    // Nav-bar styles (v1.6.2): the BUBBLE rides proud of the
+    // bar's top edge — outside the surface, whose clip would
+    // cut it — in an overlay sharing the bar's exact bounds,
+    // extended BubbleProud above it. Drawn after the surface
+    // (above it); nothing in the overlay is interactive, so
+    // touches fall through to the bar and the page.
+    if (effectiveIndicator ==
+        app.xreader.data.library.NavIndicatorStyle.BUBBLE &&
+        pillWidth > 0
+    ) {
+        // The wrapper is exactly the bar's height, so the
+        // overlay's proud part costs no layout — it simply
+        // draws above the wrapper's bounds (unclipped).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(barHeight)
         ) {
-            Box(
-                Modifier
+            BubbleIndicatorOverlay(
+                travel = indicatorTravel,
+                icon = selected.icon,
+                colour = indicatorColour,
+                onColour = onIndicatorColour,
+                showScrim = NavIndicatorLogic.bubbleShowsScrim(
+                    effectiveIndicator, perfTier
+                ),
+                modifier = Modifier
                     .fillMaxWidth()
-                    .height(BarHeight)
-            ) {
-                WaveIndicatorOverlay(
-                    travel = indicatorTravel,
-                    icon = selected.icon,
-                    colour = indicatorColour,
-                    onColour = onIndicatorColour,
-                    slotPitchPx = NavGeometry.slotWidthPx(
-                        barWidthPx, itemCount
-                    ).toFloat(),
-                    barWidthPx = barWidthPx.toFloat(),
-                    barHeightPx = barHeightPx.toFloat(),
-                    docked = docked,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(BarHeight)
-                )
-            }
+                    .height(barHeight + BubbleProud)
+                    .offset(y = -BubbleProud)
+            )
+        }
+    }
+    // WAVE (travel-choreography round §C): the circle
+    // rides in the dip OUTSIDE the surface, whose shape
+    // clip would cut its crown — the bubble's split, with
+    // no proud offset: the overlay shares the bar's exact
+    // bounds, and the dip in the surface's own shape is
+    // carved around the same travel value, so the circle
+    // and the dip can never decouple.
+    if (effectiveIndicator ==
+        app.xreader.data.library.NavIndicatorStyle.WAVE &&
+        pillWidth > 0
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+        ) {
+            WaveIndicatorOverlay(
+                travel = indicatorTravel,
+                icon = selected.icon,
+                colour = indicatorColour,
+                onColour = onIndicatorColour,
+                slotPitchPx = NavGeometry.slotWidthPx(
+                    barWidthPx, itemCount
+                ).toFloat(),
+                barWidthPx = barWidthPx.toFloat(),
+                barHeightPx = barHeightPx.toFloat(),
+                docked = docked,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(barHeight)
+            )
         }
     }
 }
@@ -3562,7 +3706,7 @@ private fun NavRail(
 }
 
 @Composable
-private fun NavSlot(
+internal fun NavSlot(
     tab: Tab,
     selected: Boolean,
     onClick: () -> Unit,
@@ -3763,7 +3907,21 @@ private fun NavSlot(
                                 labelCoverage?.invoke() ?: 1f
                             )
                     }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    // Code 139 (inherited six-tab fix): the
+                    // horizontal padding is 10 dp, not 12 —
+                    // at 360 dp with SIX tabs the selected
+                    // slot is 328 dp × 2.3 / 7.3 ≈ 103.3 dp
+                    // wide (bar 360 − 2×16 dp margins; weights
+                    // 2.3 + 5×1.0), and the pill at 12 dp
+                    // padding measured ≈ 104 dp (24 icon +
+                    // 6 gap + ≈50 label at labelSmall + 24
+                    // padding) — ~1 dp too wide, so it clipped
+                    // against its neighbours. At 10 dp the
+                    // pill is ≈ 100 dp, inside the slot with
+                    // ≈ 3 dp to spare; 2 dp of padding is
+                    // below perception, so the style's look
+                    // is unchanged.
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 NavSlotIcon(tab, badgeCount, iconTint)

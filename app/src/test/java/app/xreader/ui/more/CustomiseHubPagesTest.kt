@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
  * the REAL CustomiseScreen over the REAL container, driven
  * through the V159 compose harness.
  *
- * - The hub renders the pinned Preview and all FIFTEEN doors
+ * - The hub renders the pinned Preview and all FOURTEEN doors
  *   with their plain titles, in the order the sections have
  *   always stood.
  * - A door's status line is a live value from state the
@@ -35,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
  * - Tapping a door opens its page — the page title shows and
  *   a text that lives ONLY on that page composes — and the
  *   page's back chevron returns to the hub (the marker is
- *   gone, the doors are back). The fifteen markers also pin
+ *   gone, the doors are back). The fourteen markers also pin
  *   the door↔page pairing: a swapped index would put the
  *   wrong body behind a door and fail its marker.
  */
@@ -77,13 +77,18 @@ class CustomiseHubPagesTest {
         "Performance" to "Best looking",
         "Sources & repairs" to "Content shown from sources:",
         "Downloads" to "Auto-clean cache",
-        "Storage" to "Clear caches",
+        // Code 139 (B7, deliberate owner-ordered move): Storage
+        // is no longer a Customise door — it is its own
+        // destination off the Me hub ("storage" route), so it
+        // leaves this pin list. The pin list changes because
+        // the hub's contents changed by ruling, not because an
+        // assertion was weakened.
         "Accessibility & motion" to "Move Me card with phone",
         "Advanced" to "Reset customisation"
     )
 
     @Test
-    fun `hub renders the preview and all fifteen doors`() {
+    fun `hub renders the preview and all fourteen doors`() {
         val container = AppContainer(RuntimeEnvironment.getApplication())
         val viewModel = CustomiseViewModel(container)
         val handle = V159ComposeHarness.compose {
@@ -102,7 +107,7 @@ class CustomiseHubPagesTest {
             V159ComposeHarness.findByText(handle, "A sample book")
         )
 
-        // All fifteen doors, plain titles.
+        // All fourteen doors, plain titles.
         doorsAndMarkers.forEach { (title, _) ->
             assertNotNull(
                 "$title door",
@@ -176,7 +181,7 @@ class CustomiseHubPagesTest {
 
     /** Waits (in harness idles) for [text] to compose — the
      * hub↔page swap animates on the app's stack transitions,
-     * and one page (Storage) fills in behind a disk walk. */
+     * and one page fills in behind a disk walk. */
     private fun awaitText(
         handle: V159ComposeHarness.Handle,
         text: String

@@ -282,9 +282,12 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
     // there is no catalogue cache to ride — the service owns
     // a persisted per-source Popular snapshot). This model
     // only ranks what the service holds against the reader's
-    // taste, reactively: follows, book tags, statuses, the
-    // library (C-19 exclusion) and Explore's Novels | Manga
-    // side all re-rank the moment any of them moves.
+    // taste, reactively: follows, book tags, statuses and the
+    // library (C-19 exclusion) all re-rank the moment any of
+    // them moves. Code 139: the ranking runs per side (TEXT
+    // and MANGA separately) for the Recommend page's two
+    // areas — the shared Novels | Manga side no longer
+    // filters it.
     private val forYouService
         get() = app.xreader.data.foryou.ForYouPoolService
             .shared(container)
@@ -320,6 +323,15 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         val metas = values[4] as Map<Long,
             app.xreader.data.library.BookMeta>
         val books = values[5] as List<app.xreader.data.db.Book>
+        // Code 139 (B9): the Recommend page shows novels and
+        // manga SIMULTANEOUSLY in separate areas, so the one
+        // side-filtered pool is gone — the ranker runs TWICE
+        // over the same snapshots, once per side, producing
+        // two independent rankings (each with its own pool
+        // size, best match and tag rows). The shared
+        // Novels | Manga switch (values[6]) no longer filters
+        // this surface at all.
+        @Suppress("UNUSED_VARIABLE")
         val side = values[6] as
             app.xreader.data.extension.MediaKind
         // D1.3: taste = followed tags + the tags of books the
@@ -330,16 +342,37 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                 metas[bookId]?.status ==
                 app.xreader.data.library.ReadingStatus.COMPLETED
         }.values.flatten()
+        val libraryIndex = app.xreader.data.foryou.ForYouRanker
+            .buildLibraryIndex(books)
         ForYouUiState(
             started = progress.started,
             hasTaste = taste.isNotEmpty(),
-            ranked = app.xreader.data.foryou.ForYouRanker.rank(
+            novels = app.xreader.data.foryou.ForYouRanker.rank(
                 snapshots = snapshots,
                 taste = taste,
-                library = app.xreader.data.foryou.ForYouRanker
-                    .buildLibraryIndex(books),
-                side = side
+                library = libraryIndex,
+                side = app.xreader.data.extension.MediaKind.TEXT
             ),
+            manga = app.xreader.data.foryou.ForYouRanker.rank(
+                snapshots = snapshots,
+                taste = taste,
+                library = libraryIndex,
+                side = app.xreader.data.extension.MediaKind.MANGA
+            ),
+            // The pool's source lines: one per snapshot, so
+            // the page can label the pool honestly (source
+            // name + when its Popular list was fetched).
+            poolSources = snapshots
+                .map { snapshot ->
+                    PoolSourceLine(
+                        sourceName = snapshot.sourceName,
+                        mediaKind = snapshot.mediaKind,
+                        fetchedAtMillis = snapshot.fetchedAtMillis,
+                        bookCount = snapshot.books.size
+                    )
+                }
+                .distinctBy { it.sourceName to it.mediaKind }
+                .sortedBy { it.sourceName.lowercase() },
             fillingIn = progress.fillingIn,
             failedSources = progress.failedSources,
             followedTags = followed
@@ -350,11 +383,13 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         ForYouUiState()
     )
 
-    /** Explore opened (or returned to): make sure the pool is
-     * loaded and its stale snapshots are filling in. Cheap to
-     * call on every visit — the service starts once and only
-     * stale sources re-fetch. */
-    fun onExploreVisible() {
+    /** Code 139 (B9): the pool's start trigger is re-homed —
+     * the Recommend page/tab becoming visible owns it now
+     * (For You left Explore in this build). Make sure the pool
+     * is loaded and its stale snapshots are filling in. Cheap
+     * to call on every visit — the service starts once and
+     * only stale sources re-fetch. */
+    fun onRecommendVisible() {
         forYouService.start()
     }
 

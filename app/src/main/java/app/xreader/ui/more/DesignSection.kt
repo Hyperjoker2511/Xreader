@@ -308,7 +308,7 @@ private fun DesignSwitch(
 
 // ────────────────────────────────────────────────────────────────
 // Code 122 (Settings V2 — owner's pick: Option B, the DOOR HUB):
-// Customise under Material 3 is a dashboard of twelve door
+// Customise under Material 3 is a dashboard of eleven door
 // cards and NOTHING else — zero controls on the root. Each door
 // carries a LIVE state summary read from the same prefs/state
 // this page always read (live values in primary), and opens its
@@ -319,8 +319,10 @@ private fun DesignSwitch(
 // group keeps its home and ALL its controls — the inventory is
 // exactly the groups the one-page M3CustomisePage held in code
 // 121 (Design · Library · Reader · Manga reader · Downloads ·
-// Explore · Performance · Accessibility & motion · Storage ·
-// Sources & repairs · Advanced). Nocturne's hub never calls
+// Explore · Performance · Accessibility & motion ·
+// Sources & repairs · Advanced). Code 139 (B7): Storage
+// left this hub — it is its own destination (M3StorageScreen
+// below), opened from the Me hub. Nocturne's hub never calls
 // this composable.
 // ────────────────────────────────────────────────────────────────
 
@@ -335,13 +337,8 @@ fun M3CustomisePage(
     val appearance = state.appearance
     val library = state.library
     val reader = state.reader
-    val storage by viewModel.storage.collectAsState()
-    val voiceBytes by viewModel.voiceCacheBytes.collectAsState()
-    val clearNote by viewModel.cacheClearNote.collectAsState()
     val repairCount by viewModel.repairCount.collectAsState()
     var confirmReset by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
-    var confirmVoiceClear by remember { mutableStateOf(false) }
     var confirmLegacy by remember { mutableStateOf(false) }
     val legacyNote by viewModel.legacyClearNote.collectAsState()
     // The open focused page's door id, or null for the hub.
@@ -361,7 +358,6 @@ fun M3CustomisePage(
         "explore" to "Explore",
         "performance" to "Performance",
         "accessibility" to "Accessibility & motion",
-        "storage" to "Storage",
         "sources" to "Sources & repairs",
         "advanced" to "Advanced"
     )
@@ -382,7 +378,7 @@ fun M3CustomisePage(
         // Code 124 (audit D16): the terminal padding repays
         // the shell's dock clearance — under the Material 3
         // design's floating pill every branch of this page
-        // (the hub and all twelve focused pages share this one
+        // (the hub and all eleven focused pages share this one
         // scroll column) trapped its tail 16dp short of the
         // pill. One fix point, every branch.
         val dockClearance = app.xreader.ui.theme.LocalDockClearance.current
@@ -398,7 +394,7 @@ fun M3CustomisePage(
         ) {
             when (openDoor) {
                 null -> {
-                    // ── THE HUB: twelve doors, zero controls ──
+                    // ── THE HUB: eleven doors, zero controls ──
                     Text(
                         "One door per group. Each door says how " +
                             "things stand right now — nothing is " +
@@ -411,7 +407,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 0,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Palette,
                         title = "Design",
                         summary = m3DoorSummary(
@@ -439,7 +435,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 1,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Explore,
                         title = "Navigation",
                         summary = m3DoorSummary(
@@ -457,13 +453,60 @@ fun M3CustomisePage(
                                 M3TabLabels.ALWAYS -> "Always"
                                 M3TabLabels.SELECTED_ONLY -> "Selected only"
                                 M3TabLabels.ICONS_ONLY -> "Icons only"
+                            } to true,
+                            // Code 139 (B12): the shared
+                            // indicator choice stands on the
+                            // door too, as it does in the bar.
+                            " · Indicator: " to false,
+                            when (library.navIndicatorStyle) {
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.GOOEY -> "Gooey"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.WORM -> "Worm"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.LENS ->
+                                    "Liquid lens"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.SLIDE -> "Slide"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.BUBBLE -> "Bubble"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.NOTCH -> "Notch"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.EXPANDING ->
+                                    "Expanding"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.SEGMENTED ->
+                                    "Segmented"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.SQUIRCLE ->
+                                    "Square"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.RING -> "Ring"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.DOT -> "Dot"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.TOPLINE ->
+                                    "Top line"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.GLOW -> "Glow"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.MINIMAL ->
+                                    "Minimal"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.FLASHY ->
+                                    "Flashy"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.PLAIN -> "Plain"
+                                app.xreader.data.library
+                                    .NavIndicatorStyle.WAVE -> "Wave"
                             } to true
                         ),
                         onClick = { openDoor = "navigation" }
                     )
                     M3DoorCard(
                         groupIndex = 2,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.LibraryBooks,
                         title = "Library",
                         summary = m3DoorSummary(
@@ -483,7 +526,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 3,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.AutoMirrored.Filled.MenuBook,
                         title = "Reader",
                         summary = m3DoorSummary(
@@ -500,7 +543,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 4,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.AutoStories,
                         title = "Manga reader",
                         summary = m3DoorSummary(
@@ -517,7 +560,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 5,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Download,
                         title = "Downloads",
                         summary = m3DoorSummary(
@@ -534,7 +577,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 6,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Explore,
                         title = "Explore",
                         summary = m3DoorSummary(
@@ -551,7 +594,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 7,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Speed,
                         title = "Performance",
                         summary = m3DoorSummary(
@@ -566,7 +609,7 @@ fun M3CustomisePage(
                     )
                     M3DoorCard(
                         groupIndex = 8,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Accessibility,
                         title = "Accessibility & motion",
                         summary = m3DoorSummary(
@@ -581,29 +624,9 @@ fun M3CustomisePage(
                         ),
                         onClick = { openDoor = "accessibility" }
                     )
-                    val hubSizes = storage
                     M3DoorCard(
                         groupIndex = 9,
-                        groupCount = 12,
-                        icon = Icons.Filled.Storage,
-                        title = "Storage",
-                        summary = if (hubSizes == null) {
-                            m3DoorSummary("Working out sizes…" to false)
-                        } else {
-                            m3DoorSummary(
-                                "Cache " to false,
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(hubSizes.cacheBodyBytes) to true,
-                                " · Listening cache " to false,
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(voiceBytes ?: 0L) to true
-                            )
-                        },
-                        onClick = { openDoor = "storage" }
-                    )
-                    M3DoorCard(
-                        groupIndex = 10,
-                        groupCount = 12,
+                        groupCount = 11,
                         icon = Icons.Filled.Healing,
                         title = "Sources & repairs",
                         summary = if (repairCount > 0) {
@@ -626,8 +649,8 @@ fun M3CustomisePage(
                         onClick = { openDoor = "sources" }
                     )
                     M3DoorCard(
-                        groupIndex = 11,
-                        groupCount = 12,
+                        groupIndex = 10,
+                        groupCount = 11,
                         icon = Icons.Filled.Science,
                         title = "Advanced",
                         summary = m3DoorSummary(
@@ -825,10 +848,15 @@ fun M3CustomisePage(
                     // both faces' shells; M3TabLabels is this
                     // face's own knob), plus the nav-form knob
                     // whose setter previously had no UI caller
-                    // anywhere. Nocturne's 17-style indicator
-                    // picker and custom indicator colour are
-                    // NOT ported (deliberate — Nocturne dock
-                    // language).
+                    // anywhere.
+                    // Code 139 (B12(i) + B13): the shared
+                    // bar-style / tab-label / indicator-style /
+                    // indicator-colour choices Nocturne offers
+                    // are ported below, wired to the SAME
+                    // CustomiseViewModel setters over the SAME
+                    // LibraryPrefs state — no new keys. On this
+                    // face they render in Material 3 materials
+                    // only (the bar is an M3 surface; no glass).
                     M3SettingsGroup("Navigation")
                     M3GroupCard {
                         M3SegmentedRow(
@@ -879,6 +907,228 @@ fun M3CustomisePage(
                                 "width, Bar keeps the bottom bar, " +
                                 "Rail pins the side rail. A phone " +
                                 "always wears the floating pill.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                    // ── Bar style & indicator (code 139, B12) ──
+                    // The shared nav-bar choices, in this
+                    // face's own group idiom: the preview is
+                    // the REAL indicator host over a plain M3
+                    // surface (the same miniature Nocturne's
+                    // Navigation page shows), and every
+                    // control below writes through the shared
+                    // view model's existing setters.
+                    M3SettingsGroup("Bar style & indicator")
+                    M3GroupCard {
+                        val navContext = LocalContext.current
+                        val navRamMb = remember(navContext) {
+                            val manager = navContext.getSystemService(
+                                android.content.Context.ACTIVITY_SERVICE
+                            ) as android.app.ActivityManager
+                            val info =
+                                android.app.ActivityManager.MemoryInfo()
+                            manager.getMemoryInfo(info)
+                            info.totalMem / (1024L * 1024L)
+                        }
+                        val navPerfTier =
+                            app.xreader.data.prefs.PerformancePolicy
+                                .resolve(
+                                    appearance.performanceMode,
+                                    navRamMb, appearance.coverGlow
+                                ).tier
+                        val indicatorColour = if (
+                            library.navIndicatorColourMode ==
+                            app.xreader.data.library
+                                .NavIndicatorColourMode.CUSTOM
+                        ) {
+                            Color(library.navIndicatorColourArgb.toInt())
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                        val onIndicatorColour = Color(
+                            app.xreader.ui.shell.NavIndicatorLogic
+                                .onIndicatorArgb(
+                                    indicatorColour.toArgb().toLong() and
+                                        0xFFFFFFFFL
+                                ).toInt()
+                        )
+                        Column(
+                            Modifier.padding(
+                                horizontal = 8.dp, vertical = 4.dp
+                            )
+                        ) {
+                            Text(
+                                "Indicator preview",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            app.xreader.ui.shell.NavIndicatorPreview(
+                                style = library.navIndicatorStyle,
+                                colour = indicatorColour,
+                                onColour = onIndicatorColour,
+                                barStyle = library.navBarStyle,
+                                perfTier = navPerfTier,
+                                reduceMotion = appearance.reduceMotion ||
+                                    design.motionChoice ==
+                                    M3MotionChoice.REDUCED
+                            )
+                        }
+                        M3SegmentedRow(
+                            label = "Bar style",
+                            options = listOf(
+                                app.xreader.data.library.NavBarStyle
+                                    .FLOATING_PILL to "Floating pill",
+                                app.xreader.data.library.NavBarStyle
+                                    .DOCKED_BAR to "Docked bar"
+                            ),
+                            selected = library.navBarStyle,
+                            onPick = viewModel::setNavBarStyle
+                        )
+                        M3SegmentedRow(
+                            label = "Bar tab labels",
+                            options = listOf(
+                                app.xreader.data.library.TabLabelStyle
+                                    .ALWAYS to "Always",
+                                app.xreader.data.library.TabLabelStyle
+                                    .SELECTED_ONLY to "Selected only",
+                                app.xreader.data.library.TabLabelStyle
+                                    .ICONS_ONLY to "Icons only"
+                            ),
+                            selected = library.tabLabelStyle,
+                            onPick = viewModel::setTabLabelStyle
+                        )
+                        Text(
+                            "These drive the bottom bar. The " +
+                                "rail keeps this face's own " +
+                                "Navigation labels above.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        Column(
+                            Modifier.padding(
+                                horizontal = 8.dp, vertical = 4.dp
+                            )
+                        ) {
+                            DesignChoice(
+                                label = "Indicator style",
+                                options = listOf(
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.GOOEY to "Gooey",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.WORM to "Worm",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.LENS to
+                                        "Liquid lens",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.SLIDE to "Slide",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.BUBBLE to "Bubble",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.NOTCH to "Notch",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.EXPANDING to
+                                        "Expanding",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.SEGMENTED to
+                                        "Segmented",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.SQUIRCLE to
+                                        "Square",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.RING to "Ring",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.DOT to "Dot",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.TOPLINE to
+                                        "Top line",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.GLOW to "Glow",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.MINIMAL to
+                                        "Minimal",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.FLASHY to
+                                        "Flashy",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.PLAIN to "Plain",
+                                    app.xreader.data.library
+                                        .NavIndicatorStyle.WAVE to "Wave"
+                                ),
+                                selected = library.navIndicatorStyle,
+                                onPick = viewModel::setNavIndicatorStyle
+                            )
+                        }
+                        Column(
+                            Modifier.padding(
+                                horizontal = 8.dp, vertical = 4.dp
+                            )
+                        ) {
+                            Text(
+                                "Indicator colour",
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            var indicatorWheelOpen by remember {
+                                mutableStateOf(false)
+                            }
+                            FlowRow(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(8.dp),
+                                verticalArrangement =
+                                    Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected =
+                                        library.navIndicatorColourMode ==
+                                            app.xreader.data.library
+                                                .NavIndicatorColourMode
+                                                .THEME,
+                                    onClick = {
+                                        viewModel
+                                            .setNavIndicatorColourTheme()
+                                    },
+                                    label = { Text("Theme") }
+                                )
+                                FilterChip(
+                                    selected =
+                                        library.navIndicatorColourMode ==
+                                            app.xreader.data.library
+                                                .NavIndicatorColourMode
+                                                .CUSTOM,
+                                    onClick = {
+                                        indicatorWheelOpen = true
+                                    },
+                                    label = { Text("Custom…") }
+                                )
+                            }
+                            if (indicatorWheelOpen) {
+                                ColourWheelPickerDialog(
+                                    title = "Indicator colour",
+                                    initialArgb =
+                                        library.navIndicatorColourArgb,
+                                    onDismiss = {
+                                        indicatorWheelOpen = false
+                                    },
+                                    onPick = { argb ->
+                                        viewModel
+                                            .setNavIndicatorColour(argb)
+                                        indicatorWheelOpen = false
+                                    }
+                                )
+                            }
+                        }
+                        Text(
+                            "The marker that travels under the " +
+                                "tabs, drawn here in Material 3 " +
+                                "materials — this design's bar is " +
+                                "a plain surface, never glass. " +
+                                "With Reduce motion on, every " +
+                                "style rests as Plain. Expanding " +
+                                "and Flashy show the name only on " +
+                                "the tab you are on.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant,
@@ -1678,143 +1928,6 @@ fun M3CustomisePage(
                     }
                     Spacer(Modifier.height(16.dp))
                 }
-                "storage" -> {
-                    M3SettingsGroup("Storage")
-                    val sizes = storage
-                    if (sizes == null) {
-                        Text(
-                            "Working out sizes…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        M3GroupCard {
-                            M3StorageRow(
-                                "Downloaded chapters",
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(sizes.downloadedTextBytes)
-                            )
-                            M3StorageRow(
-                                "Reading cache",
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(sizes.cacheBodyBytes)
-                            )
-                            M3StorageRow(
-                                "Book files",
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(sizes.bookFilesBytes)
-                            )
-                            M3StorageRow(
-                                "Stored covers",
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(sizes.coverCacheBytes)
-                            )
-                            M3StorageRow(
-                                "Temporary files",
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(sizes.tempBytes)
-                            )
-                            M3StorageRow(
-                                "Listening cache",
-                                app.xreader.data.files.StorageMeter
-                                    .formatBytes(voiceBytes ?: 0L)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { confirmClear = true }) {
-                                Text("Clear caches")
-                            }
-                            TextButton(onClick = { confirmVoiceClear = true }) {
-                                Text("Clear listening cache")
-                            }
-                        }
-                        Text(
-                            "Clearing caches removes the reading cache, the " +
-                                "image cache and temporary files. The " +
-                                "listening cache has its own Clear and is " +
-                                "never touched by Clear caches. Downloads " +
-                                "and your places stay.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (clearNote != null) {
-                            Text(
-                                clearNote!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        // Code 124 (audit D10): the Auto-clean
-                        // cache cap — Nocturne's Storage page has
-                        // always carried it; the family page
-                        // reaches the same pref now.
-                        Text(
-                            "Auto-clean cache",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(top = 14.dp)
-                        )
-                        Text(
-                            "When the image cache grows past the " +
-                                "limit, the oldest covers are " +
-                                "removed first. Downloaded chapters " +
-                                "are never touched. Applies from " +
-                                "the next app start.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                        // Code 136 (brief F8): a single-choice
-                        // SETTING wears the segmented row every
-                        // other choice in these pages wears —
-                        // the FilterChip row was a filter idiom
-                        // doing a setting's job. Same four
-                        // options, same setter.
-                        val capOptions = listOf(
-                            200 to "200 MB",
-                            500 to "500 MB",
-                            1024 to "1 GB",
-                            0 to "Off"
-                        )
-                        SingleChoiceSegmentedButtonRow(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                        ) {
-                            capOptions.forEachIndexed { index, (capMb, label) ->
-                                SegmentedButton(
-                                    selected = state.downloads
-                                        .autoCleanCapMb == capMb,
-                                    onClick = {
-                                        viewModel.setAutoCleanCapMb(capMb)
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = SegmentedButtonDefaults
-                                        .itemShape(
-                                            index = index,
-                                            count = capOptions.size
-                                        ),
-                                    icon = {
-                                        SegmentedButtonDefaults.Icon(
-                                            active = state.downloads
-                                                .autoCleanCapMb == capMb
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            label,
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            overflow = androidx
-                                                .compose.ui.text.style
-                                                .TextOverflow.Ellipsis
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
                 "sources" -> {
                     M3SettingsGroup("Sources & repairs")
                     M3GroupCard {
@@ -1975,6 +2088,336 @@ fun M3CustomisePage(
                 }
             }
         )
+    }
+}
+
+/**
+ * Code 139 (B7): Storage under Material 3 is its OWN
+ * destination — the "storage" route, opened from the Me
+ * hub's Storage door — carrying the page body that stood
+ * behind this hub's Storage door until the move, the
+ * chapter-pictures sub-measure (1c/B6), and the maintenance
+ * block Nocturne's Storage page has always carried (1d).
+ * Its own [CustomiseViewModel] instance comes from the
+ * NavHost, exactly like the Customise destination's.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun M3StorageScreen(
+    state: CustomiseViewModel.UiState,
+    viewModel: CustomiseViewModel,
+    onBack: () -> Unit
+) {
+    val storage by viewModel.storage.collectAsState()
+    val voiceBytes by viewModel.voiceCacheBytes.collectAsState()
+    val clearNote by viewModel.cacheClearNote.collectAsState()
+    var confirmClear by remember { mutableStateOf(false) }
+    var confirmVoiceClear by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        TopAppBar(
+            title = { Text("Storage") },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back"
+                    )
+                }
+            }
+        )
+        val dockClearance = app.xreader.ui.theme.LocalDockClearance.current
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = 16.dp, end = 16.dp, top = 8.dp,
+                    bottom = app.xreader.ui.theme
+                        .effectiveBottomPadding(16.dp, dockClearance)
+                ),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+        M3SettingsGroup("Storage")
+        val sizes = storage
+        val picturesBytes by viewModel.chapterPicturesBytes
+            .collectAsState()
+        if (sizes == null) {
+            Text(
+                "Working out sizes…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            M3GroupCard {
+                M3StorageRow(
+                    "Downloaded chapters",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(sizes.downloadedTextBytes)
+                )
+                M3StorageRow(
+                    "Reading cache",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(sizes.cacheBodyBytes)
+                )
+                // Code 139 (1c/B6): chapter pictures as a
+                // SUB-MEASURE of Reading cache — an "of which"
+                // line, measured by the index; never summed
+                // into any total.
+                M3StorageSubRow(
+                    "of which: chapter pictures",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(picturesBytes ?: 0L)
+                )
+                M3StorageRow(
+                    "Book files",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(sizes.bookFilesBytes)
+                )
+                M3StorageRow(
+                    "Stored covers",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(sizes.coverCacheBytes)
+                )
+                M3StorageRow(
+                    "Temporary files",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(sizes.tempBytes)
+                )
+                M3StorageRow(
+                    "Listening cache",
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(voiceBytes ?: 0L)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { confirmClear = true }) {
+                    Text("Clear caches")
+                }
+                TextButton(onClick = { confirmVoiceClear = true }) {
+                    Text("Clear listening cache")
+                }
+            }
+            Text(
+                "Clearing caches removes the reading cache, the " +
+                    "image cache and temporary files. The " +
+                    "listening cache has its own Clear and is " +
+                    "never touched by Clear caches. Downloads " +
+                    "and your places stay.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (clearNote != null) {
+                Text(
+                    clearNote!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            // Code 124 (audit D10): the Auto-clean
+            // cache cap — Nocturne's Storage page has
+            // always carried it; the family page
+            // reaches the same pref now.
+            Text(
+                "Auto-clean cache",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 14.dp)
+            )
+            Text(
+                "When the image cache grows past the " +
+                    "limit, the oldest covers are " +
+                    "removed first. Downloaded chapters " +
+                    "are never touched. Applies from " +
+                    "the next app start.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme
+                    .onSurfaceVariant
+            )
+            // Code 136 (brief F8): a single-choice
+            // SETTING wears the segmented row every
+            // other choice in these pages wears —
+            // the FilterChip row was a filter idiom
+            // doing a setting's job. Same four
+            // options, same setter.
+            val capOptions = listOf(
+                200 to "200 MB",
+                500 to "500 MB",
+                1024 to "1 GB",
+                0 to "Off"
+            )
+            SingleChoiceSegmentedButtonRow(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
+                capOptions.forEachIndexed { index, (capMb, label) ->
+                    SegmentedButton(
+                        selected = state.downloads
+                            .autoCleanCapMb == capMb,
+                        onClick = {
+                            viewModel.setAutoCleanCapMb(capMb)
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = SegmentedButtonDefaults
+                            .itemShape(
+                                index = index,
+                                count = capOptions.size
+                            ),
+                        icon = {
+                            SegmentedButtonDefaults.Icon(
+                                active = state.downloads
+                                    .autoCleanCapMb == capMb
+                            )
+                        },
+                        label = {
+                            Text(
+                                label,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = androidx
+                                    .compose.ui.text.style
+                                    .TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        // Code 139 (1d + N2): the maintenance block — the FULL
+        // set Nocturne's Storage page carries, on the same
+        // CustomiseViewModel maintenance state: the one-time
+        // sweep's report line (the widened 139 sweep reports
+        // through the same record), the Automatic maintenance
+        // switch, the last-pass record (zero results included),
+        // Run maintenance now with its result line, and the
+        // notifications ask. Same information, M3 language.
+        val maintenance by viewModel.maintenance.collectAsState()
+        if (maintenance.sweepDone &&
+            !maintenance.sweepNoteShown &&
+            maintenance.sweepBytes > 0L
+        ) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                viewModel.markSweepNoteShown()
+            }
+            Text(
+                "This update cleaned up " +
+                    "${maintenance.sweepFiles} old chapter " +
+                    "pictures that were left behind — " +
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(maintenance.sweepBytes) +
+                    " reclaimed.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        if (!maintenance.resweepNoteShown &&
+            maintenance.resweepBytes > 0L
+        ) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                viewModel.markResweepNoteShown()
+            }
+            Text(
+                "This update cleaned up " +
+                    "${maintenance.resweepFiles} more chapter " +
+                    "pictures that were left behind — " +
+                    app.xreader.data.files.StorageMeter
+                        .formatBytes(maintenance.resweepBytes) +
+                    " reclaimed.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        M3SettingsGroup("Maintenance")
+        M3GroupCard {
+            M3SwitchRow(
+                label = "Automatic maintenance",
+                description = "Once a day, Xreader tidies old " +
+                    "chapter pictures and cache it no longer " +
+                    "needs. Books, downloads and your places " +
+                    "are never touched.",
+                checked = maintenance.autoEnabled,
+                onChange = viewModel::setMaintenanceEnabled
+            )
+            Text(
+                if (maintenance.lastPassAtMillis > 0L) {
+                    "Last cleanup: " +
+                        java.text.SimpleDateFormat(
+                            "d MMM, HH:mm", java.util.Locale.ROOT
+                        ).format(
+                            java.util.Date(maintenance.lastPassAtMillis)
+                        ) +
+                        if (maintenance.lastPassBytes > 0L) {
+                            " — freed " +
+                                app.xreader.data.files.StorageMeter
+                                    .formatBytes(maintenance.lastPassBytes)
+                        } else {
+                            " — nothing needed cleaning"
+                        }
+                } else {
+                    "No cleanup has run yet."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(
+                    horizontal = 16.dp, vertical = 4.dp
+                )
+            )
+            Row {
+                TextButton(onClick = { viewModel.runMaintenanceNow() }) {
+                    Text("Run maintenance now")
+                }
+            }
+            val maintenanceNote by viewModel.maintenanceNote
+                .collectAsState()
+            if (maintenanceNote != null) {
+                Text(
+                    maintenanceNote!!,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+            // The notifications ask (Nocturne's C-26 row): on
+            // Android 13+, if notifications are not allowed,
+            // maintenance still runs — its telling is the
+            // last-cleanup line above, and this row is the one
+            // place that asks.
+            val notifContext = LocalContext.current
+            var notifGranted by remember { mutableStateOf(true) }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                notifGranted = app.xreader.data.maintenance
+                    .MaintenanceNotifier(notifContext).canNotify()
+            }
+            val notifLauncher =
+                androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract
+                        .ActivityResultContracts.RequestPermission()
+                ) { granted -> notifGranted = granted }
+            if (android.os.Build.VERSION.SDK_INT >=
+                android.os.Build.VERSION_CODES.TIRAMISU &&
+                !notifGranted
+            ) {
+                Row {
+                    TextButton(onClick = {
+                        notifLauncher.launch(
+                            android.Manifest.permission.POST_NOTIFICATIONS
+                        )
+                    }) {
+                        Text("Allow notifications")
+                    }
+                }
+                Text(
+                    "Maintenance can then tell you what it " +
+                        "cleaned up. Without this, its results " +
+                        "are shown here instead.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        }
     }
     if (confirmClear) {
         AlertDialog(
@@ -2412,6 +2855,35 @@ private fun M3TxtRuleField(
             )
         }
     }
+}
+
+/** Code 139 (B6): a sub-measure row for the Storage page —
+ * indented and quieter than [M3StorageRow], and NEVER part
+ * of any total: it says what part of a row above is made of
+ * one thing ("of which: chapter pictures" under Reading
+ * cache). */
+@Composable
+private fun M3StorageSubRow(label: String, value: String) {
+    ListItem(
+        headlineContent = {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingContent = {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = Color.Transparent
+        ),
+        modifier = Modifier.padding(start = 16.dp)
+    )
 }
 
 @Composable

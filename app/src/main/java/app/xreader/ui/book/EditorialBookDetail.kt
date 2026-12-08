@@ -536,15 +536,24 @@ private fun EditorialBookDetailContent(
     // index is the chapter's display position plus the number
     // of items the column emits before the first chapter row —
     // counted from the same conditions that gate those items
-    // below (band, progress, source banner, tiles, AI tiles,
-    // status, encoding door, alerts, remove, synopsis,
-    // local-readd offer, contents head, contents tools).
-    val chapterRowPrefixCount = 9 +
-        // D4: +1 — the Chapters / For You tab bar item, which
-        // rides directly above the Contents head.
-        1 +
-        (if (book.sourceType == SourceType.EXTENSION) 1 else 0) +
-        (if (encodingDoor.visible) 1 else 0) +
+    // below. Code 139 (fix plan item 3, Goldfish B11):
+    // RECOMPUTED for the reordered page. The items ahead of
+    // the first chapter row are now: band (1), progress (1),
+    // the Chapters / For You tab bar (1), the synopsis when
+    // the book has one (1), the local-readd offer when it
+    // renders (1), the Contents head (1) and the contents
+    // tools (1) — base 5 plus the two conditionals. The
+    // source banner, tiles, AI tiles, status/alerts/remove
+    // (now one compact card) and the encoding door all moved
+    // BELOW the chapter rows, so the old base-9 count and its
+    // EXTENSION / encoding-door conditionals are gone. The
+    // contents-tools item is counted unconditionally: it
+    // renders whenever a jump can exist (a non-empty chapter
+    // list with no local outline), and the filter-empty item
+    // stays uncounted, as before — it renders only when the
+    // filtered list is empty, in which case no jump position
+    // exists to scroll to.
+    val chapterRowPrefixCount = 5 +
         (if (!book.description.isNullOrBlank()) 1 else 0) +
         (if (book.sourceType == SourceType.LOCAL_FILE &&
             book.documentUri == null && book.filePath == null &&
@@ -1109,332 +1118,28 @@ private fun EditorialBookDetailContent(
                 }
             }
 
-            // Patch B (gap 11): the source banner — the host
-            // the book came from, how much of it is loaded,
-            // and the site-check door on a HEALTHY book (the
-            // shared page's banner, in this face's language;
-            // until now the site check existed here only
-            // inside the failure card).
-            if (book.sourceType == SourceType.EXTENSION) {
-                item(key = "source-banner") {
-                    val host = remember(section.sourcePageUrl) {
-                        section.sourcePageUrl?.let { url ->
-                            runCatching { java.net.URI(url).host }
-                                .getOrNull()
-                        }
-                    }
-                    Surface(
-                        color = colors.surfaceContainerLow,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = 20.dp, end = 20.dp, top = 16.dp
-                            )
-                    ) {
-                        Row(
-                            Modifier.padding(
-                                horizontal = 14.dp, vertical = 10.dp
-                            ),
-                            verticalAlignment =
-                                Alignment.CenterVertically,
-                            horizontalArrangement =
-                                Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        if (state.sourceNeedsSiteCheck) {
-                                            Color(0xFFF59E0B)
-                                        } else {
-                                            Color(0xFF34D399)
-                                        },
-                                        CircleShape
-                                    )
-                            )
-                            Text(
-                                host ?: "Source book",
-                                style = MaterialTheme.typography
-                                    .labelMedium,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "· ${state.chapters.size} loaded",
-                                style = MaterialTheme.typography
-                                    .labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                            Spacer(Modifier.weight(1f))
-                            if (state.sourceNeedsSiteCheck) {
-                                TextButton(
-                                    onClick = {
-                                        book.extensionId?.let {
-                                            onSiteCheck(it)
-                                        }
-                                    }
-                                ) { Text("Site check") }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Catch me up + Lore ─────────────────────────────
-            item(key = "tiles") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    EditorialDetailTile(
-                        title = "Catch me up",
-                        sub = "Recap so far",
-                        icon = Icons.Filled.History,
-                        container = colors.primaryContainer,
-                        onContainer = colors.onPrimaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.storySoFar() }
-                    )
-                    EditorialDetailTile(
-                        title = "Lore",
-                        sub = "Characters & world",
-                        icon = Icons.Filled.AutoStories,
-                        container = colors.tertiaryContainer,
-                        onContainer = colors.onTertiaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenLore
-                    )
-                }
-            }
-            // Code 125 (F9): the AI doors, beside Catch me up
-            // + Lore as the owner ordered — Ask AI opens the
-            // full Ask AI page (chat, summary, illustrate —
-            // the same AiSheetContent the reader's AI page
-            // hosts); Illustrate opens it and starts the
-            // paint of this chapter's moment.
-            item(key = "ai-tiles") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    EditorialDetailTile(
-                        title = "Ask AI",
-                        sub = "Chat & answers",
-                        icon = Icons.Filled.AutoAwesome,
-                        container = colors.secondaryContainer,
-                        onContainer = colors.onSecondaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onOpenAiPage(
-                                state.continueChapterIndex,
-                                aiChapterId, false
-                            )
-                        }
-                    )
-                    EditorialDetailTile(
-                        title = "Illustrate",
-                        sub = "Paint this moment",
-                        icon = Icons.Filled.Image,
-                        container = colors.primaryContainer,
-                        onContainer = colors.onPrimaryContainer,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onOpenAiPage(
-                                state.continueChapterIndex,
-                                aiChapterId, true
-                            )
-                        }
-                    )
-                }
-            }
-
-            // ── Status: our five, connected ────────────────────
-            item(key = "status") {
-                Column(
+            // ── D4 (Q7): the Chapters / For You tab bar ─────
+            // The lower page's switch. Code 139 (fix plan
+            // item 3, Goldfish B11): it now rides directly
+            // under the header block (band + progress), the
+            // synopsis sits directly under it, and only then
+            // come the Contents head, tools and rows — the
+            // synopsis is never buried under the chapter
+            // list. The Contents head, tools and rows below
+            // belong to the Chapters tab; the For You tab
+            // carries this book's local pool plus the AI
+            // "More like this" block, re-homed here from the
+            // page's tail.
+            item(key = "ed-book-tabs") {
+                Box(
                     Modifier.padding(
                         start = 20.dp, end = 20.dp, top = 28.dp
                     )
                 ) {
-                    Text(
-                        "Status",
-                        fontFamily = FrauncesSerif,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                        color = colors.onSurface
+                    BookPageTabBar(
+                        selected = bookTab,
+                        onSelect = { bookTab = it }
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        statusSegments.forEachIndexed { index, (status, label) ->
-                            val picked = state.bookMeta.status == status
-                            val shape = when (index) {
-                                0 -> RoundedCornerShape(
-                                    topStart = 24.dp, bottomStart = 24.dp,
-                                    topEnd = 6.dp, bottomEnd = 6.dp
-                                )
-                                statusSegments.lastIndex ->
-                                    RoundedCornerShape(
-                                        topStart = 6.dp, bottomStart = 6.dp,
-                                        topEnd = 24.dp, bottomEnd = 24.dp
-                                    )
-                                else -> RoundedCornerShape(6.dp)
-                            }
-                            Surface(
-                                color = if (picked) {
-                                    colors.primary
-                                } else {
-                                    colors.surfaceContainer
-                                },
-                                shape = shape,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clickable {
-                                        // Patch B (gap 8):
-                                        // re-tapping the picked
-                                        // status clears it back to
-                                        // NONE, like the shared
-                                        // page — the segment was a
-                                        // one-way door before.
-                                        viewModel.setReadingStatus(
-                                            if (picked) {
-                                                ReadingStatus.NONE
-                                            } else {
-                                                status
-                                            }
-                                        )
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (picked) {
-                                            FontWeight.SemiBold
-                                        } else {
-                                            FontWeight.Medium
-                                        },
-                                        color = if (picked) {
-                                            colors.onPrimary
-                                        } else {
-                                            colors.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── MR-6 Item 5: the encoding door (local TXT) ─────
-            if (encodingDoor.visible) {
-                item(key = "encoding-door") {
-                    EncodingDoorSection(
-                        door = encodingDoor,
-                        onPick = { viewModel.setBookEncoding(it) },
-                        onDismissNote = { viewModel.clearEncodingNote() }
-                    )
-                }
-            }
-
-            // ── The alerts card (the book's Track state) ───────
-            item(key = "alerts") {
-                Surface(
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(24.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp, colors.outlineVariant
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp)
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement =
-                            Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Track this book",
-                                style = MaterialTheme.typography
-                                    .titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onSurface
-                            )
-                            Text(
-                                "New chapters are counted on its " +
-                                    "cover as they arrive.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = state.bookMeta.tracked,
-                            onCheckedChange = { viewModel.setTracked(it) }
-                        )
-                    }
-                }
-            }
-
-            // ── The remove card ────────────────────────────────
-            item(key = "remove") {
-                Surface(
-                    color = colors.errorContainer.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp)
-                ) {
-                    Row(
-                        Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement =
-                            Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Remove from library",
-                                style = MaterialTheme.typography
-                                    .titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onErrorContainer
-                            )
-                            Text(
-                                "Your place, bookmarks and " +
-                                    "downloads are kept.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onErrorContainer
-                                    .copy(alpha = 0.75f)
-                            )
-                        }
-                        Surface(
-                            color = colors.error,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clickable { removeDialogOpen = true }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription =
-                                        "Remove from library",
-                                    tint = colors.onError,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
@@ -1480,25 +1185,6 @@ private fun EditorialBookDetailContent(
                 }
             }
 
-            // ── D4 (Q7): the Chapters / For You tab bar ─────
-            // The lower page's switch, directly above the
-            // Contents head (Kaiw's position). The Contents
-            // head, tools and rows below belong to the
-            // Chapters tab; the For You tab carries this
-            // book's local pool plus the AI "More like this"
-            // block, re-homed here from the page's tail.
-            item(key = "ed-book-tabs") {
-                Box(
-                    Modifier.padding(
-                        start = 20.dp, end = 20.dp, top = 28.dp
-                    )
-                ) {
-                    BookPageTabBar(
-                        selected = bookTab,
-                        onSelect = { bookTab = it }
-                    )
-                }
-            }
             if (bookTab == BookPageTab.FOR_YOU) {
                 if (forYouBooks.isEmpty()) {
                     item(key = "ed-foryou-empty") {
@@ -1725,6 +1411,7 @@ private fun EditorialBookDetailContent(
                 }
             }
             }
+
             // Code 124 (D1): the chapter tools — search, the
             // All / Unread / Downloaded filters, part chips,
             // the order toggle and Jump to chapter, over the
@@ -2033,6 +1720,7 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+
             // Patch B (gap 6): the "no chapters match" empty
             // state with the one-tap way out — the shared
             // page's state, in this face's language. (It sits
@@ -2072,6 +1760,7 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+
             // D4: the Contents/chapter rows belong to the
             // Chapters tab (the jump prefix count above only
             // ever runs against this tab).
@@ -2185,6 +1874,7 @@ private fun EditorialBookDetailContent(
                 }
             }
             }
+
             if (bookTab == BookPageTab.CHAPTERS &&
                 section.showRecoveryDoors && localOutline.isEmpty()
             ) {
@@ -2345,6 +2035,333 @@ private fun EditorialBookDetailContent(
                 }
             }
 
+            // ── Code 139: the compact Status / Track / Remove card ──
+            // Fix plan item 3: the same controls and information
+            // the three separate items carried (the five status
+            // segments, the track toggle with its explanation,
+            // the remove door with its keep-note), in ONE slim
+            // card below the chapter rows — the tall three-item
+            // slab (28/16/16 dp tops, two bordered cards) is gone.
+            item(key = "status-track-remove") {
+                Surface(
+                    color = colors.surfaceContainerLow,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp)
+                ) {
+                    Column(
+                        Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Status",
+                            fontFamily = FrauncesSerif,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = colors.onSurface
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            statusSegments.forEachIndexed { index, (status, label) ->
+                                val picked = state.bookMeta.status == status
+                                val shape = when (index) {
+                                    0 -> RoundedCornerShape(
+                                        topStart = 24.dp, bottomStart = 24.dp,
+                                        topEnd = 6.dp, bottomEnd = 6.dp
+                                    )
+                                    statusSegments.lastIndex ->
+                                        RoundedCornerShape(
+                                            topStart = 6.dp, bottomStart = 6.dp,
+                                            topEnd = 24.dp, bottomEnd = 24.dp
+                                        )
+                                    else -> RoundedCornerShape(6.dp)
+                                }
+                                Surface(
+                                    color = if (picked) {
+                                        colors.primary
+                                    } else {
+                                        colors.surfaceContainer
+                                    },
+                                    shape = shape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                        .clickable {
+                                            // Patch B (gap 8):
+                                            // re-tapping the picked
+                                            // status clears it back to
+                                            // NONE, like the shared
+                                            // page — the segment was a
+                                            // one-way door before.
+                                            viewModel.setReadingStatus(
+                                                if (picked) {
+                                                    ReadingStatus.NONE
+                                                } else {
+                                                    status
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            label,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (picked) {
+                                                FontWeight.SemiBold
+                                            } else {
+                                                FontWeight.Medium
+                                            },
+                                            color = if (picked) {
+                                                colors.onPrimary
+                                            } else {
+                                                colors.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(colors.outlineVariant)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Track this book",
+                                    style = MaterialTheme.typography
+                                        .titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    "New chapters are counted on its " +
+                                        "cover as they arrive.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.bookMeta.tracked,
+                                onCheckedChange = { viewModel.setTracked(it) }
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(colors.outlineVariant)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Remove from library",
+                                    style = MaterialTheme.typography
+                                        .titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.error
+                                )
+                                Text(
+                                    "Your place, bookmarks and " +
+                                        "downloads are kept.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                        .copy(alpha = 0.75f)
+                                )
+                            }
+                            Surface(
+                                color = colors.error,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clickable { removeDialogOpen = true }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription =
+                                            "Remove from library",
+                                        tint = colors.onError,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Catch me up + Lore ─────────────────────────────
+            item(key = "tiles") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EditorialDetailTile(
+                        title = "Catch me up",
+                        sub = "Recap so far",
+                        icon = Icons.Filled.History,
+                        container = colors.primaryContainer,
+                        onContainer = colors.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.storySoFar() }
+                    )
+                    EditorialDetailTile(
+                        title = "Lore",
+                        sub = "Characters & world",
+                        icon = Icons.Filled.AutoStories,
+                        container = colors.tertiaryContainer,
+                        onContainer = colors.onTertiaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenLore
+                    )
+                }
+            }
+
+            // Code 125 (F9): the AI doors, beside Catch me up
+            // + Lore as the owner ordered — Ask AI opens the
+            // full Ask AI page (chat, summary, illustrate —
+            // the same AiSheetContent the reader's AI page
+            // hosts); Illustrate opens it and starts the
+            // paint of this chapter's moment.
+            item(key = "ai-tiles") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    EditorialDetailTile(
+                        title = "Ask AI",
+                        sub = "Chat & answers",
+                        icon = Icons.Filled.AutoAwesome,
+                        container = colors.secondaryContainer,
+                        onContainer = colors.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onOpenAiPage(
+                                state.continueChapterIndex,
+                                aiChapterId, false
+                            )
+                        }
+                    )
+                    EditorialDetailTile(
+                        title = "Illustrate",
+                        sub = "Paint this moment",
+                        icon = Icons.Filled.Image,
+                        container = colors.primaryContainer,
+                        onContainer = colors.onPrimaryContainer,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onOpenAiPage(
+                                state.continueChapterIndex,
+                                aiChapterId, true
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Patch B (gap 11): the source banner — the host
+            // the book came from, how much of it is loaded,
+            // and the site-check door on a HEALTHY book (the
+            // shared page's banner, in this face's language;
+            // until now the site check existed here only
+            // inside the failure card).
+            if (book.sourceType == SourceType.EXTENSION) {
+                item(key = "source-banner") {
+                    val host = remember(section.sourcePageUrl) {
+                        section.sourcePageUrl?.let { url ->
+                            runCatching { java.net.URI(url).host }
+                                .getOrNull()
+                        }
+                    }
+                    Surface(
+                        color = colors.surfaceContainerLow,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 20.dp, end = 20.dp, top = 16.dp
+                            )
+                    ) {
+                        Row(
+                            Modifier.padding(
+                                horizontal = 14.dp, vertical = 10.dp
+                            ),
+                            verticalAlignment =
+                                Alignment.CenterVertically,
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        if (state.sourceNeedsSiteCheck) {
+                                            Color(0xFFF59E0B)
+                                        } else {
+                                            Color(0xFF34D399)
+                                        },
+                                        CircleShape
+                                    )
+                            )
+                            Text(
+                                host ?: "Source book",
+                                style = MaterialTheme.typography
+                                    .labelMedium,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "· ${state.chapters.size} loaded",
+                                style = MaterialTheme.typography
+                                    .labelSmall,
+                                color = colors.onSurfaceVariant
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (state.sourceNeedsSiteCheck) {
+                                TextButton(
+                                    onClick = {
+                                        book.extensionId?.let {
+                                            onSiteCheck(it)
+                                        }
+                                    }
+                                ) { Text("Site check") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── MR-6 Item 5: the encoding door (local TXT) ─────
+            if (encodingDoor.visible) {
+                item(key = "encoding-door") {
+                    EncodingDoorSection(
+                        door = encodingDoor,
+                        onPick = { viewModel.setBookEncoding(it) },
+                        onDismissNote = { viewModel.clearEncodingNote() }
+                    )
+                }
+            }
+
             // ── Code 124 (D1): the shared page's clusters,
             // restored — the SAME section composables the
             // Nocturne page renders, in this face's spacing:
@@ -2376,6 +2393,7 @@ private fun EditorialBookDetailContent(
                     )
                 }
             }
+
             if (state.linkedCopies.isNotEmpty()) {
                 item(key = "ed-progress-links") {
                     Column(
@@ -2391,6 +2409,7 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+
             if (book.sourceType == SourceType.EXTENSION ||
                 state.duplicates.isNotEmpty() ||
                 state.mergedCopies.isNotEmpty()
@@ -2414,6 +2433,7 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+
             item(key = "ed-reviews") {
                 Column(
                     Modifier.padding(
@@ -2430,6 +2450,7 @@ private fun EditorialBookDetailContent(
                     )
                 }
             }
+
             // D4: the AI "More like this" item that used to
             // sit here is re-homed into the For You tab (see
             // the "ed-ai-suggestions" item under the tab bar)
@@ -2536,6 +2557,7 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+
             item(key = "ed-cleanup") {
                 Column(
                     Modifier.padding(

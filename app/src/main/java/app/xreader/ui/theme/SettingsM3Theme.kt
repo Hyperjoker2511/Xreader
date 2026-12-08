@@ -89,17 +89,23 @@ fun SettingsM3Theme(
         editorialSchemeFor(seed, dark = false, design.colourStyle)
     }
     val colors = if (dark) darkColors else lightColors
-    // The root's exact motion rule: Standard under the
-    // Standard/Reduced picks or the Reduce-motion gate,
-    // Expressive otherwise.
+    // The root's exact motion rule (code 139, B12(ii)):
+    // the shared-specs scheme under the Expressive pick
+    // (face value) and the Standard pick (Heavy mass);
+    // the stock standard scheme under the Reduced pick or
+    // the Reduce-motion gate — EditorialThemeRoot's rule,
+    // kept identical here so the fence never animates
+    // differently from the face around it.
     val motionScheme = if (
-        design.motionChoice == M3MotionChoice.STANDARD ||
         design.motionChoice == M3MotionChoice.REDUCED ||
         reduceMotion
     ) {
         MotionScheme.standard()
     } else {
-        MotionScheme.expressive()
+        sharedMotionScheme(
+            expressive = design.motionChoice ==
+                M3MotionChoice.EXPRESSIVE
+        )
     }
     // Re-provided from THIS wrapper's own pair, exactly
     // as EditorialThemeRoot provides it from its pair —

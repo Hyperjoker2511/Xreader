@@ -216,6 +216,43 @@ class ChapterImageIndex(private val storage: BookStorage) {
         return sizes
     }
 
+    /** Code 139 (B6/1c): one book's chapter-picture measure —
+     * the `img-*` bytes physically in its content dir, split by
+     * the same C-5 reference scan the reap consumes. This is a
+     * SUB-MEASURE of the content dir's bytes (the pictures
+     * already sit inside Storage's "Reading cache" figure via
+     * the unowned remainder) — it is displayed as an "of which"
+     * line and must never be added into a storage total. */
+    data class PictureMeasure(
+        val totalBytes: Long,
+        val referencedBytes: Long,
+        val orphanedBytes: Long
+    )
+
+    /** Measure [bookId]'s chapter pictures: [imageFileSizes]
+     * for the total, [scan]'s `allReferenced` (C-5 semantics —
+     * FootnoteBox recursion, manga pages, media-overlay audio)
+     * for the split. A frozen book's references are unknowable,
+     * so its whole total reports as referenced and nothing as
+     * orphaned — the measure never calls a protected picture
+     * an orphan. */
+    fun measurePictures(bookId: Long, chapters: List<Chapter>): PictureMeasure {
+        val sizes = imageFileSizes(bookId)
+        if (sizes.isEmpty()) return PictureMeasure(0L, 0L, 0L)
+        val total = sizes.values.sum()
+        val scan = scan(bookId, chapters)
+        if (scan.frozen) return PictureMeasure(total, total, 0L)
+        var referenced = 0L
+        for ((name, size) in sizes) {
+            if (name in scan.allReferenced) referenced += size
+        }
+        return PictureMeasure(
+            totalBytes = total,
+            referencedBytes = referenced,
+            orphanedBytes = total - referenced
+        )
+    }
+
     /** Delete one `img-*` file by on-disk name. Returns the bytes
      * actually freed (0 when the file was already gone or the
      * delete failed — a failed delete is the next pass's orphan,
