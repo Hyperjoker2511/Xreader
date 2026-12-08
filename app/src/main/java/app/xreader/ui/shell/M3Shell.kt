@@ -79,16 +79,17 @@ import app.xreader.ui.theme.LocalDockClearance
  * width with room. Six items × ≈64dp of rail height ≈ 384dp
  * also fits the shortest rail height these widths imply.
  *
- * Code 139 (B12): at phone widths the Editorial face's bar
- * (EditorialShell's M3IndicatorBar) carries the shared
- * travelling-indicator system in Material 3 materials. The
- * rail forms keep the stock M3 rail items — a vertical
- * rail has no horizontal travelling marker to port — but
- * their selection indicator now animates on the aligned
- * component MotionScheme (SharedMotionScheme, built from
- * the shared MotionSpecs), and the rail's form / labels
- * stay governed by this face's own M3NavForm / M3TabLabels
- * knobs, as before.
+ * Code 139 (B12) put the shared travelling-indicator
+ * system in the Editorial phone bar; code 140 (Item 1a)
+ * took it out again on the owner's word — at phone widths
+ * EditorialShell now hosts the stock Material 3
+ * NavigationBar, and this file's rail forms are unchanged:
+ * stock M3 rail items (a vertical rail has no horizontal
+ * travelling marker), their selection animating on the
+ * aligned component MotionScheme (SharedMotionScheme,
+ * built from the shared MotionSpecs), the rail's form /
+ * labels governed by this face's own M3NavForm /
+ * M3TabLabels knobs, as before.
  */
 @Composable
 internal fun M3RailShell(
@@ -191,7 +192,7 @@ private fun M3NavHostContent(
  * Explore, the app-update dot on Profile) are NOT drawn on
  * this design's bar. */
 @Composable
-private fun M3TabIcon(
+internal fun M3TabIcon(
     tab: Tab,
     sourcesViewModel: SourcesViewModel,
     downloadsViewModel: DownloadsViewModel

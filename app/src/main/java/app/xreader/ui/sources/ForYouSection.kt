@@ -60,10 +60,17 @@ data class ForYouUiState(
     val novels: RankedPool = RankedPool(),
     /** The manga ranking (snapshots whose mediaKind is MANGA). */
     val manga: RankedPool = RankedPool(),
-    /** One line per contributing snapshot: the page labels
-     * its pool with the real source names and the time each
-     * source's Popular list was fetched. */
-    val poolSources: List<PoolSourceLine> = emptyList(),
+    /** Code 140 (2c): how many TEXT snapshots are on disk —
+     * the novels area's snapshot-presence signal for its
+     * empty-side wording (a count of snapshots, NOT the
+     * post-exclusion poolSize, which would lie). */
+    val novelsSnapshotCount: Int = 0,
+    /** Code 140 (2c): how many MANGA snapshots are on disk —
+     * the manga pool area's snapshot-presence signal. */
+    val mangaSnapshotCount: Int = 0,
+    /** Code 140 (2b): the AniList manga picks' display state
+     * (picks already library-filtered at display time). */
+    val aniListManga: AniListMangaUiState = AniListMangaUiState(),
     /** Q8: sources are still answering — the page shows what
      * it has, labelled, and fills in automatically. */
     val fillingIn: Boolean = false,
@@ -73,13 +80,20 @@ data class ForYouUiState(
     val followedTags: Set<String> = emptySet()
 )
 
-/** One snapshot's label line on the Recommend page. */
-data class PoolSourceLine(
-    val sourceName: String,
-    /** The snapshot's media kind name ("TEXT" / "MANGA"). */
-    val mediaKind: String,
-    val fetchedAtMillis: Long,
-    val bookCount: Int
+/** Code 140 (2b): the AniList manga area's status, as the
+ * Recommend page's Manga side renders it. */
+enum class AniListMangaStatus {
+    IDLE, LOADING, READY, NO_TASTE, FAILED
+}
+
+/** Code 140 (2b): the AniList picks as the page shows them —
+ * [picks] have already been filtered through
+ * ForYouRanker.isInLibrary against the live library index
+ * (display-time exclusion), so a book the reader just added
+ * disappears without waiting for the service's cache. */
+data class AniListMangaUiState(
+    val status: AniListMangaStatus = AniListMangaStatus.IDLE,
+    val picks: List<PoolBook> = emptyList()
 )
 
 /** The tag picker's chips: the registry's genre family plus
@@ -94,12 +108,6 @@ private val PICKER_TAGS: List<String> = listOf(
     "cultivation", "reincarnation", "transmigration",
     "time-travel", "apocalypse", "revenge"
 )
-
-/** "12 Nov, 14:03" — the snapshot's fetch time, plainly. */
-private fun poolUpdatedLabel(fetchedAtMillis: Long): String =
-    java.text.SimpleDateFormat(
-        "d MMM, HH:mm", java.util.Locale.getDefault()
-    ).format(java.util.Date(fetchedAtMillis))
 
 /**
  * The compact tag door (code 139, B9): the resting page
@@ -225,21 +233,26 @@ fun ForYouTagDoor(
 
 /**
  * One area of the Recommend page (novels OR manga): its own
- * ranking, its own pool label. The area renders from its
- * side's snapshots the moment the page opens — a small
- * labelled pool instantly (source names + updated times +
- * the still-loading label while sources answer) that fills
- * in automatically as the fill-in lands (Q8).
+ * ranking from its own side's snapshots. The area renders
+ * from its side's snapshots the moment the page opens — the
+ * covers that have arrived plus the "Still filling in…"
+ * label beside the title while sources answer (Q8) — and
+ * fills in automatically as the fill-in lands. Code 140
+ * (2c): no source list and no timestamps are shown anywhere
+ * in the area; the only presence signal is [snapshotCount].
  *
- * [sideSources] are THIS area's pool lines only (the caller
- * filters [ForYouUiState.poolSources] by media kind, the
- * same TEXT/MANGA split the Library's separation keys on).
+ * [snapshotCount] is THIS side's snapshot-presence count
+ * (snapshots per media kind, from [ForYouUiState]) — it
+ * drives the empty-side wording below. [RankedPool.poolSize]
+ * never drives that wording: it is post-exclusion and would
+ * claim no source answered when every offered book is
+ * already in the library.
  */
 @Composable
 fun ForYouArea(
     title: String,
     ranked: RankedPool,
-    sideSources: List<PoolSourceLine>,
+    snapshotCount: Int,
     fillingIn: Boolean,
     onOpenBook: (PoolBook) -> Unit,
     editorial: Boolean = false,
@@ -260,33 +273,12 @@ fun ForYouArea(
                 )
             }
         }
-        // The pool label: what this area is drawn from, in
-        // plain words — the sources' own names, how many
-        // books their snapshots offered, and when each list
-        // was fetched.
-        if (sideSources.isEmpty()) {
+        if (snapshotCount == 0) {
             Text(
                 if (fillingIn) {
                     "Asking your sources…"
                 } else {
                     "No sources of this kind have answered yet."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            Text(
-                "From " + sideSources.joinToString(", ") {
-                    it.sourceName
-                } + " · ${ranked.poolSize} " +
-                    (if (ranked.poolSize == 1) "book" else "books"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "Updated " + sideSources.joinToString(", ") {
-                    "${it.sourceName} " +
-                        poolUpdatedLabel(it.fetchedAtMillis)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

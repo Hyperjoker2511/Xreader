@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -29,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -55,7 +53,6 @@ import app.xreader.data.prefs.M3RepoSort
 import app.xreader.data.prefs.M3TabLabels
 import app.xreader.data.prefs.M3ThemeMode
 import app.xreader.data.prefs.M3VocabSort
-import app.xreader.ui.common.ColourWheelPickerDialog
 import app.xreader.ui.common.NocturneChip
 import app.xreader.ui.common.NocturneSwitch
 import app.xreader.ui.theme.m3DarkTheme
@@ -250,31 +247,6 @@ private fun DesignSectionLabel(text: String) {
     )
 }
 
-/** A labelled chip choice — the Customise pages' own idiom
- * (label + wrapping FilterChip row). */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun <T> DesignChoice(
-    label: String,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onPick: (T) -> Unit
-) {
-    Text(label, style = MaterialTheme.typography.bodyLarge)
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { (value, text) ->
-            FilterChip(
-                selected = value == selected,
-                onClick = { onPick(value) },
-                label = { Text(text) }
-            )
-        }
-    }
-}
-
 /** A switch row in the Customise idiom (label + description +
  * the kit switch). */
 @Composable
@@ -377,10 +349,14 @@ fun M3CustomisePage(
         )
         // Code 124 (audit D16): the terminal padding repays
         // the shell's dock clearance — under the Material 3
-        // design's floating pill every branch of this page
-        // (the hub and all eleven focused pages share this one
-        // scroll column) trapped its tail 16dp short of the
-        // pill. One fix point, every branch.
+        // design's then-floating pill every branch of this
+        // page (the hub and all eleven focused pages share
+        // this one scroll column) trapped its tail 16dp short
+        // of the pill. One fix point, every branch. (Code
+        // 140: the M3 phone bar is docked in the layout flow
+        // and the shell's clearance is 0.dp, so this now
+        // resolves to the standing 16dp — the maxOf call
+        // stays correct for the rail shell too.)
         val dockClearance = app.xreader.ui.theme.LocalDockClearance.current
         Column(
             Modifier
@@ -454,53 +430,6 @@ fun M3CustomisePage(
                                 M3TabLabels.SELECTED_ONLY -> "Selected only"
                                 M3TabLabels.ICONS_ONLY -> "Icons only"
                             } to true,
-                            // Code 139 (B12): the shared
-                            // indicator choice stands on the
-                            // door too, as it does in the bar.
-                            " · Indicator: " to false,
-                            when (library.navIndicatorStyle) {
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.GOOEY -> "Gooey"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.WORM -> "Worm"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.LENS ->
-                                    "Liquid lens"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.SLIDE -> "Slide"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.BUBBLE -> "Bubble"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.NOTCH -> "Notch"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.EXPANDING ->
-                                    "Expanding"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.SEGMENTED ->
-                                    "Segmented"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.SQUIRCLE ->
-                                    "Square"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.RING -> "Ring"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.DOT -> "Dot"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.TOPLINE ->
-                                    "Top line"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.GLOW -> "Glow"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.MINIMAL ->
-                                    "Minimal"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.FLASHY ->
-                                    "Flashy"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.PLAIN -> "Plain"
-                                app.xreader.data.library
-                                    .NavIndicatorStyle.WAVE -> "Wave"
-                            } to true
                         ),
                         onClick = { openDoor = "navigation" }
                     )
@@ -849,14 +778,9 @@ fun M3CustomisePage(
                     // face's own knob), plus the nav-form knob
                     // whose setter previously had no UI caller
                     // anywhere.
-                    // Code 139 (B12(i) + B13): the shared
-                    // bar-style / tab-label / indicator-style /
-                    // indicator-colour choices Nocturne offers
-                    // are ported below, wired to the SAME
-                    // CustomiseViewModel setters over the SAME
-                    // LibraryPrefs state — no new keys. On this
-                    // face they render in Material 3 materials
-                    // only (the bar is an M3 surface; no glass).
+                    // Code 140 (Item 1b): the bar is the stock
+                    // Material 3 component, so this page carries
+                    // only this face's own knobs.
                     M3SettingsGroup("Navigation")
                     M3GroupCard {
                         M3SegmentedRow(
@@ -905,230 +829,7 @@ fun M3CustomisePage(
                         Text(
                             "On wide screens: Auto follows the " +
                                 "width, Bar keeps the bottom bar, " +
-                                "Rail pins the side rail. A phone " +
-                                "always wears the floating pill.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                    }
-                    // ── Bar style & indicator (code 139, B12) ──
-                    // The shared nav-bar choices, in this
-                    // face's own group idiom: the preview is
-                    // the REAL indicator host over a plain M3
-                    // surface (the same miniature Nocturne's
-                    // Navigation page shows), and every
-                    // control below writes through the shared
-                    // view model's existing setters.
-                    M3SettingsGroup("Bar style & indicator")
-                    M3GroupCard {
-                        val navContext = LocalContext.current
-                        val navRamMb = remember(navContext) {
-                            val manager = navContext.getSystemService(
-                                android.content.Context.ACTIVITY_SERVICE
-                            ) as android.app.ActivityManager
-                            val info =
-                                android.app.ActivityManager.MemoryInfo()
-                            manager.getMemoryInfo(info)
-                            info.totalMem / (1024L * 1024L)
-                        }
-                        val navPerfTier =
-                            app.xreader.data.prefs.PerformancePolicy
-                                .resolve(
-                                    appearance.performanceMode,
-                                    navRamMb, appearance.coverGlow
-                                ).tier
-                        val indicatorColour = if (
-                            library.navIndicatorColourMode ==
-                            app.xreader.data.library
-                                .NavIndicatorColourMode.CUSTOM
-                        ) {
-                            Color(library.navIndicatorColourArgb.toInt())
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
-                        val onIndicatorColour = Color(
-                            app.xreader.ui.shell.NavIndicatorLogic
-                                .onIndicatorArgb(
-                                    indicatorColour.toArgb().toLong() and
-                                        0xFFFFFFFFL
-                                ).toInt()
-                        )
-                        Column(
-                            Modifier.padding(
-                                horizontal = 8.dp, vertical = 4.dp
-                            )
-                        ) {
-                            Text(
-                                "Indicator preview",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            app.xreader.ui.shell.NavIndicatorPreview(
-                                style = library.navIndicatorStyle,
-                                colour = indicatorColour,
-                                onColour = onIndicatorColour,
-                                barStyle = library.navBarStyle,
-                                perfTier = navPerfTier,
-                                reduceMotion = appearance.reduceMotion ||
-                                    design.motionChoice ==
-                                    M3MotionChoice.REDUCED
-                            )
-                        }
-                        M3SegmentedRow(
-                            label = "Bar style",
-                            options = listOf(
-                                app.xreader.data.library.NavBarStyle
-                                    .FLOATING_PILL to "Floating pill",
-                                app.xreader.data.library.NavBarStyle
-                                    .DOCKED_BAR to "Docked bar"
-                            ),
-                            selected = library.navBarStyle,
-                            onPick = viewModel::setNavBarStyle
-                        )
-                        M3SegmentedRow(
-                            label = "Bar tab labels",
-                            options = listOf(
-                                app.xreader.data.library.TabLabelStyle
-                                    .ALWAYS to "Always",
-                                app.xreader.data.library.TabLabelStyle
-                                    .SELECTED_ONLY to "Selected only",
-                                app.xreader.data.library.TabLabelStyle
-                                    .ICONS_ONLY to "Icons only"
-                            ),
-                            selected = library.tabLabelStyle,
-                            onPick = viewModel::setTabLabelStyle
-                        )
-                        Text(
-                            "These drive the bottom bar. The " +
-                                "rail keeps this face's own " +
-                                "Navigation labels above.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp)
-                        )
-                        Column(
-                            Modifier.padding(
-                                horizontal = 8.dp, vertical = 4.dp
-                            )
-                        ) {
-                            DesignChoice(
-                                label = "Indicator style",
-                                options = listOf(
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.GOOEY to "Gooey",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.WORM to "Worm",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.LENS to
-                                        "Liquid lens",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.SLIDE to "Slide",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.BUBBLE to "Bubble",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.NOTCH to "Notch",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.EXPANDING to
-                                        "Expanding",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.SEGMENTED to
-                                        "Segmented",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.SQUIRCLE to
-                                        "Square",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.RING to "Ring",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.DOT to "Dot",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.TOPLINE to
-                                        "Top line",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.GLOW to "Glow",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.MINIMAL to
-                                        "Minimal",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.FLASHY to
-                                        "Flashy",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.PLAIN to "Plain",
-                                    app.xreader.data.library
-                                        .NavIndicatorStyle.WAVE to "Wave"
-                                ),
-                                selected = library.navIndicatorStyle,
-                                onPick = viewModel::setNavIndicatorStyle
-                            )
-                        }
-                        Column(
-                            Modifier.padding(
-                                horizontal = 8.dp, vertical = 4.dp
-                            )
-                        ) {
-                            Text(
-                                "Indicator colour",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            var indicatorWheelOpen by remember {
-                                mutableStateOf(false)
-                            }
-                            FlowRow(
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(8.dp),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected =
-                                        library.navIndicatorColourMode ==
-                                            app.xreader.data.library
-                                                .NavIndicatorColourMode
-                                                .THEME,
-                                    onClick = {
-                                        viewModel
-                                            .setNavIndicatorColourTheme()
-                                    },
-                                    label = { Text("Theme") }
-                                )
-                                FilterChip(
-                                    selected =
-                                        library.navIndicatorColourMode ==
-                                            app.xreader.data.library
-                                                .NavIndicatorColourMode
-                                                .CUSTOM,
-                                    onClick = {
-                                        indicatorWheelOpen = true
-                                    },
-                                    label = { Text("Custom…") }
-                                )
-                            }
-                            if (indicatorWheelOpen) {
-                                ColourWheelPickerDialog(
-                                    title = "Indicator colour",
-                                    initialArgb =
-                                        library.navIndicatorColourArgb,
-                                    onDismiss = {
-                                        indicatorWheelOpen = false
-                                    },
-                                    onPick = { argb ->
-                                        viewModel
-                                            .setNavIndicatorColour(argb)
-                                        indicatorWheelOpen = false
-                                    }
-                                )
-                            }
-                        }
-                        Text(
-                            "The marker that travels under the " +
-                                "tabs, drawn here in Material 3 " +
-                                "materials — this design's bar is " +
-                                "a plain surface, never glass. " +
-                                "With Reduce motion on, every " +
-                                "style rests as Plain. Expanding " +
-                                "and Flashy show the name only on " +
-                                "the tab you are on.",
+                                "Rail pins the side rail.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant,

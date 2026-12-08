@@ -1644,6 +1644,22 @@ class AppContainer(
             .build()
     }
 
+    /** Code 140 (Item 2b): the AniList GraphQL client — a
+     * PLAIN OkHttpClient for the public, unauthenticated
+     * https://graphql.anilist.co endpoint. Deliberately NOT
+     * [walledCoverClient]: no cookie jar (the player's
+     * session must never be sent to a third-party API), no
+     * Cloudflare interceptor, no politeness/UA interceptors.
+     * Timeouts only: 15 s connect / 30 s read / 60 s call.
+     * Its only caller is AniListMangaService. Lazy. */
+    val anilistClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
     /** Code 134 (item 3): one walled-cover GET on
      * [walledCoverClient] — the response bytes on success,
      * null on any failure (the cover fetcher turns null into

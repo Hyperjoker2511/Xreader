@@ -30,6 +30,22 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** Code 140 (Item 2a): the Recommend page's Novels | Manga
+ * switch indicator arguments — see
+ * [SourcesViewModel.recommendIndicator]. */
+data class RecommendSwitchIndicator(
+    val indicatorStyle: app.xreader.data.library.NavIndicatorStyle =
+        app.xreader.data.library.NavIndicatorStyle.GOOEY,
+    val indicatorColourMode:
+        app.xreader.data.library.NavIndicatorColourMode =
+        app.xreader.data.library.NavIndicatorColourMode.THEME,
+    val indicatorColourArgb: Long =
+        app.xreader.data.library.DEFAULT_NAV_INDICATOR_ARGB,
+    val perfTier: app.xreader.data.prefs.PerfTier =
+        app.xreader.data.prefs.PerfTier.FULL,
+    val reduceMotion: Boolean = false
+)
+
 /** Why the built-in browser screen is being shown (v1.0.6, W4):
  * a sign-in, or a site's human check. Same screen, different
  * words — the mode is chosen by whoever detected the need, never
@@ -292,6 +308,44 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         get() = app.xreader.data.foryou.ForYouPoolService
             .shared(container)
 
+    // ── Code 140 (Item 2b): the AniList manga service ──────
+    private val aniListService
+        get() = app.xreader.data.foryou.AniListMangaService
+            .shared(container)
+
+    /** Code 140 (Item 2a, Goldfish correction 8): the
+     * Recommend page's MediaKindSwitch indicator arguments,
+     * exposed here so the page passes all four exactly as
+     * the shell computes them for SourcesScreen — the nav
+     * indicator style from LibraryPrefs, the tier resolved
+     * by PerformancePolicy over the Appearance state and
+     * this device's RAM, and the Appearance reduce-motion
+     * preference (the page joins the design's motion choice
+     * itself, as the NavHost does). The custom colour rides
+     * as mode + argb; the page resolves it to a Color. */
+    val recommendIndicator: StateFlow<RecommendSwitchIndicator> =
+        combine(
+            container.libraryPrefs.state,
+            container.appearancePrefs.state
+        ) { library, appearance ->
+            RecommendSwitchIndicator(
+                indicatorStyle = library.navIndicatorStyle,
+                indicatorColourMode = library.navIndicatorColourMode,
+                indicatorColourArgb = library.navIndicatorColourArgb,
+                perfTier = app.xreader.data.prefs.PerformancePolicy
+                    .resolve(
+                        appearance.performanceMode,
+                        container.totalRamMb(),
+                        appearance.coverGlow
+                    ).tier,
+                reduceMotion = appearance.reduceMotion
+            )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            RecommendSwitchIndicator()
+        )
+
     private val _forYouOpenedBook =
         MutableSharedFlow<Long>(extraBufferCapacity = 4)
     /** A For You poster's tap opened a book — the screen
@@ -306,7 +360,8 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         container.database.tagDao().observeAllBookTags(),
         container.bookMetaPrefs.all,
         container.database.bookDao().observeAllBooks(),
-        container.libraryPrefs.librarySide
+        container.libraryPrefs.librarySide,
+        aniListService.state
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val snapshots = values[0] as List<
@@ -359,20 +414,56 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                 library = libraryIndex,
                 side = app.xreader.data.extension.MediaKind.MANGA
             ),
-            // The pool's source lines: one per snapshot, so
-            // the page can label the pool honestly (source
-            // name + when its Popular list was fetched).
-            poolSources = snapshots
-                .map { snapshot ->
-                    PoolSourceLine(
-                        sourceName = snapshot.sourceName,
-                        mediaKind = snapshot.mediaKind,
-                        fetchedAtMillis = snapshot.fetchedAtMillis,
-                        bookCount = snapshot.books.size
+            // Code 140 (2c): the pool's per-snapshot label
+            // lines are gone — the areas no longer label the pool with source
+            // names or fetch times. What remains is the
+            // per-side snapshot-presence count that drives
+            // the empty-side wording (never poolSize, which
+            // is post-exclusion and would lie).
+            novelsSnapshotCount = snapshots.count { snapshot ->
+                snapshot.mediaKind ==
+                    app.xreader.data.extension.MediaKind.TEXT.name
+            },
+            mangaSnapshotCount = snapshots.count { snapshot ->
+                snapshot.mediaKind ==
+                    app.xreader.data.extension.MediaKind.MANGA.name
+            },
+            // Code 140 (2b): the AniList picks, with the
+            // library exclusion applied HERE, at display
+            // time (C-19's isInLibrary against the live
+            // library index) — the service's cache stays
+            // unfiltered, so a book added to the library
+            // disappears from the picks on the next
+            // emission, not at the cache's 24 h expiry.
+            aniListManga = when (
+                val aniState = values[7] as
+                    app.xreader.data.foryou.AniListPicksState
+            ) {
+                is app.xreader.data.foryou.AniListPicksState.Ready ->
+                    AniListMangaUiState(
+                        status = AniListMangaStatus.READY,
+                        picks = aniState.picks.filter { pick ->
+                            !app.xreader.data.foryou.ForYouRanker
+                                .isInLibrary(pick, libraryIndex)
+                        }
                     )
-                }
-                .distinctBy { it.sourceName to it.mediaKind }
-                .sortedBy { it.sourceName.lowercase() },
+                app.xreader.data.foryou.AniListPicksState.Loading ->
+                    AniListMangaUiState(
+                        status = AniListMangaStatus.LOADING
+                    )
+                app.xreader.data.foryou.AniListPicksState.NoTaste ->
+                    AniListMangaUiState(
+                        status = AniListMangaStatus.NO_TASTE
+                    )
+                app.xreader.data.foryou.AniListPicksState.Failed ->
+                    AniListMangaUiState(
+                        status = AniListMangaStatus.FAILED
+                    )
+                app.xreader.data.foryou.AniListPicksState.Idle ->
+                    AniListMangaUiState(
+                        status = AniListMangaStatus.IDLE
+                    )
+            },
             fillingIn = progress.fillingIn,
             failedSources = progress.failedSources,
             followedTags = followed
@@ -391,6 +482,10 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
      * only stale sources re-fetch. */
     fun onRecommendVisible() {
         forYouService.start()
+        // Code 140 (2b): the same visit triggers the AniList
+        // manga refresh (seed-set / 24 h cache rules inside
+        // the service make repeat visits cheap).
+        aniListService.refreshIfNeeded()
     }
 
     /** A For You poster tap: open the book through the same

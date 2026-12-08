@@ -1,0 +1,584 @@
+package app.xreader.data.foryou
+
+import app.xreader.core.error.AppResult
+import app.xreader.data.db.Book
+import app.xreader.data.extension.ContentAccess
+import app.xreader.data.extension.ContentVisibility
+import app.xreader.data.extension.MediaKind
+import app.xreader.data.extension.WorkMatcher
+import app.xreader.data.library.ReadingStatus
+import app.xreader.di.AppContainer
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** Code 140 (Item 2b): the AniList manga picks' state. */
+sealed interface AniListPicksState {
+    /** No refresh has run yet this process. */
+    data object Idle : AniListPicksState
+
+    /** A refresh is on the wire / matching right now. */
+    data object Loading : AniListPicksState
+
+    /** Picks are ready. [picks] are matched, openable
+     * [PoolBook]s, NOT yet library-filtered — the library
+     * exclusion is display-time, in SourcesViewModel. */
+    data class Ready(val picks: List<PoolBook>) : AniListPicksState
+
+    /** The reader has no Reading/Completed library manga —
+     * no taste to seed from, and no AniList call was made. */
+    data object NoTaste : AniListPicksState
+
+    /** AniList could not be reached (HTTP 429 included) or
+     * a reply could not be read. The page falls back to the
+     * source-pool manga area; nothing throws to the UI. */
+    data object Failed : AniListPicksState
+}
+
+/** One aggregated AniList candidate, keyed by its AniList
+ * media id (the stable identity — dedupe, seed exclusion
+ * and aggregation all key on it, never on titles). */
+private data class AniListCandidate(
+    val mediaId: Long,
+    val romaji: String?,
+    val english: String?,
+    val averageScore: Int?,
+    val isAdult: Boolean,
+    var seedCount: Int = 0,
+    var ratingSum: Int = 0
+) {
+    /** The title live searches and display matching try:
+     * the English form when AniList has one, else romaji. */
+    val searchTitle: String?
+        get() = english?.takeIf { it.isNotBlank() }
+            ?: romaji?.takeIf { it.isNotBlank() }
+
+    /** Every non-empty normalised title key this candidate
+     * may match under. A candidate whose titles both
+     * normalise to "" gets NO keys and so can never match
+     * by title (the CJK residual, acknowledged in the plan). */
+    val titleKeys: Set<String>
+        get() = listOfNotNull(romaji, english)
+            .map { WorkMatcher.normaliseTitle(it) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+}
+
+/** The persisted cache shape (filesDir/anilist/manga-picks.json). */
+@Serializable
+private data class AniListPicksCache(
+    /** Sorted seed BOOK ids, joined — never titles. */
+    val seedKey: String,
+    val fetchedAtMillis: Long,
+    val picks: List<CachedPick> = emptyList()
+)
+
+@Serializable
+private data class CachedPick(
+    val extensionId: Long,
+    val sourceId: String,
+    val sourceName: String,
+    val remoteId: String,
+    val title: String,
+    val author: String? = null,
+    val coverUrl: String? = null,
+    val kind: String? = null
+) {
+    fun toPoolBook(): PoolBook = PoolBook(
+        extensionId = extensionId,
+        sourceId = sourceId,
+        sourceName = sourceName,
+        remoteId = remoteId,
+        title = title,
+        author = author,
+        coverUrl = coverUrl,
+        kind = kind
+    )
+
+    companion object {
+        fun of(book: PoolBook): CachedPick = CachedPick(
+            extensionId = book.extensionId,
+            sourceId = book.sourceId,
+            sourceName = book.sourceName,
+            remoteId = book.remoteId,
+            title = book.title,
+            author = book.author,
+            coverUrl = book.coverUrl,
+            kind = book.kind
+        )
+    }
+}
+
+/** The outcome of one seed's GraphQL call. */
+private sealed interface SeedFetch {
+    /** The seed media was found: its AniList id + its
+     * recommendation nodes, already parsed. */
+    data class Found(
+        val mediaId: Long,
+        val nodes: List<Pair<Int, AniListCandidate>>
+    ) : SeedFetch
+
+    /** AniList answered but has no such media (a miss is
+     * not a failure — the seed simply seeds nothing). */
+    data object NoMatch : SeedFetch
+
+    /** Transport / HTTP / parse failure. */
+    data object Failure : SeedFetch
+}
+
+/**
+ * Code 140 (Item 2b): manga recommendations powered by
+ * AniList's public GraphQL API (no auth, no account, no
+ * token), matched onto the reader's own installed manga
+ * sources so every shown pick is a real, openable book.
+ *
+ * Process-shared like [ForYouPoolService] (every dependency
+ * comes from the one AppContainer). Seeds: up to
+ * [MAX_SEEDS] library manga the reader is Reading or has
+ * Completed, most recently updated first. One GraphQL query
+ * per seed fetches that seed media's recommendations;
+ * candidates aggregate by AniList media id. Matching runs
+ * persisted pool snapshots first, then guarded live
+ * searches; the result is cached in memory and in ONE file
+ * under filesDir/anilist/ (NEVER filesDir/foryou —
+ * ForYouStore.loadAll decodes every *.json there as a
+ * SourceSnapshot). Library exclusion is NOT applied here:
+ * SourcesViewModel filters these picks through
+ * ForYouRanker.isInLibrary at display time, so a book added
+ * to the library disappears without waiting for the cache.
+ */
+class AniListMangaService private constructor(
+    private val container: AppContainer
+) {
+
+    private val cacheFile = File(
+        File(container.applicationContext.filesDir, "anilist"),
+        "manga-picks.json"
+    )
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** The service's own scope: a refresh belongs to the
+     * service, not to whichever screen asked first. */
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default
+    )
+
+    private val _state =
+        MutableStateFlow<AniListPicksState>(AniListPicksState.Idle)
+    val state: StateFlow<AniListPicksState> = _state.asStateFlow()
+
+    private val refreshMutex = Mutex()
+
+    /** The Recommend page's trigger (via
+     * SourcesViewModel.onRecommendVisible). */
+    fun start() = refreshIfNeeded()
+
+    /** Refresh unless one is already running; a fresh cache
+     * for the same seed set (< 24 h) is served instead of
+     * any network call. Cheap to call on every visit. */
+    fun refreshIfNeeded() {
+        scope.launch {
+            if (!refreshMutex.tryLock()) return@launch
+            try {
+                refresh()
+            } finally {
+                refreshMutex.unlock()
+            }
+        }
+    }
+
+    private suspend fun refresh() {
+        try {
+            // ── Seeds (real APIs only): library books,
+            // kinds from the resolver, status from the
+            // BookMeta sidecar — mirroring the taste
+            // derivation in SourcesViewModel.
+            val books = container.database.bookDao()
+                .observeAllBooks().first()
+            val library = books.filter {
+                it.inLibrary && it.mergedIntoId == null
+            }
+            val kinds = container.bookKindResolver.kindsOf(library)
+            val metas = container.bookMetaPrefs.all.first()
+            val seeds = library
+                .filter { kinds[it.id] == MediaKind.MANGA }
+                .filter { book ->
+                    metas[book.id]?.status == ReadingStatus.READING ||
+                        metas[book.id]?.status == ReadingStatus.COMPLETED
+                }
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_SEEDS)
+            if (seeds.isEmpty()) {
+                _state.value = AniListPicksState.NoTaste
+                return
+            }
+            // The seed-set key is built from seed BOOK IDS
+            // (sorted) — never titles (a CJK title normalises
+            // to "" and would collapse distinct seed sets).
+            val seedKey = seeds.map { it.id }.sorted().joinToString(",")
+            val now = System.currentTimeMillis()
+            val cache = loadCache()
+            if (cache != null && cache.seedKey == seedKey &&
+                now - cache.fetchedAtMillis < CACHE_FRESH_MS
+            ) {
+                _state.value = AniListPicksState.Ready(
+                    cache.picks.map { it.toPoolBook() }
+                )
+                return
+            }
+            _state.value = AniListPicksState.Loading
+            val visibility = container.sourcePrefs
+                .contentVisibility.first()
+            // ── One GraphQL query per seed; aggregate by
+            // AniList media id.
+            val seedMediaIds = HashSet<Long>()
+            val candidates = LinkedHashMap<Long, AniListCandidate>()
+            for (seed in seeds) {
+                when (val fetched = fetchSeed(seed)) {
+                    is SeedFetch.Failure -> {
+                        _state.value = AniListPicksState.Failed
+                        return
+                    }
+                    is SeedFetch.NoMatch -> Unit
+                    is SeedFetch.Found -> {
+                        seedMediaIds += fetched.mediaId
+                        for ((rating, node) in fetched.nodes) {
+                            val agg = candidates.getOrPut(node.mediaId) {
+                                AniListCandidate(
+                                    mediaId = node.mediaId,
+                                    romaji = node.romaji,
+                                    english = node.english,
+                                    averageScore = node.averageScore,
+                                    isAdult = node.isAdult
+                                )
+                            }
+                            agg.seedCount++
+                            agg.ratingSum += rating
+                        }
+                    }
+                }
+            }
+            val ranked = candidates.values
+                // A seed never recommends itself.
+                .filter { it.mediaId !in seedMediaIds }
+                // The per-item adult gate: AniList has no
+                // MIXED tier, so an adult candidate is
+                // dropped whenever adult content is not
+                // fully shown. (The pool's source-level
+                // ContentAccess gate applies separately,
+                // to matching sources, below.)
+                .filter {
+                    !it.isAdult ||
+                        visibility == ContentVisibility.SHOW_ALL
+                }
+                .sortedWith(
+                    compareByDescending<AniListCandidate> { it.seedCount }
+                        .thenByDescending { it.ratingSum }
+                        .thenByDescending { it.averageScore ?: 0 }
+                )
+            val picks = matchToSources(ranked, visibility)
+            saveCache(
+                AniListPicksCache(
+                    seedKey = seedKey,
+                    fetchedAtMillis = System.currentTimeMillis(),
+                    picks = picks.map { CachedPick.of(it) }
+                )
+            )
+            _state.value = AniListPicksState.Ready(picks)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Never a throw across to the UI.
+            _state.value = AniListPicksState.Failed
+        }
+    }
+
+    /** One seed's GraphQL call on the plain
+     * [AppContainer.anilistClient]. */
+    private suspend fun fetchSeed(seed: Book): SeedFetch {
+        val payload = buildJsonObject {
+            put("query", JsonPrimitive(QUERY))
+            put(
+                "variables",
+                buildJsonObject { put("search", JsonPrimitive(seed.title)) }
+            )
+        }
+        val request = Request.Builder()
+            .url(ANILIST_URL)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+        val bodyText = withContext(Dispatchers.IO) {
+            runCatching {
+                container.anilistClient.newCall(request).execute()
+                    .use { response ->
+                        if (!response.isSuccessful) return@runCatching null
+                        response.body?.string()
+                    }
+            }.getOrNull()
+        } ?: return SeedFetch.Failure
+        val root = runCatching {
+            Json.parseToJsonElement(bodyText).jsonObject
+        }.getOrNull() ?: return SeedFetch.Failure
+        val media = (root["data"] as? JsonObject)
+            ?.get("Media") as? JsonObject
+            ?: return SeedFetch.NoMatch
+        val mediaId = media["id"]?.jsonPrimitive?.intOrNull?.toLong()
+            ?: return SeedFetch.NoMatch
+        val nodes = (media["recommendations"] as? JsonObject)
+            ?.get("nodes")?.jsonArray.orEmpty()
+        val parsed = ArrayList<Pair<Int, AniListCandidate>>()
+        for (nodeElement in nodes) {
+            val node = nodeElement as? JsonObject ?: continue
+            val rec = node["mediaRecommendation"] as? JsonObject
+                ?: continue
+            val recId = rec["id"]?.jsonPrimitive?.intOrNull?.toLong()
+                ?: continue
+            val title = rec["title"] as? JsonObject
+            parsed += (node["rating"]?.jsonPrimitive?.intOrNull ?: 0) to
+                AniListCandidate(
+                    mediaId = recId,
+                    romaji = title?.get("romaji")?.jsonPrimitive
+                        ?.contentOrNull,
+                    english = title?.get("english")?.jsonPrimitive
+                        ?.contentOrNull,
+                    averageScore = rec["averageScore"]?.jsonPrimitive
+                        ?.intOrNull,
+                    isAdult = rec["isAdult"]?.jsonPrimitive
+                        ?.contentOrNull?.toBoolean() ?: false
+                )
+        }
+        return SeedFetch.Found(mediaId, parsed)
+    }
+
+    /**
+     * Match ranked candidates onto installed manga sources:
+     * persisted pool snapshots first (free), then guarded
+     * live searches ([MAX_LIVE_SEARCHES] per refresh,
+     * [SEARCH_TIMEOUT_MS] each). Dedupe by
+     * [PoolBook.siteKey] BEFORE the [MAX_PICKS] cap applies.
+     */
+    private suspend fun matchToSources(
+        ranked: List<AniListCandidate>,
+        visibility: ContentVisibility
+    ): List<PoolBook> {
+        if (ranked.isEmpty()) return emptyList()
+        // The pool's persisted snapshots, freshest first —
+        // read at matching time, after the GraphQL round,
+        // so the pool's own disk load has landed.
+        val snapshots = ForYouPoolService.shared(container)
+            .snapshots.value
+            .filter { it.mediaKind == MediaKind.MANGA.name }
+            .sortedByDescending { it.fetchedAtMillis }
+        val snapshotBooks = snapshots.flatMap { snapshot ->
+            snapshot.books.map { entry ->
+                PoolBook(
+                    extensionId = snapshot.extensionId,
+                    sourceId = snapshot.sourceId,
+                    sourceName = snapshot.sourceName,
+                    remoteId = entry.remoteId,
+                    title = entry.title,
+                    author = entry.author,
+                    coverUrl = entry.coverUrl,
+                    kind = entry.kind,
+                    tagSlugs = entry.tagSlugs.toSet()
+                )
+            }
+        }
+        // The live-search source set: enabled, MANGA, and
+        // allowed by the reader's content preference —
+        // snapshot-contributing sources first, then the rest.
+        val snapshotSourceKeys = snapshots
+            .map { it.extensionId to it.sourceId }.toSet()
+        val handles = runCatching {
+            container.extensionService.allSources()
+        }.getOrDefault(emptyList())
+            .filter { it.extension.enabled }
+            .filter { handle ->
+                container.extensionService.mediaKindOf(handle) ==
+                    MediaKind.MANGA
+            }
+            .filter { handle ->
+                ContentAccess.allows(
+                    container.extensionService.contentRatingOf(handle),
+                    visibility
+                )
+            }
+            .sortedBy { handle ->
+                if ((handle.extension.id to handle.source.id) in
+                    snapshotSourceKeys
+                ) {
+                    0
+                } else {
+                    1
+                }
+            }
+        val picks = ArrayList<PoolBook>()
+        val seenSiteKeys = HashSet<String>()
+        var liveSearches = 0
+        for (candidate in ranked) {
+            if (picks.size >= MAX_PICKS) break
+            val keys = candidate.titleKeys
+            if (keys.isEmpty()) continue
+            // 1. Snapshot hit: the PoolBook is used as-is.
+            val snapshotHit = snapshotBooks.firstOrNull { book ->
+                WorkMatcher.normaliseTitle(book.title) in keys
+            }
+            if (snapshotHit != null) {
+                if (seenSiteKeys.add(snapshotHit.siteKey)) {
+                    picks += snapshotHit
+                }
+                continue
+            }
+            // 2. Live search, first normalised-title match
+            // (romaji or english form) wins.
+            val title = candidate.searchTitle ?: continue
+            var matched: PoolBook? = null
+            for (handle in handles) {
+                if (liveSearches >= MAX_LIVE_SEARCHES) break
+                liveSearches++
+                val page = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                    container.extensionService.guarded(handle) {
+                        it.search(title, 1)
+                    }
+                } ?: continue
+                val books = when (page) {
+                    is AppResult.Err -> continue
+                    is AppResult.Ok -> page.value.books
+                }
+                val hit = books.firstOrNull { book ->
+                    val key = WorkMatcher.normaliseTitle(book.title)
+                    key.isNotEmpty() && key in keys
+                } ?: continue
+                matched = PoolBook(
+                    extensionId = handle.extension.id,
+                    sourceId = handle.source.id,
+                    sourceName = handle.source.name,
+                    remoteId = hit.id,
+                    title = hit.title,
+                    author = hit.author,
+                    coverUrl = hit.coverUrl,
+                    kind = hit.kind
+                )
+                break
+            }
+            if (matched != null && seenSiteKeys.add(matched.siteKey)) {
+                picks += matched
+            }
+        }
+        return picks.take(MAX_PICKS)
+    }
+
+    private suspend fun loadCache(): AniListPicksCache? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (!cacheFile.isFile) {
+                    null
+                } else {
+                    json.decodeFromString<AniListPicksCache>(
+                        cacheFile.readText(Charsets.UTF_8)
+                    )
+                }
+            }.getOrNull()
+        }
+
+    private suspend fun saveCache(cache: AniListPicksCache) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                cacheFile.parentFile?.mkdirs()
+                val tmp = File(cacheFile.parentFile, cacheFile.name + ".tmp")
+                tmp.writeText(json.encodeToString(cache), Charsets.UTF_8)
+                if (!tmp.renameTo(cacheFile)) {
+                    tmp.copyTo(cacheFile, overwrite = true)
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ANILIST_URL = "https://graphql.anilist.co"
+
+        /** Taste seeds per refresh (and so the AniList call
+         * budget: one query per seed). */
+        const val MAX_SEEDS = 5
+
+        /** Recommendation nodes fetched per seed. */
+        const val RECOMMENDATIONS_PER_PAGE = 25
+
+        /** Live source searches per refresh — snapshot hits
+         * are free and never counted. */
+        const val MAX_LIVE_SEARCHES = 40
+
+        /** Matched picks kept per refresh. */
+        const val MAX_PICKS = 12
+
+        /** One live search's timeout. */
+        const val SEARCH_TIMEOUT_MS = 20_000L
+
+        /** A cache younger than this, for the same seed set,
+         * is served without any network call. */
+        const val CACHE_FRESH_MS: Long = 24L * 60L * 60L * 1000L
+
+        private val JSON_MEDIA = "application/json".toMediaType()
+
+        /** The one GraphQL query per seed: the seed media's
+         * own id (seed exclusion + aggregation identity)
+         * plus its recommendation nodes. No coverImage, no
+         * genres — display covers come from the matched
+         * source's book, never from AniList. */
+        const val QUERY: String =
+            "query (\$search: String) { " +
+                "Media(search: \$search, type: MANGA) { " +
+                "id " +
+                "recommendations(perPage: 25) { " +
+                "nodes { " +
+                "rating " +
+                "mediaRecommendation { " +
+                "id " +
+                "title { romaji english } " +
+                "averageScore " +
+                "isAdult " +
+                "} } } } }"
+
+        @Volatile
+        private var sharedInstance: AniListMangaService? = null
+
+        /** The one service for the process. Every dependency
+         * is an AppContainer singleton, so the first caller's
+         * container is as good as any. */
+        fun shared(container: AppContainer): AniListMangaService =
+            sharedInstance ?: synchronized(this) {
+                sharedInstance ?: AniListMangaService(container)
+                    .also { sharedInstance = it }
+            }
+    }
+}
