@@ -19,6 +19,8 @@
 
 Get **v1.7.0** from the [**Releases**](https://github.com/Hyperjoker2511/Xreader/releases) page — or let the app update itself: Xreader checks for new versions and offers them in-app. Enable "install from this source" for your browser or file manager when Android asks, then open the file. Upgrades keep your library, progress, downloads and settings — the signing key never changes.
 
+💬 Join the Telegram group for updates, help and suggestions: https://t.me/xreader_xanyme
+
 ## What it does
 
 - **Built-in novel sources**, each verified end to end (catalogue, search, book, chapter list, chapter text) before it ships — Korean, Chinese and Japanese novels in translation, plus English originals.
