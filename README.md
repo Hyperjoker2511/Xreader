@@ -61,7 +61,18 @@ No accounts, no tracking, no analytics. Your library, progress and reading live 
 
 ## Contributing
 
-Issues and pull requests are welcome — every contribution is reviewed and must pass the full test gate before merging. Please use the issue templates for bug reports and source problems.
+Issues and pull requests are welcome. Every contribution gets
+reviewed, and it has to pass the full test gate before it merges.
+For bug reports and source problems, please use the issue templates,
+since they ask for the details a fix needs.
+
+If you are new here, read [CONTRIBUTING.md](CONTRIBUTING.md) before
+writing code. It covers setup, building, testing and good first
+contributions. [CODEMAP.md](CODEMAP.md) shows where everything
+lives, [CONSTRAINTS.md](CONSTRAINTS.md) has the hard rules, and
+[docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) leads into the
+architecture and source guides. Questions are welcome in the
+Telegram group, [Xreader & Xanyme](https://t.me/xreader_xanyme).
 
 ## Legal notice
 
