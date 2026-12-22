@@ -1,5 +1,7 @@
 package app.xreader.ui.book
 
+// Code map: Book detail state. Owns: book/chapters/progress/download state. Must never break: reading adds History not Library, progress exact.
+
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider

@@ -1,5 +1,7 @@
 package app.xreader.data.engine
 
+// Code map: PDF session engine. Owns: PDF open/render session. Must never break: fast open, low-memory safety, import in place.
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

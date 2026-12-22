@@ -1,5 +1,7 @@
 package app.xreader.ui.reader
 
+// Code map: Document reader surface. Owns: novel/EPUB/PDF reading surface. Must never break: one engine all formats, progress, both designs.
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat

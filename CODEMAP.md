@@ -46,8 +46,8 @@ All the app code is in `app/src/main/java/app/xreader/` (562 Kotlin files).
 
 ## Biggest files (split candidates, one at a time)
 
-`DeclarativeSource.kt` ~6,500 lines, `ReaderViewModel.kt` ~5,800,
-`BookDetailScreen.kt` ~5,400, `PdfPagesSurface.kt` ~5,300,
+`DeclarativeSource.kt` ~6,400 lines, `ReaderViewModel.kt` ~5,400,
+`BookDetailScreen.kt` ~5,400, `PdfPagesSurface.kt` ~4,900,
 `LinkProber.kt` ~4,500, `ReaderScreen.kt` ~3,900,
 `EditorialBookDetail.kt` ~3,900, `CustomiseScreen.kt` ~3,800.
 Split them by section and give each new file a header saying what it
@@ -65,6 +65,17 @@ before any build:
 `BookDetailM3.kt` out of `BookDetailScreen.kt`,
 `LibraryFaces.kt` out of `LibraryScreen.kt`,
 `EditorialSources.kt` out of `SourcesScreen.kt`.
+Later the same day, the giant files got the same treatment, one at a
+time, each move script-verified verbatim before the next:
+`ChapterNumbers.kt` (chapter-number and chapter-order objects) out of
+`DeclarativeSource.kt`, `ReaderUiTypes.kt` and `RelinkResolution.kt`
+out of `ReaderViewModel.kt`, `PdfFilmstrip.kt` and `PdfSelection.kt`
+out of `PdfPagesSurface.kt`. `LinkProber.kt` was left whole: it is one
+class whose nested types would need dedenting and visibility changes,
+which is not a verbatim move, so it waits for a session with a compile
+gate. The remaining class bodies of `DeclarativeSource`,
+`ReaderViewModel` and `PdfPagesSurface` need the same gated treatment
+for member-level extraction.
 
 ## Rules that protect reading
 

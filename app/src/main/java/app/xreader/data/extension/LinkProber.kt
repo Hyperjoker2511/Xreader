@@ -1,3 +1,6 @@
+// Code map: Add-by-link learner probing.
+// Owns site probing for the learner. Few requests, stop on 429, never invent chapter text.
+// Behaviour-preserving cleanup only — see CODEMAP.md and CONSTRAINTS.md.
 package app.xreader.data.extension
 
 import app.xreader.core.error.AppError

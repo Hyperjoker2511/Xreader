@@ -1,5 +1,7 @@
 package app.xreader.ui.more
 
+// Code map: Design customisation section. Owns: appearance options UI. Must never break: update never switches chosen design, every row works.
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

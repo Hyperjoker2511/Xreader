@@ -1,3 +1,6 @@
+// Code map: Reader screen chrome.
+// Owns reader controls for both designs. One reader for novels, EPUB and PDF.
+// Behaviour-preserving cleanup only — see CODEMAP.md and CONSTRAINTS.md.
 package app.xreader.ui.reader
 
 import android.app.Activity

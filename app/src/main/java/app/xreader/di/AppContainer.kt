@@ -1,3 +1,6 @@
+// Code map: Dependency wiring.
+// Owns construction of repositories/engines. No behaviour logic here.
+// Behaviour-preserving cleanup only — see CODEMAP.md and CONSTRAINTS.md.
 package app.xreader.di
 
 import android.app.ActivityManager

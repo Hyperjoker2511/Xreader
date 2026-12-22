@@ -1,5 +1,7 @@
 package app.xreader.ui.book
 
+// Code map: Editorial book detail face. Owns: book presentation variant. Must never break: feature parity with other design, library explicit-only.
+
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import app.xreader.core.motion.toSpec

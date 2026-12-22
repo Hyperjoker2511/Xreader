@@ -1,4 +1,6 @@
 package app.xreader.ui.reader
+
+// Code map: Reader sheets. Owns: in-reader option sheets. Must never break: per-book settings stay per-book, progress never lost.
 import app.xreader.ui.theme.aiAccentColor
 import app.xreader.ui.theme.errorTextColor
 import app.xreader.ui.theme.primaryTextColor
