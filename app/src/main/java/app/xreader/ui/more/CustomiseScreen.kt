@@ -3412,6 +3412,8 @@ fun CustomiseScreen(viewModel: CustomiseViewModel, onBack: () -> Unit) {
     }
 }
 
+/** The full editor row for one make-your-own theme (R04/R07):
+ * preview in its real generated colours, rename, re-pick seed and
  * end colours, the honest "we deepened it" note, and Remove. */
 @Composable
 private fun CustomThemeEditorRow(

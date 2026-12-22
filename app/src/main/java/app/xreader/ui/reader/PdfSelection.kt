@@ -285,7 +285,7 @@ internal suspend fun AwaitPointerEventScope
  * the grab radius. The Canvas draw and the grab hit test
  * both consume [pdfHandleGeometry]'s output, so what is
  * drawn is exactly what can be grabbed. */
-private class PdfHandleGeom(
+internal class PdfHandleGeom(
     val tip: Offset,
     val centre: Offset,
     val grabRadiusPx: Float,

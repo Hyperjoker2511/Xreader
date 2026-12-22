@@ -57,26 +57,7 @@ import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** F1 (post-re-check): the drain a post-long-press exit
- * owes its gesture. Once the entry recogniser's
- * long-press has fired, Rev 1 §11.1's consumption duty
- * runs to the gesture's end — every remaining change of
- * the tracked pointer is consumed until its up/cancel —
- * so the release can never reach the split onTap
- * detector unconsumed (foundation's
- * waitForUpOrCancellation has no long-press timeout, so
- * an unconsumed up would fire onToggleControls). The
- * success path already consumes to the up inline; the
- * early exits call this instead of returning bare. */
-private suspend fun AwaitPointerEventScope
-    .drainPdfEntryGesture(pointerId: PointerId) {
-    while (true) {
-        val event = awaitPointerEvent()
-        val change = event.changes
-            .firstOrNull { it.id == pointerId } ?: continue
-        change.consume()
-        if (!change.pressed) break
-    }
+// drainPdfEntryGesture lives in PdfSelection.kt (shared with PdfPagesSurface).
 }
 
 /**

@@ -1420,6 +1420,3 @@ internal fun M3TrophyMarker(
         )
     }
 }
-
-
-/**

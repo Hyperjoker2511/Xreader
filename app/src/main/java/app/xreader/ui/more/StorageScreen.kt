@@ -551,6 +551,3 @@ private fun StorageRow(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
 }
-
-/** The full editor row for one make-your-own theme (R04/R07):
- * preview in its real generated colours, rename, re-pick seed and

@@ -110,6 +110,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 
+/**
  * Code 123 — the Editorial Profile: the approved extension
  * (DESIGN-M3-PROFILE-V6-EXTENSION-2026-11-24) alive, fed by
  * the same real state as the other faces. The Details band
