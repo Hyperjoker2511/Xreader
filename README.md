@@ -8,7 +8,7 @@
 
 <p align="center">
 
-> **Where things stand: v1.7.0 is the current release** — fully tested and ready for everyone. Novels and manga are both fully supported. Novels read through built-in sources, provider packs and any site you add by link; manga reads through extension repositories in a dedicated image reader with tap zones, reading modes and border cropping. Your own book files read in the same app, in the same library.
+> **Where things stand: v1.8.0 is the current release**, published on 8 December 2026 and tested on a real phone before it went out. Novels and manga both work fully. You can read novels from the built-in sources, from provider packs, or from any site you add by pasting its link. Manga comes through extension repositories and opens in its own image reader with tap zones, reading modes and border cropping. Your own book files live in the same library and open in the same app.
 
 [![Release](https://img.shields.io/github/v/release/Hyperjoker2511/Xreader)](https://github.com/Hyperjoker2511/Xreader/releases)
 [![Licence](https://img.shields.io/github/license/Hyperjoker2511/Xreader)](LICENSE)
@@ -17,7 +17,7 @@
 
 ## Download
 
-Get **v1.7.0** from the [**Releases**](https://github.com/Hyperjoker2511/Xreader/releases) page — or let the app update itself: Xreader checks for new versions and offers them in-app. Enable "install from this source" for your browser or file manager when Android asks, then open the file. Upgrades keep your library, progress, downloads and settings — the signing key never changes.
+Get **v1.8.0** from the [**Releases**](https://github.com/Hyperjoker2511/Xreader/releases) page. If you already have Xreader, you do not need to come here: the app checks for new versions and offers the update inside the app. When Android asks, allow "install from this source" for your browser or file manager, then open the downloaded file. Updating keeps your library, reading progress, downloads and settings, because the signing key never changes.
 
 💬 Join the Telegram group for updates, help and suggestions: https://t.me/xreader_xanyme
 
