@@ -58,7 +58,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // drainPdfEntryGesture lives in PdfSelection.kt (shared with PdfPagesSurface).
-}
 
 /**
  * v1.7 OE-1 (R8–R12, OQ3): Reflow in the one reader — ONE
