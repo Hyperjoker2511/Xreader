@@ -463,7 +463,7 @@ val gateAnnotations = tasks.register("gateAnnotations") {
         }
         var tests = 0
         var failures = 0
-        var shown = 0
+        val failureLines = mutableListOf<String>()
         for (xml in xmls) {
             val text = xml.readText()
             tests += Regex("""tests="(\d+)"""")
@@ -474,17 +474,31 @@ val gateAnnotations = tasks.register("gateAnnotations") {
             for (m in Regex(
                 """<testcase name="([^"]*)" classname="([^"]*)"[^>]*>\s*<(?:failure|error) message="([^"]*)""""
             ).findAll(text)) {
-                if (shown < 20) {
-                    println(
-                        "::error title=gate::" + esc(
-                            m.groupValues[2] + " :: " +
-                                m.groupValues[1] + " :: " +
-                                m.groupValues[3]
-                        )
-                    )
-                    shown++
-                }
+                failureLines.add(
+                    m.groupValues[2].substringAfterLast('.') +
+                        " :: " + m.groupValues[1] + " :: " +
+                        m.groupValues[3].take(160)
+                )
             }
+        }
+        // GitHub keeps only ~10 annotations per step, so
+        // failures ride in a few chunked messages.
+        var chunk = StringBuilder()
+        var chunks = 0
+        for (line in failureLines) {
+            if (chunk.length + line.length > 820 &&
+                chunk.isNotEmpty()
+            ) {
+                println("::error title=gate::" + esc(chunk.toString()))
+                chunks++
+                chunk = StringBuilder()
+            }
+            if (chunks >= 8) break
+            if (chunk.isNotEmpty()) chunk.append(" | ")
+            chunk.append(line)
+        }
+        if (chunk.isNotEmpty() && chunks < 8) {
+            println("::error title=gate::" + esc(chunk.toString()))
         }
         println(
             "::warning title=gate::tests=$tests " +

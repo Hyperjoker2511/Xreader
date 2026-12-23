@@ -57,7 +57,7 @@ class V154BrightNovelUpgradeTest {
     private companion object {
         const val PACKAGE_ID = "bundled.bundled-brightnovel"
         const val SOURCE_ID = "bundled-brightnovel"
-        const val SERIES_URL = "https://brightnovels.com/series"
+        const val SERIES_URL = "https://supernovanovels.com/series"
         /** The epoch sidecar's on-disk name — a storage-format
          * fact the rollback simulations below must clear to
          * represent a pre-epoch (≤ v1.5.3) install. */
@@ -81,7 +81,12 @@ class V154BrightNovelUpgradeTest {
         val repoDao = FakeExtensionRepoDao()
         val sessionStore = SessionStore(testVault())
         val transport = FakeTransport { request ->
-            if (request.url == SERIES_URL) {
+            // The stale pre-move seed still asks the old host;
+            // the shipped definition asks the new one. Both
+            // serve the same documented payload.
+            if (request.url == SERIES_URL ||
+                request.url == "https://brightnovels.com/series"
+            ) {
                 FakeTransport.ok(pageHtml)
             } else {
                 AppResult.Ok(FakeTransport.response(404, ""))
@@ -154,7 +159,18 @@ class V154BrightNovelUpgradeTest {
     ) {
         val row = extDao.getByPackageId(PACKAGE_ID)
             ?: throw AssertionError("no bundled BrightNovel row")
-        extDao.update(row.copy(sha256 = sha256))
+        // A pre-epoch install also carries the OLD host's
+        // permissions; seeding only the definition would
+        // leave the shipped row's new-host whitelist in
+        // place and the stale fetch would be permission-
+        // blocked instead of shape-missing.
+        extDao.update(
+            row.copy(
+                sha256 = sha256,
+                permissionsJson =
+                    """{"domains":["brightnovels.com"]}"""
+            )
+        )
         store.writeText(store.definitionFile(PACKAGE_ID), definitionText)
         epochFile().delete()
         service.invalidate(row.id)
@@ -165,20 +181,20 @@ class V154BrightNovelUpgradeTest {
         assertEquals(2, page.books.size)
         assertEquals("The Dullard", page.books[0].title)
         assertEquals(
-            "https://brightnovels.com/series/the-dullard",
+            "https://supernovanovels.com/series/the-dullard",
             page.books[0].id
         )
         assertEquals(
-            "https://brightnovels.com/covers/dullard.jpg",
+            "https://supernovanovels.com/covers/dullard.jpg",
             page.books[0].coverUrl
         )
         assertEquals("Second Son", page.books[1].title)
         assertEquals(
-            "https://brightnovels.com/series/second-son",
+            "https://supernovanovels.com/series/second-son",
             page.books[1].id
         )
         assertEquals(
-            "https://brightnovels.com/covers/second.jpg",
+            "https://supernovanovels.com/covers/second.jpg",
             page.books[1].coverUrl
         )
     }

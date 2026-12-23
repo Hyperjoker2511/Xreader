@@ -52,7 +52,7 @@ class V154EnvelopeToleranceTest {
     private companion object {
         const val PACKAGE_ID = "bundled.bundled-brightnovel"
         const val SOURCE_ID = "bundled-brightnovel"
-        const val SERIES_URL = "https://brightnovels.com/series"
+        const val SERIES_URL = "https://supernovanovels.com/series"
     }
 
     private fun resourceText(name: String): String =
@@ -97,12 +97,12 @@ class V154EnvelopeToleranceTest {
         assertEquals(2, page.books.size)
         assertEquals("The Dullard", page.books[0].title)
         assertEquals(
-            "https://brightnovels.com/series/the-dullard",
+            "https://supernovanovels.com/series/the-dullard",
             page.books[0].id
         )
         assertEquals("Second Son", page.books[1].title)
         assertEquals(
-            "https://brightnovels.com/series/second-son",
+            "https://supernovanovels.com/series/second-son",
             page.books[1].id
         )
     }
@@ -172,11 +172,11 @@ class V154EnvelopeToleranceTest {
             val page = source.popular(1)
             assertEquals(2, page.books.size)
             assertEquals(
-                "https://brightnovels.com/covers/dullard-thumb.jpg",
+                "https://supernovanovels.com/covers/dullard-thumb.jpg",
                 page.books[0].coverUrl
             )
             assertEquals(
-                "https://brightnovels.com/covers/second-thumb.jpg",
+                "https://supernovanovels.com/covers/second-thumb.jpg",
                 page.books[1].coverUrl
             )
         }
