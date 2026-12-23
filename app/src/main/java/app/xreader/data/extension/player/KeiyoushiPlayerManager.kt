@@ -924,24 +924,7 @@ class KeiyoushiPlayerManager(
      * attempt never leaves a phantom "Downloading…" record. */
     suspend fun cancelInstall(packageName: String) {
         mutex.withLock {
-            val record = _records.value[packageName]
-            if (record == null) {
-                // 1.9.3: a manga row with no player record
-                // (orphan/inbuilt-shaped) must still uninstall
-                // — never a silent no-op. Library books stay.
-                liveSources.keys.removeAll {
-                    it.startsWith("keiyoushi:$packageName:")
-                }
-                runCatching { store.keiyoushiExtFile(packageName).delete() }
-                runCatching {
-                    store.keiyoushiStagingFile(packageName).delete()
-                }
-                runCatching {
-                    extensionDao.getByPackageId(packageName)
-                        ?.let { extensionDao.delete(it) }
-                }
-                return
-            }
+            val record = _records.value[packageName] ?: return
             if (record.status != KeiyoushiExtStatus.AWAITING_CONSENT &&
                 record.status != KeiyoushiExtStatus.DOWNLOADING &&
                 record.status != KeiyoushiExtStatus.VERIFYING
@@ -995,7 +978,26 @@ class KeiyoushiPlayerManager(
 
     private suspend fun uninstallLocked(packageName: String) {
         run {
-            val record = _records.value[packageName] ?: return
+            val record = _records.value[packageName]
+            if (record == null) {
+                // 1.9.3: orphan manga row (no player record)
+                // must still uninstall — never silent no-op.
+                // Library books stay safe.
+                liveSources.keys.removeAll {
+                    it.startsWith("keiyoushi:$packageName:")
+                }
+                runCatching {
+                    store.keiyoushiExtFile(packageName).delete()
+                }
+                runCatching {
+                    store.keiyoushiStagingFile(packageName).delete()
+                }
+                runCatching {
+                    extensionDao.getByPackageId(packageName)
+                        ?.let { extensionDao.delete(it) }
+                }
+                return
+            }
             for (step in KeiyoushiUninstall.plan(record)) {
                 when (step) {
                     KeiyoushiUninstall.Step.REMOVE_SOURCES -> {

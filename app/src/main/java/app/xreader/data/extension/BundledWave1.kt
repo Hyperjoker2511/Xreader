@@ -310,7 +310,8 @@ object BundledWave1 {
         // passes (see the report's own category).
         BundledDefaults.Spec("novelfire", "NovelFire") { id, name ->
             BundledSingles.novelFireFamily(
-                id, name, "https://novelfire.net"
+                id, name, "https://novelfire.net",
+                latestCardRoute = true
             )
         },
         BundledDefaults.Spec("novelphoenix", "Novel Phoenix") { id, name ->

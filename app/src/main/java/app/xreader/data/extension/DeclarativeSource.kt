@@ -708,8 +708,15 @@ class DeclarativeSource(
                 val record = element as?
                     kotlinx.serialization.json.JsonObject
                 record?.let {
-                    EmbeddedJson.stringAt(it, spec.jsonSortField)
-                        ?.replace(",", "")?.toDoubleOrNull()
+                    val raw = EmbeddedJson.stringAt(
+                        it, spec.jsonSortField
+                    )?.replace(",", "")
+                    // Numeric (views) or date string
+                    // (2026-10-30 15:56:22 / ISO): digits in
+                    // order compare correctly for both.
+                    raw?.toDoubleOrNull()
+                        ?: raw?.filter { ch -> ch.isDigit() }
+                            ?.toDoubleOrNull()
                 } ?: 0.0
             }
         } else {

@@ -1067,12 +1067,12 @@ private fun EditorialSourceCard(
     var confirmUninstall by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(false)
     }
-    Box {
+    Box(modifier) {
     Surface(
         color = scheme.surfaceContainerLow,
         shape = RoundedCornerShape(24.dp),
         shadowElevation = 2.dp,
-        modifier = modifier.combinedClickable(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
             onClick = onClick,
             onLongClick = { menuOpen = true }
         )

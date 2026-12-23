@@ -1271,7 +1271,10 @@ internal object BundledSingles {
     fun novelFireFamily(
         id: String,
         name: String,
-        base: String
+        base: String,
+        // 1.9.3: NovelFire only — Novel Phoenix is a good
+        // source, untouched (keeps 1.9.2 rank-row Latest).
+        latestCardRoute: Boolean = false
     ): DeclarativeConfig {
         val cards = ListSpec(
             url = "$base/genre-all/sort-popular/status-all/all-novel?page={page}",
@@ -1309,9 +1312,22 @@ internal object BundledSingles {
             // 1.9.3: card-shaped Latest (sort-latest-release,
             // same cards+posters as Popular; donor-proven,
             // live blocked here — phone proof decides).
-            latest = cards.copy(
-                url = "$base/genre-all/sort-latest-release/status-all/all-novel?page={page}"
-            ),
+            latest = if (latestCardRoute) {
+                cards.copy(
+                    url = "$base/genre-all/sort-latest-release/status-all/all-novel?page={page}"
+                )
+            } else {
+                ListSpec(
+                    url = "$base/latest-release-novels?page={page}",
+                    results = "ul.novel-list li.novel-item, " +
+                        ".rank-list li, li.novel-item, " +
+                        ".novel-list .novel-item",
+                    title = "a@title || .novel-title a@text || " +
+                        "h4 a@text || a@text",
+                    link = "a@href",
+                    cover = "img@data-src || img@src"
+                )
+            },
             details = DetailsSpec(
                 title = "div.main-head h1.novel-title",
                 author = "span[itemprop='author']",
