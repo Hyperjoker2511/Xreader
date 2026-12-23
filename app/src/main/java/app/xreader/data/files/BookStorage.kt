@@ -304,6 +304,67 @@ class BookStorage(
         return orphans
     }
 
+    /**
+     * 1.9.1 stored covers: delete cover files by relative
+     * path (Clean cache). Returns bytes actually freed.
+     * Size cache invalidates so the Storage number updates
+     * in the same visit.
+     */
+    fun deleteStoredCovers(relativePaths: Collection<String>): Long {
+        var freed = 0L
+        for (path in relativePaths) {
+            val file = resolve(path)
+            if (file.isFile) {
+                val size = file.length()
+                if (file.delete()) freed += size
+            }
+        }
+        if (freed > 0) coversSizeCache = null
+        return freed
+    }
+
+    /** Cover files on disk no book row references. */
+    fun orphanCoverFiles(referencedPaths: Set<String>): List<File> =
+        coversDir().listFiles()?.filter { child ->
+            child.isFile &&
+                "covers/${child.name}" !in referencedPaths
+        } ?: emptyList()
+
+    /**
+     * 1.9.1 auto-clean: trim stored covers oldest-first
+     * until the covers dir fits [capBytes]. Only paths in
+     * [deletablePaths] may go (redownloadable covers +
+     * orphans — a local book's only cover is never prey).
+     * Returns (freedBytes, deletedRelativePaths).
+     */
+    fun trimStoredCovers(
+        capBytes: Long,
+        deletablePaths: Set<String>
+    ): Pair<Long, List<String>> {
+        if (capBytes <= 0) return 0L to emptyList()
+        var total = coversDirSizeBytes()
+        if (total <= capBytes) return 0L to emptyList()
+        val candidates = coversDir().listFiles()
+            ?.filter { it.isFile }
+            ?.map { "covers/${it.name}" to it }
+            ?.filter { it.first in deletablePaths }
+            ?.sortedBy { it.second.lastModified() }
+            ?: return 0L to emptyList()
+        var freed = 0L
+        val deleted = mutableListOf<String>()
+        for ((path, file) in candidates) {
+            if (total <= capBytes) break
+            val size = file.length()
+            if (file.delete()) {
+                total -= size
+                freed += size
+                deleted += path
+            }
+        }
+        if (freed > 0) coversSizeCache = null
+        return freed to deleted
+    }
+
     /** Writes [text] to [target] via a temp sibling + rename. */
     fun writeAtomic(target: File, text: String) {
         target.parentFile?.mkdirs()

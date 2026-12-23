@@ -49,7 +49,6 @@ object SeedCatalog {
         "supernovanovels.com" to "BrightNovel",
         "novgo.net" to "Novgo",
         "novellume.com" to "NovelLume",
-        "mtl-novel.com" to "MTL Novel",
         "novelarrow.com" to "NovelBin"
         // v1.5.39 (item 2): xnovel.me's seed name is removed
         // with the bundled source — a pasted xnovel.me link

@@ -632,29 +632,37 @@ private fun M3SourceCatalogue(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SingleChoiceSegmentedButtonRow(
-                        Modifier.weight(1f)
-                    ) {
-                        SegmentedButton(
-                            selected = state.mode == CatalogMode.POPULAR,
-                            onClick = {
-                                viewModel.setMode(CatalogMode.POPULAR)
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = 0, count = 2
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Popular") }
-                        SegmentedButton(
-                            selected = state.mode == CatalogMode.LATEST,
-                            onClick = {
-                                viewModel.setMode(CatalogMode.LATEST)
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = 1, count = 2
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Latest") }
+                    // 1.9.1 honest tabs: only lists the
+                    // source really has get a tab. One list
+                    // = one tab, never a fake twin.
+                    val catalogTabs = buildList {
+                        if (state.supportsPopular) {
+                            add(CatalogMode.POPULAR to "Popular")
+                        }
+                        if (state.supportsLatest) {
+                            add(CatalogMode.LATEST to "Latest")
+                        }
+                    }
+                    if (catalogTabs.isNotEmpty()) {
+                        SingleChoiceSegmentedButtonRow(
+                            Modifier.weight(1f)
+                        ) {
+                            catalogTabs.forEachIndexed {
+                                index, (tabMode, label) ->
+                                SegmentedButton(
+                                    selected = state.mode == tabMode,
+                                    onClick = {
+                                        viewModel.setMode(tabMode)
+                                    },
+                                    shape = SegmentedButtonDefaults
+                                        .itemShape(
+                                            index = index,
+                                            count = catalogTabs.size
+                                        ),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(label) }
+                            }
+                        }
                     }
                     if (state.hasFilters) {
                         FilledTonalButton(

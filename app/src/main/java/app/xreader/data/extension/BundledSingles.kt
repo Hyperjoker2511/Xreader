@@ -486,7 +486,7 @@ internal object BundledSingles {
             ),
             popular = cards,
             latest = cards.copy(
-                url = "https://www.royalroad.com/fictions/active-popular?page={page}"
+                url = "https://www.royalroad.com/fictions/latest-updates?page={page}"
             ),
             details = DetailsSpec(
                 title = "h1",
@@ -529,7 +529,9 @@ internal object BundledSingles {
             search = cards.copy(
                 url = "https://www.scribblehub.com/series-finder/?sf=1&sh={query}"
             ),
-            popular = cards,
+            // 1.9.1 honest tab: latest-series IS Latest,
+            // it was labelled Popular. No fake Popular.
+            latest = cards,
             details = DetailsSpec(
                 title = ".fic_title",
                 author = ".auth_name_fic",
@@ -932,13 +934,24 @@ internal object BundledSingles {
             jsonPath = "novels",
             jsonLinkTemplate = "https://woopread.com/series/{value}"
         ),
+        // 1.9.1 (phone page-shape error): the home-page
+        // DOM catalogue shape-missed on device. The site's
+        // own JSON catalogue is the real shape (captured
+        // fixtures-capture/woopread.com/api-drive:
+        // GET /api/novels -> {novels:[{title,slug,cover,
+        // author,...}], totalCount}, same record shape as
+        // /api/search). Catalogue rides the API now; no
+        // Latest is declared — the API offers no proven
+        // latest sort, so no fake Latest tab.
         popular = ListSpec(
-            url = "https://woopread.com/",
-            results = "a[href^='/series/']",
-            title = "img@alt",
-            link = "@href",
-            cover = "img@src",
-            linkPattern = "/series/[^/]+$"
+            url = "https://woopread.com/api/novels",
+            results = "",
+            title = "title",
+            link = "slug",
+            cover = "cover",
+            author = "author",
+            jsonPath = "novels",
+            jsonLinkTemplate = "https://woopread.com/series/{value}"
         ),
         details = DetailsSpec(
             title = "h1",
@@ -1122,7 +1135,7 @@ internal object BundledSingles {
                 jsonPath = "data"
             ),
             popular = listing,
-            latest = listing,
+            // 1.9.1: no fake Latest (was the same list).
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
@@ -1404,7 +1417,7 @@ internal object BundledSingles {
                 url = "https://novelarchive.st/api/novels?search={query}&page={page}"
             ),
             popular = listing,
-            latest = listing,
+            // 1.9.1: no fake Latest (was the same list).
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
@@ -1548,7 +1561,7 @@ internal object BundledSingles {
             contentRating = ContentRating.MIXED,
             search = listing.copy(localFilter = true),
             popular = listing,
-            latest = listing,
+            // 1.9.1: no fake Latest (was the same list).
             details = DetailsSpec(
                 title = "h1.s-title",
                 author = ".hero-section p.author",

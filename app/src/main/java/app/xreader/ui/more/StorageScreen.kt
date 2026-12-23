@@ -393,8 +393,9 @@ private fun NocturneStoragePageContent(viewModel: CustomiseViewModel) {
         }
         Text(
             "Clearing caches removes read-chapter cache, the image " +
-                "cache and temporary files. Stored covers, downloaded " +
-                "chapters and your place in them stay.",
+                "cache, stored covers (they download again when " +
+                "needed) and temporary files. Downloaded chapters " +
+                "and your place in them stay.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -498,9 +499,9 @@ private fun NocturneStoragePageContent(viewModel: CustomiseViewModel) {
                 title = { Text("Clear caches?") },
                 text = {
                     Text(
-                        "Read-chapter cache, image cache and temporary files " +
-                            "will be removed and fetched again when needed. " +
-                            "Stored covers and downloads stay."
+                        "Read-chapter cache, image cache, stored covers and " +
+                            "temporary files will be removed and fetched " +
+                            "again when needed. Downloads stay."
                     )
                 },
                 confirmButton = {

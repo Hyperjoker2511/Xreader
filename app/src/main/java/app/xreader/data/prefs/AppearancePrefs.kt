@@ -147,8 +147,11 @@ data class AppearanceState(
     /** Patch 3: the poster background, set for all books
      * (Details hero + the default a per-book override falls
      * back to). DEFAULT = each face's own designed background. */
+    // 1.9.1: poster blur is the default book background.
     val posterBackground: PosterBackgroundChoice =
-        PosterBackgroundChoice.DEFAULT,
+        PosterBackgroundChoice(
+            PosterBackgroundKind.POSTER_BLUR
+        ),
     /** Patch 3: per-book poster-background overrides by book
      * id. Absence = the book follows [posterBackground]. */
     val posterBackgroundPerBook: Map<Long, PosterBackgroundChoice> =
@@ -541,9 +544,11 @@ class AppearancePrefs(
                 grainIntensity = prefs[KEY_GRAIN_INTENSITY]
                     ?: AppearanceValidation.DEFAULT_GRAIN_INTENSITY,
                 backgroundImage = prefs[KEY_BACKGROUND_IMAGE],
-                posterBackground = PosterBackgroundChoice.decode(
-                    prefs[KEY_POSTER_BACKGROUND]
-                ),
+                posterBackground = prefs[KEY_POSTER_BACKGROUND]
+                    ?.let { PosterBackgroundChoice.decode(it) }
+                    ?: PosterBackgroundChoice(
+                        PosterBackgroundKind.POSTER_BLUR
+                    ),
                 posterBackgroundPerBook =
                     PosterBackgroundLogic.decodePerBook(
                         prefs[KEY_POSTER_BACKGROUND_PER_BOOK]

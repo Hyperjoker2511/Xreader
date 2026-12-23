@@ -13,14 +13,30 @@ enum class PosterBackgroundKind {
     /** The face's own designed background (no override). */
     DEFAULT,
 
+    /** 1.9.1: the book's own poster, blurred, behind the
+     * poster — the new default for books. */
+    POSTER_BLUR,
+
+    /** 1.9.1: Material 3 dynamic colour generated from
+     * the poster's own seed colour. */
+    DYNAMIC_M3,
+
     /** Pure black, for AMOLED. */
     AMOLED_BLACK,
+
+    /** 1.9.1: violet on AMOLED black. */
+    VIOLET_AMOLED,
 
     /** Plain white. */
     WHITE,
 
     /** The Material 3 surface of the active theme. */
     MATERIAL3,
+
+    /** 1.9.1 gradients. */
+    GRADIENT_VIOLET,
+    GRADIENT_SUNSET,
+    GRADIENT_OCEAN,
 
     /** The user's own photo (a file name in filesDir/backgrounds). */
     PHOTO
@@ -34,9 +50,15 @@ data class PosterBackgroundChoice(
     val label: String
         get() = when (kind) {
             PosterBackgroundKind.DEFAULT -> "Default"
+            PosterBackgroundKind.POSTER_BLUR -> "Poster blur"
+            PosterBackgroundKind.DYNAMIC_M3 -> "Dynamic colour"
             PosterBackgroundKind.AMOLED_BLACK -> "AMOLED black"
+            PosterBackgroundKind.VIOLET_AMOLED -> "Violet AMOLED"
             PosterBackgroundKind.WHITE -> "White"
             PosterBackgroundKind.MATERIAL3 -> "Material 3"
+            PosterBackgroundKind.GRADIENT_VIOLET -> "Violet gradient"
+            PosterBackgroundKind.GRADIENT_SUNSET -> "Sunset gradient"
+            PosterBackgroundKind.GRADIENT_OCEAN -> "Ocean gradient"
             PosterBackgroundKind.PHOTO -> "Your photo"
         }
 

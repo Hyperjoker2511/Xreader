@@ -2249,9 +2249,9 @@ fun M3StorageScreen(
             title = { Text("Clear caches?") },
             text = {
                 Text(
-                    "Reading cache, image cache and temporary " +
-                        "files will be removed and fetched again " +
-                        "when needed. Stored covers, downloads and " +
+                    "Reading cache, image cache, stored covers " +
+                        "and temporary files will be removed and " +
+                        "fetched again when needed. Downloads and " +
                         "the listening cache stay."
                 )
             },

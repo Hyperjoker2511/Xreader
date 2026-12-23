@@ -936,7 +936,11 @@ fun BookDetailScreen(
                                     .posterBackgroundPerBook[book.id],
                                 posterAppearance.posterBackground
                             ),
-                        modifier = Modifier.matchParentSize()
+                        modifier = Modifier.matchParentSize(),
+                        posterModel = coverFile(book.coverPath)
+                            ?.takeIf { it.exists() }
+                            ?: book.coverUrl,
+                        seedArgb = state.coverSeedArgb
                     )
                     Box(
                         Modifier
@@ -1702,58 +1706,7 @@ fun BookDetailScreen(
                     // Manga books from sources ride the same tile:
                     // their lists live in the same store through
                     // the same sync seam (see the scope-F report).
-                    if (book.sourceType ==
-                        app.xreader.data.db.SourceType.EXTENSION
-                    ) {
-                        Surface(
-                            onClick = { viewModel.refreshChapters() },
-                            enabled = !state.chaptersLoading,
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme
-                                .surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                Modifier.padding(
-                                    horizontal = 12.dp, vertical = 10.dp
-                                ),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (state.chaptersLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        Icons.Filled.Refresh,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme
-                                            .onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Text(
-                                    if (state.chaptersLoading) {
-                                        "Refreshing…"
-                                    } else {
-                                        "Refresh"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                                Spacer(Modifier.weight(1f))
-                                Text(
-                                    "Get new chapters from the source",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
+
                     }
                 }
             }
@@ -2502,20 +2455,7 @@ fun BookDetailScreen(
                                     },
                                     label = { Text("Downloaded") }
                                 )
-                                chapterParts.forEach { part ->
-                                    FilterChip(
-                                        selected = chapterPartFilter == part,
-                                        onClick = {
-                                            chapterPartFilter =
-                                                if (chapterPartFilter == part) {
-                                                    null
-                                                } else {
-                                                    part
-                                                }
-                                        },
-                                        label = { Text(part) }
-                                    )
-                                }
+
                             }
                         }
                         // Code 122 (Wave 3, The Stage): the
@@ -2754,7 +2694,9 @@ fun BookDetailScreen(
                 section.kind == ChaptersSectionKind.LIST
             ) {
                 itemsIndexed(
-                    m3InlineChapters, key = { _, ch -> "chapter-${ch.id}" }
+                    m3InlineChapters,
+                    key = { _, ch -> "chapter-${ch.id}" },
+                    contentType = { _, _ -> "chapter-row" }
                 ) { rowIndex, chapter ->
                     // v1.5.37 (S6): no per-row effect and no
                     // animateItem here any more. The growth

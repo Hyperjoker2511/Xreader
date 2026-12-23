@@ -20,7 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -45,19 +48,112 @@ import java.io.File
 fun PosterBackgroundLayer(
     choice: PosterBackgroundChoice,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(0.dp)
+    shape: Shape = RoundedCornerShape(0.dp),
+    /** 1.9.1: the book's poster (file or URL) for
+     * POSTER_BLUR, and its seed colour for DYNAMIC_M3.
+     * Null (Profile header) falls back to a violet
+     * gradient / theme surface — never a broken box. */
+    posterModel: Any? = null,
+    seedArgb: Int? = null
 ) {
+    val colors = MaterialTheme.colorScheme
     when (choice.kind) {
         PosterBackgroundKind.DEFAULT -> Unit
+        PosterBackgroundKind.POSTER_BLUR -> {
+            if (posterModel != null) {
+                Box(modifier.clip(shape)) {
+                    AsyncImage(
+                        model = posterModel,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                scaleX = 1.25f
+                                scaleY = 1.25f
+                            }
+                            .blur(48.dp)
+                    )
+                    // Contrast overlay so title/poster stay
+                    // readable over any poster.
+                    Box(
+                        Modifier.matchParentSize().background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.25f),
+                                    Color.Black.copy(alpha = 0.55f)
+                                )
+                            )
+                        )
+                    )
+                }
+            } else {
+                Box(
+                    modifier.clip(shape).background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFF2A1650),
+                                Color.Black
+                            )
+                        )
+                    )
+                )
+            }
+        }
+        PosterBackgroundKind.DYNAMIC_M3 -> {
+            val seed = seedArgb?.let { Color(it) }
+                ?: colors.primary
+            Box(
+                modifier.clip(shape).background(
+                    Brush.verticalGradient(
+                        listOf(
+                            seed.copy(alpha = 0.85f),
+                            colors.background
+                        )
+                    )
+                )
+            )
+        }
         PosterBackgroundKind.AMOLED_BLACK -> Box(
             modifier.clip(shape).background(Color.Black)
+        )
+        PosterBackgroundKind.VIOLET_AMOLED -> Box(
+            modifier.clip(shape).background(
+                Brush.radialGradient(
+                    listOf(
+                        Color(0xFF4C1D95),
+                        Color.Black
+                    )
+                )
+            )
         )
         PosterBackgroundKind.WHITE -> Box(
             modifier.clip(shape).background(Color.White)
         )
         PosterBackgroundKind.MATERIAL3 -> Box(
             modifier.clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(colors.surfaceContainer)
+        )
+        PosterBackgroundKind.GRADIENT_VIOLET -> Box(
+            modifier.clip(shape).background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF7C3AED), Color(0xFF1E1B4B))
+                )
+            )
+        )
+        PosterBackgroundKind.GRADIENT_SUNSET -> Box(
+            modifier.clip(shape).background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFFF97316), Color(0xFF7C2D12))
+                )
+            )
+        )
+        PosterBackgroundKind.GRADIENT_OCEAN -> Box(
+            modifier.clip(shape).background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF0EA5E9), Color(0xFF082F49))
+                )
+            )
         )
         PosterBackgroundKind.PHOTO -> {
             val context = LocalContext.current
@@ -67,12 +163,33 @@ fun PosterBackgroundLayer(
                     File(context.filesDir, "backgrounds"), name
                 )
                 if (file.exists()) {
-                    AsyncImage(
-                        model = rememberSizedImage(file, 720, 720),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = modifier.clip(shape)
-                    )
+                    Box(modifier.clip(shape)) {
+                        AsyncImage(
+                            model = rememberSizedImage(
+                                file, 720, 720
+                            ),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize()
+                        )
+                        // 1.9.1: automatic dark overlay —
+                        // text over a bright photo stays
+                        // readable without the user tuning
+                        // anything.
+                        Box(
+                            Modifier.matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color.Black
+                                                .copy(alpha = 0.30f),
+                                            Color.Black
+                                                .copy(alpha = 0.60f)
+                                        )
+                                    )
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -97,8 +214,8 @@ fun PosterBackgroundChangeDialog(
         text = {
             Text(
                 "Change the background behind the poster — " +
-                    "AMOLED black, white, Material 3, or your " +
-                    "own photo."
+                    "poster blur, dynamic colour, AMOLED, gradients, " +
+                    "or your own photo."
             )
         },
         confirmButton = {
@@ -193,6 +310,100 @@ fun PosterBackgroundSection(
                     onPick(
                         PosterBackgroundChoice(
                             PosterBackgroundKind.MATERIAL3
+                        )
+                    )
+                }
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PosterSwatch(
+                label = "Poster blur",
+                selected = current.kind ==
+                    PosterBackgroundKind.POSTER_BLUR,
+                swatch = colors.primaryContainer,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onPick(
+                        PosterBackgroundChoice(
+                            PosterBackgroundKind.POSTER_BLUR
+                        )
+                    )
+                }
+            )
+            PosterSwatch(
+                label = "Dynamic colour",
+                selected = current.kind ==
+                    PosterBackgroundKind.DYNAMIC_M3,
+                swatch = colors.tertiaryContainer,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onPick(
+                        PosterBackgroundChoice(
+                            PosterBackgroundKind.DYNAMIC_M3
+                        )
+                    )
+                }
+            )
+            PosterSwatch(
+                label = "Violet AMOLED",
+                selected = current.kind ==
+                    PosterBackgroundKind.VIOLET_AMOLED,
+                swatch = Color(0xFF4C1D95),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onPick(
+                        PosterBackgroundChoice(
+                            PosterBackgroundKind.VIOLET_AMOLED
+                        )
+                    )
+                }
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PosterSwatch(
+                label = "Violet gradient",
+                selected = current.kind ==
+                    PosterBackgroundKind.GRADIENT_VIOLET,
+                swatch = Color(0xFF7C3AED),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onPick(
+                        PosterBackgroundChoice(
+                            PosterBackgroundKind.GRADIENT_VIOLET
+                        )
+                    )
+                }
+            )
+            PosterSwatch(
+                label = "Sunset gradient",
+                selected = current.kind ==
+                    PosterBackgroundKind.GRADIENT_SUNSET,
+                swatch = Color(0xFFF97316),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onPick(
+                        PosterBackgroundChoice(
+                            PosterBackgroundKind.GRADIENT_SUNSET
+                        )
+                    )
+                }
+            )
+            PosterSwatch(
+                label = "Ocean gradient",
+                selected = current.kind ==
+                    PosterBackgroundKind.GRADIENT_OCEAN,
+                swatch = Color(0xFF0EA5E9),
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    onPick(
+                        PosterBackgroundChoice(
+                            PosterBackgroundKind.GRADIENT_OCEAN
                         )
                     )
                 }

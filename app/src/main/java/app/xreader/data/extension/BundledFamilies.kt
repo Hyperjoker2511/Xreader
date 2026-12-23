@@ -136,15 +136,17 @@ internal object BundledFamilies {
         id: String,
         name: String,
         base: String,
-        popular: ListSpec,
+        popular: ListSpec?,
         search: ListSpec,
-        extraDomains: List<String> = emptyList()
+        extraDomains: List<String> = emptyList(),
+        latest: ListSpec? = null
     ): DeclarativeConfig = DeclarativeConfig(
         id = id,
         name = name,
         baseUrl = base,
         search = search,
         popular = popular,
+        latest = latest,
         extraDomains = extraDomains,
         details = DetailsSpec(
             title = "h1.tit",

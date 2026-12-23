@@ -57,6 +57,10 @@ data class CatalogUiState(
      * shown on the source's own page. */
     val ratingBadge: String? = null,
     val mode: CatalogMode = CatalogMode.POPULAR,
+    /** 1.9.1 honest tabs: which lists this source really
+     * has. The screen shows only those tabs. */
+    val supportsPopular: Boolean = true,
+    val supportsLatest: Boolean = true,
     val query: String = "",
     val books: List<SourceBook> = emptyList(),
     val page: Int = 1,
@@ -332,7 +336,19 @@ class SourceCatalogViewModel(
                         sourceName = found.value.source.name,
                         baseUrl = found.value.source.baseUrl,
                         ratingBadge = container.extensionService
-                            .contentRatingOf(found.value).badge
+                            .contentRatingOf(found.value).badge,
+                        supportsPopular =
+                            found.value.source.supportsPopular,
+                        supportsLatest =
+                            found.value.source.supportsLatest,
+                        // Open on a list that exists.
+                        mode = when {
+                            found.value.source.supportsPopular ->
+                                CatalogMode.POPULAR
+                            found.value.source.supportsLatest ->
+                                CatalogMode.LATEST
+                            else -> CatalogMode.SEARCH
+                        }
                     )
                     load(reset = true)
                     discoverFilters(found.value)
@@ -402,6 +418,13 @@ class SourceCatalogViewModel(
 
     fun setMode(mode: CatalogMode) {
         if (_state.value.mode == mode) return
+        // Never enter a list the source does not have.
+        if (mode == CatalogMode.POPULAR &&
+            !_state.value.supportsPopular
+        ) return
+        if (mode == CatalogMode.LATEST &&
+            !_state.value.supportsLatest
+        ) return
         _state.value = _state.value.copy(
             mode = mode, books = emptyList(), page = 1,
             loadCompleted = false

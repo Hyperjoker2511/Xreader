@@ -57,12 +57,15 @@ class Patch2SourcesLearnerTest {
         val ids = BundledDefaults.SPECS.map { it.configId }
         assertTrue("novgo" in ids)
         assertTrue("novellume" in ids)
-        assertTrue("mtl-novel" in ids)
+        // 1.9.1: duplicate MTL Novel retired,
+        // original MtlNovel is the one MTL row.
+        assertFalse("mtl-novel" in ids)
+        assertTrue("mtlnovel" in ids)
         assertFalse("wtr" in ids)
         assertFalse("wtr-lab" in ids)
         assertFalse("novelarrow" in ids)
         assertEquals(ids.size, ids.distinct().size)
-        assertEquals(7, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(8, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
     }
 
     @Test
@@ -140,13 +143,9 @@ class Patch2SourcesLearnerTest {
                 .contains("ajax-chapter-option?novelId={bookId}")
         )
 
-        val mtl = config("mtl-novel")
-        assertEquals("MTL Novel", mtl.name)
-        assertEquals("https://mtl-novel.com", mtl.baseUrl)
-        assertEquals(listOf("MTL"), mtl.tags)
-        assertEquals("a.ch-link", mtl.details.chapters.list)
-        assertEquals("div.post-content", mtl.chapter.content)
-        assertTrue(mtl.search!!.url.contains("post_type=novel"))
+        val mtl = config("mtlnovel")
+        assertEquals("MtlNovel", mtl.name)
+        assertEquals("https://mtlnovel.me", mtl.baseUrl)
     }
 
     @Test
@@ -161,9 +160,9 @@ class Patch2SourcesLearnerTest {
     @Test
     fun `cover resolution unwraps next image and thumbnails`() {
         val source = sourceFor(
-            config("mtl-novel"),
+            config("mtlnovel"),
             FakeTransport { FakeTransport.ok("") },
-            "mtl-novel.com"
+            "mtlnovel.me"
         )
         assertEquals(
             "https://imgcdn.woopread.com/cover/prince-rage.webp",
@@ -352,7 +351,7 @@ class Patch2SourcesLearnerTest {
     @Test
     fun `bundled configs round trip storage encoding`() {
         for (id in listOf(
-            "novgo", "novellume", "mtl-novel", "novelbin",
+            "novgo", "novellume", "mtlnovel", "novelbin",
             "brightnovel", "novelarchive", "woopread"
         )) {
             val original = config(id)

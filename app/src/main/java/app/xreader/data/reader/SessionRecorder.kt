@@ -43,13 +43,24 @@ class SessionRecorder(
         ) {
             return // an opened-and-closed reader writes nothing
         }
+        // 1.9.1 pulse honesty: a "finished chapter" with no
+        // reading time and no words behind it is not real
+        // reading (a jump/fling through the end) — it earns
+        // no chapter count. Time or words must back it.
+        val realChapters = if (
+            snapshot.activeMinutes > 0 || snapshot.wordsRead > 0L
+        ) {
+            snapshot.chaptersFinished
+        } else {
+            0
+        }
         sessionDao.insert(
             ReadingSession(
                 bookId = bookId,
                 startedAt = snapshot.startedAt,
                 endedAt = snapshot.endedAt,
                 activeMinutes = snapshot.activeMinutes,
-                chaptersFinished = snapshot.chaptersFinished,
+                chaptersFinished = realChapters,
                 wordsRead = snapshot.wordsRead,
                 focusBonusApplied = false
             )
@@ -69,7 +80,7 @@ class SessionRecorder(
                 date = date,
                 minutesRead = (existing?.minutesRead ?: 0) + snapshot.activeMinutes,
                 chaptersFinished = (existing?.chaptersFinished ?: 0) +
-                    snapshot.chaptersFinished,
+                    realChapters,
                 expEarned = existing?.expEarned ?: 0L,
                 goalMet = existing?.goalMet ?: false
             )

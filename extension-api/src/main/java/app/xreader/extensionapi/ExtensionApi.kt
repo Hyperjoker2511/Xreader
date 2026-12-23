@@ -96,6 +96,14 @@ interface Source {
     fun popular(page: Int): SourceBookPage
     fun latest(page: Int): SourceBookPage
 
+    /** 1.9.1: honest catalogue tabs. A source with only
+     * ONE real list says so, and the UI shows only that
+     * tab — never a fake Popular/Latest that secretly
+     * serves the other list. Defaults keep old extensions
+     * (which implement both) unchanged. */
+    val supportsPopular: Boolean get() = true
+    val supportsLatest: Boolean get() = true
+
     /** Fills in author/description/cover for a catalogue [book]. */
     fun details(book: SourceBook): SourceBook
 

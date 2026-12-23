@@ -351,15 +351,7 @@ internal fun M3BookChrome(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false }
                     ) {
-                        if (isSourceBook) {
-                            DropdownMenuItem(
-                                text = { Text("Refresh chapters") },
-                                onClick = {
-                                    menuOpen = false
-                                    onRefresh()
-                                }
-                            )
-                        }
+
                         DropdownMenuItem(
                             text = { Text("Export as EPUB") },
                             onClick = {
@@ -945,38 +937,7 @@ internal fun M3StageActions(
                 )
             }
         }
-        if (book.sourceType ==
-            app.xreader.data.db.SourceType.EXTENSION
-        ) {
-            OutlinedButton(
-                onClick = onRefresh,
-                enabled = !state.chaptersLoading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (state.chaptersLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Text(
-                    if (state.chaptersLoading) {
-                        "Refreshing…"
-                    } else {
-                        "Refresh — get new chapters from the source"
-                    },
-                    modifier = Modifier.padding(start = 6.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+
         if (book.inLibrary) {
             // The Stage's Remove door: an error-role TEXT
             // button; it opens the shared confirmRemove

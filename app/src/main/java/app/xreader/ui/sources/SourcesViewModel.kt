@@ -763,7 +763,13 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
      * is loaded and its stale snapshots are filling in. Cheap
      * to call on every visit — the service starts once and
      * only stale sources re-fetch. */
+    /** 1.9.1: Taizen trending picks (cache-first). */
+    private val taizenService =
+        app.xreader.data.foryou.TaizenService(container)
+    val taizenState = taizenService.state
+
     fun onRecommendVisible() {
+        taizenService.onRecommendVisible()
         forYouService.start()
         // Code 140 (2b): the same visit triggers the AniList
         // manga refresh (seed-set / 24 h cache rules inside

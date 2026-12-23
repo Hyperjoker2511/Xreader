@@ -92,7 +92,11 @@ import app.xreader.ui.theme.effectiveBottomPadding
 data class ReadingPulse(
     val minutesToday: Int = 0,
     val chaptersToday: Int = 0,
-    val expToday: Long = 0
+    val expToday: Long = 0,
+    /** Distinct books with a REAL session today (time /
+     * words / finished chapter) — never History rows,
+     * which an open alone writes. */
+    val booksToday: Int = 0
 )
 
 /**
@@ -195,21 +199,29 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
      * while the screen is open).
      */
     val pulse: StateFlow<ReadingPulse> = run {
-        val today = LocalDate.now(ZoneId.systemDefault()).toString()
-        container.database.dailyActivityDao().observeRange(today, today)
-            .map { rows ->
-                val row = rows.firstOrNull()
-                if (row == null) {
-                    ReadingPulse()
-                } else {
-                    ReadingPulse(
-                        minutesToday = row.minutesRead,
-                        chaptersToday = row.chaptersFinished,
-                        expToday = row.expEarned
-                    )
-                }
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReadingPulse())
+        val zone = ZoneId.systemDefault()
+        val todayDate = LocalDate.now(zone)
+        val today = todayDate.toString()
+        val startOfToday = todayDate.atStartOfDay(zone)
+            .toInstant().toEpochMilli()
+        combine(
+            container.database.dailyActivityDao()
+                .observeRange(today, today),
+            container.database.readingSessionDao()
+                .observeRealSince(startOfToday)
+        ) { rows, sessions ->
+            val row = rows.firstOrNull()
+            ReadingPulse(
+                minutesToday = row?.minutesRead ?: 0,
+                chaptersToday = row?.chaptersFinished ?: 0,
+                expToday = row?.expEarned ?: 0L,
+                booksToday = sessions.map { it.bookId }
+                    .distinct().size
+            )
+        }.stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5_000),
+            ReadingPulse()
+        )
     }
 
     /** §15: removing from History DELETES the record — the book,
@@ -387,7 +399,7 @@ fun HistoryScreen(
     // recorded today — the same store the list reads.
     val startOfToday = LocalDate.now(ZoneId.systemDefault())
         .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val booksToday = entriesNow.count { it.recordedAt >= startOfToday }
+    val booksToday = pulseNow.booksToday
     // Code 124: the removed design's own History composition
     // (M3HistoryContent) is deleted with that face — this
     // screen now routes Editorial → EditorialHistoryContent,
@@ -466,22 +478,22 @@ fun HistoryScreen(
                         Row(Modifier.fillMaxWidth()) {
                             PulseCell(
                                 value = formatMinutes(pulseNow.minutesToday),
-                                label = "reading today",
+                                label = "reading",
                                 modifier = Modifier.weight(1f)
                             )
                             PulseCell(
                                 value = "$booksToday",
-                                label = if (booksToday == 1) "book today" else "books today",
+                                label = if (booksToday == 1) "book" else "books",
                                 modifier = Modifier.weight(1f)
                             )
                             PulseCell(
                                 value = "${pulseNow.chaptersToday}",
-                                label = "chapters today",
+                                label = "chapters",
                                 modifier = Modifier.weight(1f)
                             )
                             PulseCell(
                                 value = "${pulseNow.expToday}",
-                                label = "EXP today",
+                                label = "EXP",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -804,21 +816,7 @@ private fun HistoryEntryRow(
                         )
                     }
                 }
-                TextButton(
-                    onClick = onRemove,
-                    contentPadding = PaddingValues(
-                        horizontal = 6.dp,
-                        vertical = 0.dp
-                    ),
-                    modifier = Modifier.height(26.dp)
-                ) {
-                    Text(
-                        "Remove",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                HistoryActionPill("Remove", onClick = onRemove)
                 // v1.5.34 (item 2): the road to the FULL delete
                 // sheet — a heavier act than Remove (which
                 // deletes only the History record), so it wears
@@ -826,21 +824,10 @@ private fun HistoryEntryRow(
                 // sheet rather than acting directly. Only for a
                 // book that still exists.
                 if (entry.bookExists) {
-                    TextButton(
-                        onClick = onDeleteBook,
-                        contentPadding = PaddingValues(
-                            horizontal = 6.dp,
-                            vertical = 0.dp
-                        ),
-                        modifier = Modifier.height(26.dp)
-                    ) {
-                        Text(
-                            "Delete book…",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    HistoryActionPill(
+                        "Delete book…", danger = true,
+                        onClick = onDeleteBook
+                    )
                 }
             }
         }
@@ -959,15 +946,58 @@ private fun rememberSizedCover(file: File?, widthDp: Int, heightDp: Int): ImageR
 
 @Composable
 private fun PulseCell(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        // Patch 15 (Counter): the pulse counts roll odometer-
-        // style when they change (instant swap under reduced
-        // motion, via RollingNumberText itself).
-        RollingNumberText(text = value, style = MaterialTheme.typography.titleMedium)
+    // 1.9.1 overlap fix: each cell pads its own sides and
+    // centres value + label, labels wrap to two centred
+    // lines instead of running into the next cell.
+    Column(
+        modifier.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        RollingNumberText(
+            text = value,
+            style = MaterialTheme.typography.titleMedium
+        )
         Text(
             label,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 2
+        )
+    }
+}
+
+/** 1.9.1: History's Remove / Delete as visible pills —
+ * plain text buttons read as labels, not actions. */
+@Composable
+private fun HistoryActionPill(
+    label: String,
+    danger: Boolean = false,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = if (danger) {
+            colors.errorContainer
+        } else {
+            colors.surfaceContainerHigh
+        },
+        shape = CircleShape,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (danger) {
+                colors.onErrorContainer
+            } else {
+                colors.onSurface
+            },
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(
+                horizontal = 12.dp, vertical = 6.dp
+            )
         )
     }
 }
@@ -1152,12 +1182,12 @@ private fun EditorialHistoryContent(
                                         value = formatMinutes(
                                             pulse.minutesToday
                                         ),
-                                        label = "read today",
+                                        label = "reading",
                                         modifier = Modifier.weight(1f)
                                     )
                                     PulseCell(
                                         value = "$booksToday",
-                                        label = "books today",
+                                        label = "books",
                                         modifier = Modifier.weight(1f)
                                     )
                                     PulseCell(
@@ -1167,7 +1197,7 @@ private fun EditorialHistoryContent(
                                     )
                                     PulseCell(
                                         value = "${pulse.expToday}",
-                                        label = "EXP today",
+                                        label = "EXP",
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -1524,24 +1554,12 @@ private fun EditorialHistoryRow(
                         )
                     }
                 }
-                TextButton(onClick = onRemoveAsk) {
-                    Text(
-                        "Remove",
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                HistoryActionPill("Remove", onClick = onRemoveAsk)
                 if (entry.bookExists) {
-                    TextButton(onClick = onDeleteBook) {
-                        Text(
-                            "Delete book…",
-                            fontSize = 13.sp,
-                            color = colors.error,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                    HistoryActionPill(
+                        "Delete book…", danger = true,
+                        onClick = onDeleteBook
+                    )
                 }
             }
         }

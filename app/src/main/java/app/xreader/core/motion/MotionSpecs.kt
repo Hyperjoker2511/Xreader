@@ -294,26 +294,33 @@ object OpaquePageMotion {
     /** Alpha is never animated on a page transition. */
     const val USES_ALPHA = false
 
+    /** 1.9.1 ghosting fix (owner verdict on 1.9.0): page
+     * transitions are an INSTANT opaque swap. 1.9.0 removed
+     * the fade legs but kept partial-width slide + scale
+     * with both pages alive in the NavHost, so the old
+     * page's text showed around the scaled, sliding new
+     * page — ghost text everywhere. No slide, no scale,
+     * no fade: the arriving page (opaque root) simply IS
+     * there, and the leaving page is gone in the same
+     * frame. Both pages are never on stage together. */
+    const val INSTANT_SWAP = true
+
     /** Both pages stay fully opaque for the whole flight. */
     fun enterAlpha(progress: Float): Float = 1f
     fun exitAlpha(progress: Float): Float = 1f
 }
 
 fun sharedAxisXEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) EnterTransition.None
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
+    EnterTransition.None
 
 fun sharedAxisXExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) ExitTransition.None
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { -it / 6 }
+    ExitTransition.None
 
 fun sharedAxisXPopEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) EnterTransition.None
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { -it / 6 }
+    EnterTransition.None
 
 fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) ExitTransition.None
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
+    ExitTransition.None
 
 // --- Nav stack (v1.0.4, D8; geometry retuned by Patch 8, Orion
 // --- piece 2; curve superseded by the ColorOS motion pass,
@@ -338,8 +345,7 @@ fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
  * emphasized-decelerate enter ([stackEnterFadeSpec]) — the
  * geometry and the spring travel are unchanged. */
 fun stackEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) EnterTransition.None
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
+    EnterTransition.None
 
 /** Screen being covered: parallax drift to the engine's offset
  * (width/24 after Patch 8) + fade. Fix batch: the fade is
@@ -348,26 +354,19 @@ fun stackEnter(reduceMotion: Boolean): EnterTransition =
  * decisively instead of dissolving through the arriving
  * one (the stack half of the transition smear). */
 fun stackExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) ExitTransition.None
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) {
-        -SpringMotionEngine.navParallaxOffset(it)
-    }
+    ExitTransition.None
 
 /** Screen being returned to: starts at the engine's parallax
  * offset (width/24 after Patch 8) + fade (fix batch: the
  * emphasized-decelerate enter fade, as [stackEnter]). */
 fun stackPopEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) EnterTransition.None
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) {
-        -SpringMotionEngine.navParallaxOffset(it)
-    }
+    EnterTransition.None
 
 /** Popped screen leaving: short slide out to the right — 1/6 of
  * the width (Patch 8) + fade (fix batch: the
  * emphasized-accelerate exit fade, as [stackExit]). */
 fun stackPopExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) ExitTransition.None
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
+    ExitTransition.None
 
 /**
  * Tab-to-tab — the owner's ColorOS 17 transition, adopted
@@ -395,10 +394,7 @@ fun stackPopExit(reduceMotion: Boolean): ExitTransition =
  * the symmetric crossfade it has always been.
  */
 fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition =
-    if (reduceMotion) EnterTransition.None
-    else slideInHorizontally(tabColorOsEnterSpec()) {
-        direction * it / 4
-    } + scaleIn(tabColorOsEnterSpec(), initialScale = 0.94f)
+    EnterTransition.None
 
 /** Tab-to-tab exit (code 133; fade leg retimed in code
  * 142, Item 2): the outgoing tab travels to a fifth
@@ -409,10 +405,7 @@ fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition
  * screen's fade begins. Under [reduceMotion] the exit
  * keeps the symmetric crossfade, unchanged. */
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
-    if (reduceMotion) ExitTransition.None
-    else slideOutHorizontally(tabColorOsExitSpec()) {
-        -direction * it / 5
-    } + scaleOut(tabColorOsExitSpec(), targetScale = 0.96f)
+    ExitTransition.None
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):
@@ -428,18 +421,12 @@ fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
  * LibrarySplit.switchDirection.
  */
 fun sideSwitchEnter(direction: Int, reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) EnterTransition.None
-    else slideInHorizontally(tabColorOsEnterSpec()) {
-        direction * it / 5
-    }
+    EnterTransition.None
 
 /** Side-switch exit: the leaving side slides out against
  * the travel, opaque — see [sideSwitchEnter]. */
 fun sideSwitchExit(direction: Int, reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) ExitTransition.None
-    else slideOutHorizontally(tabColorOsExitSpec()) {
-        -direction * it / 5
-    }
+    ExitTransition.None
 
 /** Shared Axis Y for sheets: rises on the Sheet (heavy) spring. */
 fun sharedAxisYEnter(reduceMotion: Boolean): EnterTransition =

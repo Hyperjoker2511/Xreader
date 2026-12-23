@@ -717,9 +717,35 @@ class AppContainer(
             }
             app.xreader.data.files.StorageMeter.clearContents(bookStorage.importStagingRoot())
         }.onFailure { failures += "an I/O error stopped temporary files from clearing" }
-        // NOTE (§12.1): coversDir() and lore-art are per-book assets
-        // and deliberately NOT cleared here; the vault and cookie
-        // jar are credential state and never cache prey.
+        // 1.9.1 (owner: Clean cache must actually clean
+        // stored covers): every stored cover that can be
+        // downloaded again (the book carries a cover URL)
+        // is deleted and its row unlinked, so it
+        // re-downloads on next open; orphan cover files go
+        // too. A local book's only cover (no URL to fetch
+        // it back from) is kept — safe clean, nothing
+        // irreplaceable dies. Lore-art, vault and cookie
+        // jar stay untouched as before.
+        runCatching {
+            val books = database.bookDao().allBooks()
+            val referenced = books.mapNotNull { it.coverPath }
+                .toSet()
+            val deletable = mutableSetOf<String>()
+            for (book in books) {
+                val path = book.coverPath ?: continue
+                if (!book.coverUrl.isNullOrBlank()) {
+                    deletable += path
+                    database.bookDao().update(
+                        book.copy(coverPath = null)
+                    )
+                }
+            }
+            bookStorage.orphanCoverFiles(referenced)
+                .forEach { deletable += "covers/${it.name}" }
+            bookStorage.deleteStoredCovers(deletable)
+        }.onFailure {
+            failures += "an I/O error stopped some stored covers from clearing"
+        }
         bookStorage.invalidateAllBookFileSizes()
         return CleanCacheResult(failures)
     }
@@ -1927,6 +1953,77 @@ class AppContainer(
     /** The one-time startup sequence (see the section comment
      * above). Exactly once per process; every later call is a
      * no-op. */
+    /** 1.9.1 MTL duplicate migration: books whose stored
+     * address is on the retired mtl-novel.com host re-point
+     * at the original MtlNovel row, addresses move host,
+     * progress/downloads untouched. Idempotent: after the
+     * move no book address carries the retired host. */
+    suspend fun migrateRetiredMtlNovelBooks() {
+        val original = database.installedExtensionDao()
+            .getByPackageId("bundled.bundled-mtlnovel") ?: return
+        for (book in database.bookDao().allBooks()) {
+            if (!app.xreader.data.extension.MtlMigration
+                    .isRetiredAddress(book.remoteId)
+            ) {
+                continue
+            }
+            database.bookDao().update(
+                book.copy(
+                    extensionId = original.id,
+                    remoteId = app.xreader.data.extension
+                        .MtlMigration.migratedAddress(book.remoteId)
+                )
+            )
+            for (chapter in database.chapterDao().forBook(book.id)) {
+                if (app.xreader.data.extension.MtlMigration
+                        .isRetiredAddress(chapter.remoteId)
+                ) {
+                    database.chapterDao().update(
+                        chapter.copy(
+                            remoteId = app.xreader.data.extension
+                                .MtlMigration
+                                .migratedAddress(chapter.remoteId)
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /** 1.9.1 auto-clean for stored covers: oldest
+     * redownloadable/orphan covers trim until the covers
+     * dir fits the user's auto-clean cap. Local-only
+     * covers are never prey. Rows unlink as files go. */
+    suspend fun trimStoredCoversToCap() {
+        val capMb = downloadPrefs.settings.first()
+            .autoCleanCapMb
+        if (capMb <= 0) return
+        val books = database.bookDao().allBooks()
+        val referenced = books.mapNotNull { it.coverPath }
+            .toSet()
+        val deletable = mutableSetOf<String>()
+        for (book in books) {
+            val path = book.coverPath ?: continue
+            if (!book.coverUrl.isNullOrBlank()) deletable += path
+        }
+        bookStorage.orphanCoverFiles(referenced)
+            .forEach { deletable += "covers/${it.name}" }
+        val (_, deleted) = bookStorage.trimStoredCovers(
+            capMb.toLong() * 1024L * 1024L, deletable
+        )
+        if (deleted.isNotEmpty()) {
+            val gone = deleted.toSet()
+            for (book in books) {
+                if (book.coverPath in gone) {
+                    database.bookDao().update(
+                        book.copy(coverPath = null)
+                    )
+                }
+            }
+            bookStorage.invalidateAllBookFileSizes()
+        }
+    }
+
     fun startStartupSequence() {
         if (!startupSequenceStarted.compareAndSet(false, true)) return
         appScope.launch {
@@ -1935,6 +2032,12 @@ class AppContainer(
             // source list — offline, idempotent, and it never
             // touches a row the user has changed (RepoManager).
             runCatching { repoManager.installBundledDefaults() }
+            // 1.9.1: library books from the retired duplicate
+            // MTL Novel row move to original MtlNovel.
+            runCatching { migrateRetiredMtlNovelBooks() }
+            // 1.9.1: auto-clean also trims STORED covers
+            // over the cap (was Coil cache only).
+            runCatching { trimStoredCoversToCap() }
             // Patch A (code 131): re-apply any stored source
             // packs over the bundled definitions the pass
             // above just settled — so an epoch bump that

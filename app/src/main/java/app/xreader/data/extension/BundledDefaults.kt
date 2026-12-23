@@ -129,7 +129,17 @@ object BundledDefaults {
      * NovelBin/WoopRead recipes change, and Novgo,
      * NovelLume and MTL Novel join the shipped set.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 7
+    /**
+     * 1.9.1: epoch 8 — WoopRead catalogue rides its JSON
+     * API, fake Popular/Latest tabs removed (WeTriedTLS /
+     * NovelArchive / Lnori latest, ScribbleHub/LibRead
+     * relabelled Latest, RoyalRoad real latest-updates,
+     * FreeWebNovel real latest), and the duplicate
+     * MTL Novel (mtl-novel.com) row retires — original
+     * MtlNovel stays. Stored books from the retired row
+     * stay in Library/History with downloaded chapters.
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 8
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the
@@ -148,7 +158,7 @@ object BundledDefaults {
      * installed" — ExtensionService.resolveBookSource).
      */
     val RETIRED_BUNDLED_PACKAGE_IDS: Set<String> =
-        setOf("bundled.bundled-xnovel")
+        setOf("bundled.bundled-xnovel", "bundled.bundled-mtl-novel")
 
     /** The instantiated configs (maintainer verification is
      * stamped here so no builder can forget it). */

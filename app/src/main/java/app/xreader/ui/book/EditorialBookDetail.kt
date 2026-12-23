@@ -716,7 +716,12 @@ private fun EditorialBookDetailContent(
                                     shape = RoundedCornerShape(
                                         bottomStart = 44.dp,
                                         bottomEnd = 44.dp
-                                    )
+                                    ),
+                                    posterModel = coverFile(
+                                        book.coverPath
+                                    )?.takeIf { it.exists() }
+                                        ?: book.coverUrl,
+                                    seedArgb = state.coverSeedArgb
                                 )
                         }
                         Box(
@@ -1440,10 +1445,12 @@ private fun EditorialBookDetailContent(
                         localOutline.isNotEmpty() ->
                             "${localOutline.size} entries from the " +
                                 "book's own table of contents"
-                        state.chapters.isNotEmpty() ->
-                            "${state.chapters.size} chapters"
-                        state.chaptersLoading -> "Finding chapters…"
-                        else -> "No chapters yet"
+                        else -> ChapterLoadingLine.line(
+                            loading = state.chaptersLoading,
+                            complete = book.chapterListComplete,
+                            loadedCount = state.chapters.size,
+                            statedTotal = book.totalChapters
+                        )
                     }
                     Text(
                         countLine,
@@ -1472,17 +1479,7 @@ private fun EditorialBookDetailContent(
                         verticalArrangement =
                             Arrangement.spacedBy(8.dp)
                     ) {
-                        EditorialActionPill(
-                            icon = Icons.Filled.Refresh,
-                            label = if (state.chaptersLoading) {
-                                "Refreshing…"
-                            } else {
-                                "Refresh"
-                            },
-                            enabled = !state.chaptersLoading,
-                            horizontalPadding = 10.dp,
-                            onClick = { viewModel.refreshChapters() }
-                        )
+                        
                         if (book.sourceType == SourceType.EXTENSION &&
                             state.chapters.isNotEmpty()
                         ) {
@@ -1698,89 +1695,35 @@ private fun EditorialBookDetailContent(
                                 }
                             }
                             Spacer(Modifier.weight(1f))
-                            TextButton(
-                                onClick = { newestFirst = !newestFirst }
+                            // 1.9.1: Oldest/Newest is a pill
+                            // chip, same language as the
+                            // filter chips beside it.
+                            Surface(
+                                color = colors.surfaceContainer,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        newestFirst = !newestFirst
+                                    }
                             ) {
                                 Text(
                                     if (newestFirst) {
                                         "Newest first"
                                     } else {
                                         "Oldest first"
-                                    }
+                                    },
+                                    style = MaterialTheme
+                                        .typography.labelLarge,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp,
+                                        vertical = 8.dp
+                                    )
                                 )
                             }
                         }
-                        if (chapterParts.size > 1) {
-                            Row(
-                                Modifier.horizontalScroll(
-                                    rememberScrollState()
-                                ),
-                                horizontalArrangement =
-                                    Arrangement.spacedBy(8.dp)
-                            ) {
-                                val allPicked = chapterPartFilter == null
-                                Surface(
-                                    color = if (allPicked) {
-                                        colors.primary
-                                    } else {
-                                        colors.surfaceContainer
-                                    },
-                                    shape = CircleShape,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            chapterPartFilter = null
-                                        }
-                                ) {
-                                    Text(
-                                        "All parts",
-                                        style = MaterialTheme
-                                            .typography.labelLarge,
-                                        color = if (allPicked) {
-                                            colors.onPrimary
-                                        } else {
-                                            colors.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(
-                                            horizontal = 14.dp,
-                                            vertical = 8.dp
-                                        )
-                                    )
-                                }
-                                chapterParts.forEach { part ->
-                                    val picked =
-                                        chapterPartFilter == part
-                                    Surface(
-                                        color = if (picked) {
-                                            colors.primary
-                                        } else {
-                                            colors.surfaceContainer
-                                        },
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                chapterPartFilter = part
-                                            }
-                                    ) {
-                                        Text(
-                                            part,
-                                            style = MaterialTheme
-                                                .typography.labelLarge,
-                                            color = if (picked) {
-                                                colors.onPrimary
-                                            } else {
-                                                colors.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.padding(
-                                                horizontal = 14.dp,
-                                                vertical = 8.dp
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        }
+
                         androidx.compose.material3.OutlinedTextField(
                             value = jumpFieldText,
                             onValueChange = { value ->
@@ -1968,7 +1911,11 @@ private fun EditorialBookDetailContent(
                     )
                 }
             } else {
-                items(displayedChapters, key = { "ch-${it.id}" }) { chapter ->
+                items(
+                    displayedChapters,
+                    key = { "ch-${it.id}" },
+                    contentType = { "chapter-row" }
+                ) { chapter ->
                     // Patch B (gap 7): the row's full
                     // information set, computed exactly as the
                     // shared page computes it for ChapterRow —
@@ -3599,6 +3546,10 @@ private fun EditorialContentsRow(
     Row(
         Modifier
             .fillMaxWidth()
+            // 1.9.1 ghosting: opaque row background — a
+            // transparent row redraws over the previous
+            // frame's text while chunks land / scrolling.
+            .background(colors.background)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick

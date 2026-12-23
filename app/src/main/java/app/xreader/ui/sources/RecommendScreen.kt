@@ -144,6 +144,8 @@ fun RecommendScreen(
 ) {
     val forYouState by viewModel.forYouState
         .collectAsStateWithLifecycle()
+    val taizenState by viewModel.taizenState
+        .collectAsStateWithLifecycle()
     val searchState by searchViewModel.state
         .collectAsStateWithLifecycle()
     // B9: the Recommend page owns the pool's start trigger
@@ -434,6 +436,27 @@ fun RecommendScreen(
                     side = side
                 )
             } else if (side == MediaKind.TEXT) {
+                // 1.9.1 webnovel-first fast row: Taizen
+                // trending novels, cache-instant posters,
+                // tap searches the reader's own sources.
+                // The source-pool feed below stays as the
+                // labelled fallback (Taizen novel coverage
+                // is light-novel thin for KR/CN webnovels).
+                if (taizenState.novels.isNotEmpty()) {
+                    item(key = "taizen-novels") {
+                        TaizenRow(
+                            title = "Trending novels",
+                            picks = taizenState.novels,
+                            onPick = { pick ->
+                                searchExpanded = true
+                                searchViewModel.setQuery(
+                                    pick.title
+                                )
+                                searchViewModel.search()
+                            }
+                        )
+                    }
+                }
                 // ── Novels side. Code 142 (Item 3,
                 // correction 6): while the LATEST feed has
                 // books, the side is hero + feed ONLY (no
@@ -468,6 +491,21 @@ fun RecommendScreen(
                 // source-pool manga area (as amended by 2c)
                 // as its fallback — never stacked under a
                 // successful AniList list.
+                if (taizenState.manga.isNotEmpty()) {
+                    item(key = "taizen-manga") {
+                        TaizenRow(
+                            title = "Trending manga",
+                            picks = taizenState.manga,
+                            onPick = { pick ->
+                                searchExpanded = true
+                                searchViewModel.setQuery(
+                                    pick.title
+                                )
+                                searchViewModel.search()
+                            }
+                        )
+                    }
+                }
                 recommendMangaSide(
                     forYouState = forYouState,
                     viewModel = viewModel,
@@ -917,6 +955,68 @@ private fun LazyListScope.recommendGroupRows(
             }
             repeat(3 - rowBooks.size) {
                 Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/**
+ * 1.9.1: one Taizen trending row — posters from cache
+ * instantly, credit on screen (Taizen's terms), tap
+ * searches the reader's own sources for the title so a
+ * pick is always a road to reading, never a dead poster.
+ */
+@Composable
+private fun TaizenRow(
+    title: String,
+    picks: List<app.xreader.data.foryou.TaizenPick>,
+    onPick: (app.xreader.data.foryou.TaizenPick) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                app.xreader.data.foryou.TaizenService.CREDIT,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        androidx.compose.foundation.lazy.LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(picks, key = { "taizen-${it.id}" }) { pick ->
+                Column(
+                    Modifier
+                        .width(104.dp)
+                        .clickable { onPick(pick) },
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    coil.compose.AsyncImage(
+                        model = pick.coverUrl,
+                        contentDescription = pick.title,
+                        contentScale = androidx.compose.ui.layout
+                            .ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 104.dp, height = 148.dp)
+                            .androidx.compose.ui.draw.clip(
+                                androidx.compose.foundation.shape
+                                    .RoundedCornerShape(12.dp)
+                            )
+                    )
+                    Text(
+                        pick.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

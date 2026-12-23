@@ -110,6 +110,11 @@ class SessionTracker(
     )
 
     companion object {
-        const val DEFAULT_IDLE_TIMEOUT_MS = 120_000L
+        // 1.9.1: 45 s, not 120 s — an opened-and-left reader
+        // was banking up to two false minutes per open.
+        // Real reading interacts (scroll/page) far more
+        // often than every 45 s; a still page earns at
+        // most this one short tail.
+        const val DEFAULT_IDLE_TIMEOUT_MS = 45_000L
     }
 }

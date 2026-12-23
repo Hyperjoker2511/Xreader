@@ -340,6 +340,17 @@ class DeclarativeSource(
         return SourceBookPage(hits, hasNextPage = false)
     }
 
+    /** 1.9.1 honest tabs: Popular exists only when the
+     * config declares a popular list that is not the
+     * latest list in disguise (same URL = same list). */
+    override val supportsPopular: Boolean
+        get() = config.popular != null &&
+            config.popular.url != config.latest?.url
+
+    override val supportsLatest: Boolean
+        get() = config.latest != null &&
+            config.latest.url != config.popular?.url
+
     override fun popular(page: Int): SourceBookPage =
         popular(page, prefetched = null)
 
@@ -352,14 +363,16 @@ class DeclarativeSource(
      * anything else is ignored and the page is fetched
      * normally. */
     fun popular(page: Int, prefetched: Document?): SourceBookPage {
-        val spec = config.popular ?: config.latest ?: config.search
-            ?: throw SourceException("“$name” has no catalogue page")
+        // No fake Popular: never serve Latest/Search as it.
+        val spec = config.popular
+            ?: throw SourceException("“$name” has no popular list")
         return fetchListing(spec, "", page, prefetched)
     }
 
     override fun latest(page: Int): SourceBookPage {
-        val spec = config.latest ?: config.popular ?: config.search
-            ?: throw SourceException("“$name” has no catalogue page")
+        // No fake Latest: never serve Popular/Search as it.
+        val spec = config.latest
+            ?: throw SourceException("“$name” has no latest list")
         return fetchListing(spec, "", page)
     }
 
@@ -3517,6 +3530,16 @@ class DeclarativeSource(
         ) {
             return false
         }
+        // 1.9.1 Novgo/NovelFull family: the chapter
+        // <option> list carries BUNDLE range rows
+        // ("C.1 - C.50", "Chapter 1 - 50") beside the real
+        // chapters — they are a jump menu, not chapters,
+        // and they inflated the count. A name that is
+        // ONLY a range is furniture; a real chapter title
+        // mentioning a range keeps its words and passes.
+        if (BUNDLE_RANGE_NAME.matches(row.name.trim())) {
+            return false
+        }
         val uri = runCatching { java.net.URI(row.id) }.getOrNull()
             ?: return true
         val path = uri.path ?: return true
@@ -6323,6 +6346,13 @@ class DeclarativeSource(
          * names no chapter container. */
         private val BARE_TAG_SELECTOR =
             Regex("^[a-zA-Z][a-zA-Z0-9-]*$")
+
+        /** A bundle/jump range row's whole name. */
+        val BUNDLE_RANGE_NAME = Regex(
+            "^(?i)(c\\.?|chapter|ch\\.?)[ ]*\\d+(\\.\\d+)?" +
+                "[ ]*[-–—~][ ]*(c\\.?|chapter|ch\\.?)?" +
+                "[ ]*\\d+(\\.\\d+)?$"
+        )
 
         const val SHAPE_MISS_MARKER = "page-shape-not-understood"
 

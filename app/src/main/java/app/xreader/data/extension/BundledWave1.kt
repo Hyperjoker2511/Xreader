@@ -86,6 +86,11 @@ object BundledWave1 {
                 popular = BundledFamilies.freeWebCards(
                     "https://freewebnovel.com/sort/most-popular/{page}"
                 ),
+                // 1.9.1: real Latest, same sort family as
+                // its LibRead twin's proven latest path.
+                latest = BundledFamilies.freeWebCards(
+                    "https://freewebnovel.com/sort/latest-release/{page}"
+                ),
                 search = BundledFamilies.freeWebCards(
                     "https://freewebnovel.com/search?keyword={query}"
                 )
@@ -94,7 +99,10 @@ object BundledWave1 {
         BundledDefaults.Spec("libread", "LibRead") { id, name ->
             BundledFamilies.freeWebNovelFamily(
                 id, name, "https://libread.com",
-                popular = BundledFamilies.freeWebCards(
+                // 1.9.1 honest tab: this list IS latest
+                // releases — it was labelled Popular.
+                popular = null,
+                latest = BundledFamilies.freeWebCards(
                     "https://libread.com/sort/latest-release/{page}"
                 ),
                 search = BundledFamilies.freeWebCards(
@@ -210,16 +218,10 @@ object BundledWave1 {
         BundledDefaults.Spec("mtlnovel", "MtlNovel") { id, name ->
             BundledSingles.mtlNovel(id, name)
         },
-        // Patch 2: MTL Novel (mtl-novel.com) — owner-named,
-        // five legs proven live, MTL-labelled; distinct
-        // from MtlNovel above. NovelArrow redirects to
-        // NovelPing (rides as NovelBin's backup host, no
-        // duplicate row) and WTR-LAB stays deferred — its
-        // search leg is unproven and its text payload is
-        // protected; no half-wired visible source ships.
-        BundledDefaults.Spec("mtl-novel", "MTL Novel") { id, name ->
-            BundledSingles.mtlNovelCom(id, name)
-        },
+        // 1.9.1: duplicate MTL Novel (mtl-novel.com)
+        // retired — original MtlNovel above stays the one
+        // MTL row (BundledDefaults retirement + epoch 8).
+
         BundledDefaults.Spec("nobadnovel", "NoBadNovel") { id, name ->
             BundledSingles.noBadNovel(id, name)
         },

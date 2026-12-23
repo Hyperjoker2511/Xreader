@@ -214,15 +214,7 @@ internal fun EditorialExploreContent(
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = {
-                    runCatching { searchFocus.requestFocus() }
-                }) {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = "Search every source",
-                        tint = scheme.onSurfaceVariant
-                    )
-                }
+                Spacer(Modifier.size(12.dp))
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -522,12 +514,9 @@ internal fun EditorialExploreContent(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        Text(
-                            "18+",
-                            style = MaterialTheme.typography
-                                .labelLarge,
-                            color = scheme.onSurfaceVariant
-                        )
+                        // 1.9.1: ONE 18+ control — the chip
+                        // carries the label; the duplicate
+                        // plain "18+" text beside it is gone.
                         M3AdultVisibilityToggle(
                             visibility = state.contentVisibility,
                             onToggle = {

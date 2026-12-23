@@ -359,6 +359,45 @@ object ChapterReadGuard {
 enum class ReadCtaState { READY, FINDING_CHAPTERS, CHAPTERS_UNAVAILABLE }
 
 /**
+ * 1.9.1 chapter loading (QuickNovel behaviour, own code):
+ * chunks keep landing in the background for weak-device
+ * safety, but the headline never climbs 50 → 110 → 230.
+ * While incomplete it says plainly "Loading chapters…"
+ * (with the stated total ONCE when the source declared
+ * one larger than what has landed); the count appears
+ * when the list is complete. Pure, gate-pinned.
+ */
+object ChapterLoadingLine {
+    fun line(
+        loading: Boolean,
+        complete: Boolean,
+        loadedCount: Int,
+        statedTotal: Int
+    ): String = when {
+        loading && !complete && statedTotal > loadedCount ->
+            "Loading chapters… $statedTotal total"
+        loading && !complete -> "Loading chapters…"
+        loadedCount > 0 -> "$loadedCount chapters"
+        loading -> "Loading chapters…"
+        else -> "No chapters yet"
+    }
+
+    /** UI publish coalescing: first chunk publishes at
+     * once (start reading immediately), later chunk
+     * landings publish at most every [COALESCE_MS], and
+     * the final/complete list always publishes. */
+    const val COALESCE_MS = 800L
+
+    fun shouldPublish(
+        nowMs: Long,
+        lastPublishMs: Long,
+        isFirst: Boolean,
+        isComplete: Boolean
+    ): Boolean = isFirst || isComplete ||
+        nowMs - lastPublishMs >= COALESCE_MS
+}
+
+/**
  * v1.5.8 (K5): the book page's Copy details text — it must tell
  * the truth a screenshot can't: the chapters error when there
  * is one, the latest `sync`-seam DiagnosticLog lines (A3's
@@ -748,6 +787,56 @@ class BookDetailViewModel(
         // progress/story/meta emission re-running the combine.
         container.database.chapterDao().observeForBook(bookId)
             .distinctUntilChanged()
+            // 1.9.1: coalesce chunk landings before they
+            // reach the UI — first list at once, then at
+            // most one publish per 800 ms (latest wins),
+            // so rows never redraw under the reader's
+            // scroll for every background chunk.
+            .let { upstream ->
+                kotlinx.coroutines.flow.channelFlow {
+                    var lastPublish = 0L
+                    var first = true
+                    var pending: List<app.xreader.data.db.Chapter>? =
+                        null
+                    kotlinx.coroutines.coroutineScope {
+                        val collector = launch {
+                            upstream.collect { chapters ->
+                                val now =
+                                    System.currentTimeMillis()
+                                if (ChapterLoadingLine
+                                        .shouldPublish(
+                                            now, lastPublish,
+                                            first, false
+                                        )
+                                ) {
+                                    first = false
+                                    lastPublish = now
+                                    pending = null
+                                    trySend(chapters)
+                                } else {
+                                    pending = chapters
+                                }
+                            }
+                        }
+                        while (isActive) {
+                            kotlinx.coroutines.delay(200)
+                            val held = pending
+                            val now = System.currentTimeMillis()
+                            if (held != null &&
+                                ChapterLoadingLine.shouldPublish(
+                                    now, lastPublish, false, false
+                                )
+                            ) {
+                                pending = null
+                                lastPublish = now
+                                trySend(held)
+                            }
+                            if (!collector.isActive) break
+                        }
+                        collector.cancel()
+                    }
+                }
+            }
             .map { chapters ->
                 chapters to app.xreader.data.library.UpdateRhythm.estimate(
                     chapters.map { it.updatedAt }, System.currentTimeMillis()

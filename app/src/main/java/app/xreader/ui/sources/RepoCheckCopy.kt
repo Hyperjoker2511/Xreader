@@ -2,6 +2,7 @@ package app.xreader.ui.sources
 
 import app.xreader.core.error.AppError
 import app.xreader.data.db.ExtensionRepo
+import app.xreader.data.extension.ProviderPackManager
 import app.xreader.data.extension.RepoManager
 
 /**
@@ -27,7 +28,14 @@ object RepoCheckPolicy {
      * sources) that are app furniture, not user repos. */
     fun isSynthetic(repo: ExtensionRepo): Boolean =
         repo.indexUrl == RepoManager.BUNDLED_REPO_URL ||
-            repo.indexUrl == RepoManager.LINK_REPO_URL
+            repo.indexUrl == RepoManager.LINK_REPO_URL ||
+            // 1.9.1: the provider-pack row is synthetic too —
+            // Explore pull-to-refresh checks extension
+            // REPOSITORIES only, never the provider pack or
+            // the inbuilt sources (they update with the app /
+            // through their own pack channel).
+            repo.indexUrl == ProviderPackManager.PACK_REPO_URL ||
+            repo.indexUrl.startsWith("xreader://")
 
     /** The repos an update check may actually check. */
     fun checkable(repos: List<ExtensionRepo>): List<ExtensionRepo> =

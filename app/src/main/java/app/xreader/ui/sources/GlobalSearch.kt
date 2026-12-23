@@ -228,9 +228,12 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
     fun setQuery(query: String) {
         _state.value = _state.value.copy(
             query = query,
-            // Typing answers the blank-query notice.
-            notice = if (query.isNotBlank() &&
-                _state.value.notice ==
+            // 1.9.1: the "type a title" line shows ONLY
+            // after an empty search is actually run — any
+            // query change (typing, deleting, preset)
+            // clears it, so it never stands on Explore
+            // before the user has searched empty.
+            notice = if (_state.value.notice ==
                 GlobalSearchContract.BLANK_NOTICE
             ) {
                 null

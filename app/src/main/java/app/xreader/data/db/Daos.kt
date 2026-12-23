@@ -369,6 +369,15 @@ interface ReadingSessionDao {
     suspend fun totalActiveMinutes(): Int
     @Query("SELECT COALESCE(SUM(wordsRead), 0) FROM reading_sessions")
     suspend fun totalWordsRead(): Long
+    /** 1.9.1 pulse honesty: today's REAL reading sessions
+     * (time, words or a finished chapter) — opening a book
+     * writes a History record but no session, so books-today
+     * counts these, never History rows. */
+    @Query(
+        "SELECT * FROM reading_sessions WHERE endedAt >= :since " +
+            "AND (activeMinutes > 0 OR wordsRead > 0 OR chaptersFinished > 0)"
+    )
+    fun observeRealSince(since: Long): Flow<List<ReadingSession>>
     @Query("SELECT COUNT(*) FROM reading_sessions WHERE focusBonusApplied = 1")
     suspend fun focusSessionCount(): Int
 }

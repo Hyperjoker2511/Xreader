@@ -1449,9 +1449,14 @@ internal fun XreaderNavHost(
     NavHost(
         navController = navController,
         startDestination = Tab.Library.route,
-        modifier = modifier.let {
-            if (haze != null && glass.blurLive) it.hazeSource(haze, zIndex = 1f) else it
-        },
+        // 1.9.1 ghosting: opaque root under every destination —
+        // no destination ever shows a previous page through a
+        // transparent root during the instant swap.
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.background)
+            .let {
+                if (haze != null && glass.blurLive) it.hazeSource(haze, zIndex = 1f) else it
+            },
         enterTransition = {
             if (SpringMotionEngine.isTabSwitch(
                     initialState.destination.route,
