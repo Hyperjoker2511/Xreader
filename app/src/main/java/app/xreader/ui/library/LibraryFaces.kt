@@ -804,7 +804,12 @@ internal fun EditorialLibraryContent(
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // Patch 1 (ghosting): opaque page root, as Nocturne's.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+    ) {
         // Code 124 (D5): pull to refresh, as the Nocturne
         // Library has always had — silent; results land on
         // the Updates page and the +N badges.
@@ -906,7 +911,10 @@ internal fun EditorialLibraryContent(
                         ) {
                             if (avatar != null) {
                                 AsyncImage(
-                                    model = coverFile(avatar),
+                                    model = app.xreader.ui.common
+                                        .rememberSizedImage(
+                                            coverFile(avatar), 36, 36
+                                        ),
                                     contentDescription = "Your profile",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -1183,7 +1191,8 @@ internal fun EditorialLibraryContent(
                     ) {
                         items(
                             state.forYou,
-                            key = { "paper-fy-${it.book.id}" }
+                            key = { "paper-fy-${it.book.id}" },
+                            contentType = { "poster" }
                         ) { shelf ->
                             EditorialCoverCard(
                                 shelf = shelf,
@@ -2962,7 +2971,12 @@ private fun EditorialCoverImage(
             modifier = Modifier.align(Alignment.Center)
         )
         AsyncImage(
-            model = file ?: shelf.book.coverUrl,
+            // Patch 3 perf: decode near drawn size (the
+            // largest use is the ~250dp Continue card; one
+            // capped size keeps one cache entry per cover).
+            model = app.xreader.ui.common.rememberSizedImage(
+                file ?: shelf.book.coverUrl, 360, 480
+            ),
             contentDescription = shelf.book.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()

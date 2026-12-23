@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 
 /**
  * v1.5.2 (FIX-15): Manage sources — the dedicated source-
@@ -60,6 +65,7 @@ import androidx.compose.material3.TopAppBar
  * plain text labels above each group, NocturneSwitch, and
  * the kit empty state. No new visual devices.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManageSourcesScreen(
     viewModel: ManageSourcesViewModel,
@@ -94,7 +100,15 @@ fun ManageSourcesScreen(
         var removeTarget by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf<ManagedSourceRow?>(null)
         }
-        Column(Modifier.fillMaxSize()) {
+        var filtersOpen by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        // Patch 1 (ghosting): opaque page root, both faces.
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             TopAppBar(
                 title = { Text("Manage sources") },
                 navigationIcon = {
@@ -111,14 +125,10 @@ fun ManageSourcesScreen(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp)
             ) {
-                Text(
-                    "Every source in Xreader. Switch one off to hide " +
-                        "it from Explore and search — your books and " +
-                        "downloads stay exactly as they are.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
+                // Patch 1: no explanatory paragraph and no
+                // four filter rows eating the screen — search,
+                // ONE chip row, then the list immediately.
+                // Language / From live behind Filters.
                 OutlinedTextField(
                     value = filters.name,
                     onValueChange = viewModel::setName,
@@ -127,126 +137,90 @@ fun ManageSourcesScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
-                M3ManageFilterGroup(label = "Kind") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
-                        selected = filters.kind == KindFilter.ALL,
-                        onClick = { viewModel.setKind(KindFilter.ALL) },
+                        selected = ManageFilterSummary
+                            .isAllPrimary(filters),
+                        onClick = { viewModel.clearPrimary() },
                         label = { Text("All") }
                     )
                     FilterChip(
                         selected = filters.kind == KindFilter.NOVELS,
-                        onClick = { viewModel.setKind(KindFilter.NOVELS) },
+                        onClick = {
+                            viewModel.setKind(
+                                if (filters.kind ==
+                                    KindFilter.NOVELS
+                                ) {
+                                    KindFilter.ALL
+                                } else {
+                                    KindFilter.NOVELS
+                                }
+                            )
+                        },
                         label = { Text("Novels") }
                     )
                     FilterChip(
                         selected = filters.kind == KindFilter.MANGA,
-                        onClick = { viewModel.setKind(KindFilter.MANGA) },
+                        onClick = {
+                            viewModel.setKind(
+                                if (filters.kind ==
+                                    KindFilter.MANGA
+                                ) {
+                                    KindFilter.ALL
+                                } else {
+                                    KindFilter.MANGA
+                                }
+                            )
+                        },
                         label = { Text("Manga") }
                     )
-                }
-                M3ManageFilterGroup(label = "Language") {
                     FilterChip(
-                        selected = filters.language == LanguageFilter.ALL,
+                        selected = filters.showing ==
+                            ShowingFilter.SHOWN,
                         onClick = {
-                            viewModel.setLanguage(LanguageFilter.ALL)
-                        },
-                        label = { Text("All") }
-                    )
-                    FilterChip(
-                        selected = filters.language == LanguageFilter.EN,
-                        onClick = {
-                            viewModel.setLanguage(LanguageFilter.EN)
-                        },
-                        label = { Text("English") }
-                    )
-                    FilterChip(
-                        selected = filters.language == LanguageFilter.JP,
-                        onClick = {
-                            viewModel.setLanguage(LanguageFilter.JP)
-                        },
-                        label = { Text("Japanese") }
-                    )
-                    FilterChip(
-                        selected = filters.language == LanguageFilter.CN,
-                        onClick = {
-                            viewModel.setLanguage(LanguageFilter.CN)
-                        },
-                        label = { Text("Chinese") }
-                    )
-                    FilterChip(
-                        selected = filters.language == LanguageFilter.KR,
-                        onClick = {
-                            viewModel.setLanguage(LanguageFilter.KR)
-                        },
-                        label = { Text("Korean") }
-                    )
-                    FilterChip(
-                        selected = filters.language ==
-                            LanguageFilter.UNKNOWN,
-                        onClick = {
-                            viewModel.setLanguage(LanguageFilter.UNKNOWN)
-                        },
-                        label = { Text("Unknown") }
-                    )
-                }
-                M3ManageFilterGroup(label = "From") {
-                    FilterChip(
-                        selected = filters.origin == OriginFilter.ALL,
-                        onClick = {
-                            viewModel.setOrigin(OriginFilter.ALL)
-                        },
-                        label = { Text("All") }
-                    )
-                    FilterChip(
-                        selected = filters.origin == OriginFilter.SHIPPED,
-                        onClick = {
-                            viewModel.setOrigin(OriginFilter.SHIPPED)
-                        },
-                        label = { Text("Shipped with Xreader") }
-                    )
-                    FilterChip(
-                        selected = filters.origin == OriginFilter.PACK,
-                        onClick = {
-                            viewModel.setOrigin(OriginFilter.PACK)
-                        },
-                        label = { Text("Provider pack") }
-                    )
-                    FilterChip(
-                        selected = filters.origin == OriginFilter.LINK,
-                        onClick = {
-                            viewModel.setOrigin(OriginFilter.LINK)
-                        },
-                        label = { Text("Added by link") }
-                    )
-                    FilterChip(
-                        selected = filters.origin == OriginFilter.REPO,
-                        onClick = {
-                            viewModel.setOrigin(OriginFilter.REPO)
-                        },
-                        label = { Text("Repo") }
-                    )
-                }
-                M3ManageFilterGroup(label = "Showing") {
-                    FilterChip(
-                        selected = filters.showing == ShowingFilter.ALL,
-                        onClick = {
-                            viewModel.setShowing(ShowingFilter.ALL)
-                        },
-                        label = { Text("All") }
-                    )
-                    FilterChip(
-                        selected = filters.showing == ShowingFilter.SHOWN,
-                        onClick = {
-                            viewModel.setShowing(ShowingFilter.SHOWN)
+                            viewModel.setShowing(
+                                if (filters.showing ==
+                                    ShowingFilter.SHOWN
+                                ) {
+                                    ShowingFilter.ALL
+                                } else {
+                                    ShowingFilter.SHOWN
+                                }
+                            )
                         },
                         label = { Text("Shown") }
                     )
                     FilterChip(
-                        selected = filters.showing == ShowingFilter.HIDDEN,
+                        selected = filters.showing ==
+                            ShowingFilter.HIDDEN,
                         onClick = {
-                            viewModel.setShowing(ShowingFilter.HIDDEN)
+                            viewModel.setShowing(
+                                if (filters.showing ==
+                                    ShowingFilter.HIDDEN
+                                ) {
+                                    ShowingFilter.ALL
+                                } else {
+                                    ShowingFilter.HIDDEN
+                                }
+                            )
                         },
                         label = { Text("Hidden") }
+                    )
+                    FilterChip(
+                        selected = ManageFilterSummary
+                            .activeSecondary(filters) > 0,
+                        onClick = { filtersOpen = true },
+                        label = {
+                            Text(
+                                ManageFilterSummary
+                                    .filtersLabel(filters)
+                            )
+                        }
                     )
                 }
                 Text(
@@ -283,9 +257,7 @@ fun ManageSourcesScreen(
                                 supportingContent = {
                                     Column {
                                         Text(
-                                            "${row.provenanceLabel} · " +
-                                                "${row.languageLabel} · " +
-                                                row.kindLabel,
+                                            row.subtitle,
                                             style = MaterialTheme
                                                 .typography.bodySmall,
                                             color = MaterialTheme
@@ -417,6 +389,120 @@ fun ManageSourcesScreen(
                 }
             }
         }
+        if (filtersOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { filtersOpen = false },
+                sheetState = rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true
+                )
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp)
+                ) {
+                    Text(
+                        "Filters",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Spacer(Modifier.height(12.dp))
+                M3ManageFilterGroup(label = "Language") {
+                    FilterChip(
+                        selected = filters.language == LanguageFilter.ALL,
+                        onClick = {
+                            viewModel.setLanguage(LanguageFilter.ALL)
+                        },
+                        label = { Text("All") }
+                    )
+                    FilterChip(
+                        selected = filters.language == LanguageFilter.EN,
+                        onClick = {
+                            viewModel.setLanguage(LanguageFilter.EN)
+                        },
+                        label = { Text("English") }
+                    )
+                    FilterChip(
+                        selected = filters.language == LanguageFilter.JP,
+                        onClick = {
+                            viewModel.setLanguage(LanguageFilter.JP)
+                        },
+                        label = { Text("Japanese") }
+                    )
+                    FilterChip(
+                        selected = filters.language == LanguageFilter.CN,
+                        onClick = {
+                            viewModel.setLanguage(LanguageFilter.CN)
+                        },
+                        label = { Text("Chinese") }
+                    )
+                    FilterChip(
+                        selected = filters.language == LanguageFilter.KR,
+                        onClick = {
+                            viewModel.setLanguage(LanguageFilter.KR)
+                        },
+                        label = { Text("Korean") }
+                    )
+                    FilterChip(
+                        selected = filters.language ==
+                            LanguageFilter.UNKNOWN,
+                        onClick = {
+                            viewModel.setLanguage(LanguageFilter.UNKNOWN)
+                        },
+                        label = { Text("Unknown") }
+                    )
+                }
+                M3ManageFilterGroup(label = "From") {
+                    FilterChip(
+                        selected = filters.origin == OriginFilter.ALL,
+                        onClick = {
+                            viewModel.setOrigin(OriginFilter.ALL)
+                        },
+                        label = { Text("All") }
+                    )
+                    FilterChip(
+                        selected = filters.origin == OriginFilter.SHIPPED,
+                        onClick = {
+                            viewModel.setOrigin(OriginFilter.SHIPPED)
+                        },
+                        label = { Text("Shipped with Xreader") }
+                    )
+                    FilterChip(
+                        selected = filters.origin == OriginFilter.PACK,
+                        onClick = {
+                            viewModel.setOrigin(OriginFilter.PACK)
+                        },
+                        label = { Text("Provider pack") }
+                    )
+                    FilterChip(
+                        selected = filters.origin == OriginFilter.LINK,
+                        onClick = {
+                            viewModel.setOrigin(OriginFilter.LINK)
+                        },
+                        label = { Text("Added by link") }
+                    )
+                    FilterChip(
+                        selected = filters.origin == OriginFilter.REPO,
+                        onClick = {
+                            viewModel.setOrigin(OriginFilter.REPO)
+                        },
+                        label = { Text("Repo") }
+                    )
+                }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { viewModel.clearSecondary() }
+                        ) { Text("Clear filters") }
+                        TextButton(
+                            onClick = { filtersOpen = false }
+                        ) { Text("Done") }
+                    }
+                }
+            }
+        }
         removeTarget?.let { target ->
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { removeTarget = null },
@@ -458,6 +544,7 @@ fun ManageSourcesScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(start = 24.dp, end = 24.dp, top = LocalUiMetrics.current.topGap, bottom = 16.dp)
     ) {
@@ -473,15 +560,9 @@ fun ManageSourcesScreen(
                 style = MaterialTheme.typography.headlineSmall
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Every source in Xreader. Switch one off to hide " +
-                "it from Explore and search — your books and " +
-                "downloads stay exactly as they are.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(14.dp))
+        // Patch 1: search, ONE chip row, list immediately
+        // (same law as the Material 3 face).
+        Spacer(Modifier.height(12.dp))
 
         OutlinedTextField(
             value = filters.name,
@@ -491,24 +572,104 @@ fun ManageSourcesScreen(
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(12.dp))
-
-        FilterGroup(label = "Kind") {
+        var filtersOpen by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(false)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             NocturneChip(
                 label = "All",
-                selected = filters.kind == KindFilter.ALL,
-                onClick = { viewModel.setKind(KindFilter.ALL) }
+                selected = ManageFilterSummary
+                    .isAllPrimary(filters),
+                onClick = { viewModel.clearPrimary() }
             )
             NocturneChip(
                 label = "Novels",
                 selected = filters.kind == KindFilter.NOVELS,
-                onClick = { viewModel.setKind(KindFilter.NOVELS) }
+                onClick = {
+                    viewModel.setKind(
+                        if (filters.kind == KindFilter.NOVELS) {
+                            KindFilter.ALL
+                        } else {
+                            KindFilter.NOVELS
+                        }
+                    )
+                }
             )
             NocturneChip(
                 label = "Manga",
                 selected = filters.kind == KindFilter.MANGA,
-                onClick = { viewModel.setKind(KindFilter.MANGA) }
+                onClick = {
+                    viewModel.setKind(
+                        if (filters.kind == KindFilter.MANGA) {
+                            KindFilter.ALL
+                        } else {
+                            KindFilter.MANGA
+                        }
+                    )
+                }
+            )
+            NocturneChip(
+                label = "Shown",
+                selected = filters.showing ==
+                    ShowingFilter.SHOWN,
+                onClick = {
+                    viewModel.setShowing(
+                        if (filters.showing ==
+                            ShowingFilter.SHOWN
+                        ) {
+                            ShowingFilter.ALL
+                        } else {
+                            ShowingFilter.SHOWN
+                        }
+                    )
+                }
+            )
+            NocturneChip(
+                label = "Hidden",
+                selected = filters.showing ==
+                    ShowingFilter.HIDDEN,
+                onClick = {
+                    viewModel.setShowing(
+                        if (filters.showing ==
+                            ShowingFilter.HIDDEN
+                        ) {
+                            ShowingFilter.ALL
+                        } else {
+                            ShowingFilter.HIDDEN
+                        }
+                    )
+                }
+            )
+            NocturneChip(
+                label = ManageFilterSummary.filtersLabel(filters),
+                selected = ManageFilterSummary
+                    .activeSecondary(filters) > 0,
+                onClick = { filtersOpen = true }
             )
         }
+        if (filtersOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { filtersOpen = false },
+                sheetState = rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true
+                )
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 24.dp)
+                ) {
+                    Text(
+                        "Filters",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Spacer(Modifier.height(12.dp))
         FilterGroup(label = "Language") {
             NocturneChip(
                 label = "All",
@@ -568,22 +729,19 @@ fun ManageSourcesScreen(
                 onClick = { viewModel.setOrigin(OriginFilter.REPO) }
             )
         }
-        FilterGroup(label = "Showing") {
-            NocturneChip(
-                label = "All",
-                selected = filters.showing == ShowingFilter.ALL,
-                onClick = { viewModel.setShowing(ShowingFilter.ALL) }
-            )
-            NocturneChip(
-                label = "Shown",
-                selected = filters.showing == ShowingFilter.SHOWN,
-                onClick = { viewModel.setShowing(ShowingFilter.SHOWN) }
-            )
-            NocturneChip(
-                label = "Hidden",
-                selected = filters.showing == ShowingFilter.HIDDEN,
-                onClick = { viewModel.setShowing(ShowingFilter.HIDDEN) }
-            )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { viewModel.clearSecondary() }
+                        ) { Text("Clear filters") }
+                        TextButton(
+                            onClick = { filtersOpen = false }
+                        ) { Text("Done") }
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -621,9 +779,7 @@ fun ManageSourcesScreen(
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    "${row.provenanceLabel} · " +
-                                        "${row.languageLabel} · " +
-                                        row.kindLabel,
+                                    row.subtitle,
                                     style =
                                         MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme

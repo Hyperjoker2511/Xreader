@@ -414,7 +414,9 @@ fun SourceCatalogScreen(
                         .PaddingValues(bottom = bottomContentPadding(LocalUiMetrics.current, dockVisible = false))
                 ) {
                     items(
-                        state.books, key = { "book-${it.id}" }
+                        state.books, key = { "book-${it.id}" },
+                        // Patch 3 perf: one cell type, clean reuse.
+                        contentType = { "poster" }
                     ) { book ->
                         // v1.0.6.2 (S1): the same shared poster
                         // card as the Library — one card everywhere.
@@ -824,7 +826,8 @@ private fun M3SourceCatalogue(
                             .PaddingValues(bottom = 24.dp, top = 8.dp)
                     ) {
                         items(
-                            state.books, key = { "m3-book-${it.id}" }
+                            state.books, key = { "m3-book-${it.id}" },
+                            contentType = { "poster" }
                         ) { book ->
                             Card(
                                 colors = CardDefaults.cardColors(
@@ -869,7 +872,13 @@ private fun M3SourceCatalogue(
                                     }
                                 } else {
                                     AsyncImage(
-                                        model = book.coverUrl,
+                                        // Patch 3 perf: sized
+                                        // decode for grid posters.
+                                        model = app.xreader.ui.common
+                                            .rememberSizedImage(
+                                                book.coverUrl,
+                                                240, 360
+                                            ),
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier

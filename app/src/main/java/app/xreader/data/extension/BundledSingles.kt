@@ -292,15 +292,63 @@ internal object BundledSingles {
     }
 
     /** NovelBin — the site now lives at novelping.com
-     * (novelbin.com serves the same catalogue under a different
-     * path shape; bundling both would duplicate every book).
-     * DOM catalogue, JSON search (records key books by slug),
-     * and the whole chapter list in ONE JSON answer
-     * (4,612/4,612 cross-checked; the book page's stated count
-     * is stale, the API total is the truth). */
-    fun novelPing(id: String, name: String): DeclarativeConfig {
+     * (novelbin.com serves the same catalogue under a
+     * different path shape; bundling both would duplicate
+     * every book; novelarrow.com redirects here too, so it
+     * rides as a backup/mirror host, not a second row).
+     * DOM catalogue, JSON search (records key books by
+     * slug), and the whole chapter list in ONE JSON answer
+     * (4,612/4,612 cross-checked; the book page's stated
+     * count is stale, the API total is the truth).
+     * Patch 2 (2026-12-23): listings serve a small
+     * thumbnail (`/novel_80_113/`) while the full cover is
+     * `/novel/<slug>.jpg` — the engine rewrites the thumb
+     * path, search builds the full cover from the slug
+     * (its records carry no cover field), and details read
+     * the book page's own full cover, so stored thumbnails
+     * heal on refresh. Premium rows carry
+     * `premium_content` and show their lock. */
+    fun novelPing(id: String, name: String): DeclarativeConfig =
+        novelPingFamily(
+            id = id,
+            name = name,
+            host = "novelping.com",
+            bookPath = "book",
+            imageHost = "images.novelping.com",
+            latestUrl =
+                "https://novelping.com/sort/updates?page={page}",
+            backupHosts = listOf("novelarrow.com")
+        )
+
+    /** NovelLume (novellume.com) — Patch 2 new source,
+     * proven live 2026-12-23 on all five legs
+     * (catalogue/book/chapters/text/search). Honest shape:
+     * the same backend and catalogue as NovelBin/NovelPing
+     * under its own host and `/novel/` path — a twin the
+     * owner asked for by name, not a new catalogue. */
+    fun novelLume(id: String, name: String): DeclarativeConfig =
+        novelPingFamily(
+            id = id,
+            name = name,
+            host = "novellume.com",
+            bookPath = "novel",
+            imageHost = "images.novellume.com",
+            latestUrl =
+                "https://novellume.com/sort/hot?sort=LASTEST&page={page}",
+            backupHosts = emptyList()
+        )
+
+    private fun novelPingFamily(
+        id: String,
+        name: String,
+        host: String,
+        bookPath: String,
+        imageHost: String,
+        latestUrl: String,
+        backupHosts: List<String>
+    ): DeclarativeConfig {
         val cards = ListSpec(
-            url = "https://novelping.com/sort/hot?page={page}",
+            url = "https://$host/sort/hot?page={page}",
             results = "div.list-novel div.row",
             title = "h3.novel-title a",
             link = "h3.novel-title a@href",
@@ -309,41 +357,50 @@ internal object BundledSingles {
         return DeclarativeConfig(
             id = id,
             name = name,
-            baseUrl = "https://novelping.com",
+            baseUrl = "https://$host",
+            extraDomains = listOf(imageHost),
+            backupHosts = backupHosts,
             search = ListSpec(
-                url = "https://novelping.com/api-web/novels?limit=20&page=1&status=all&sort=SEARCH_KEYWORD&genre=ALL&keyword={query}",
+                url = "https://$host/api-web/novels?limit=20&page=1&status=all&sort=SEARCH_KEYWORD&genre=ALL&keyword={query}",
                 results = "",
                 title = "novel_name",
                 link = "novel_id",
+                cover = "novel_id",
                 author = "novel_author",
                 jsonPath = "items",
-                jsonLinkTemplate = "https://novelping.com/book/{value}"
+                jsonLinkTemplate = "https://$host/$bookPath/{value}",
+                jsonCoverTemplate =
+                    "https://$imageHost/novel/{value}.jpg"
             ),
             popular = cards,
-            latest = cards.copy(
-                url = "https://novelping.com/sort/updates?page={page}"
-            ),
+            latest = cards.copy(url = latestUrl),
             details = DetailsSpec(
-                title = "h1",
+                title = "h3.title || h1",
                 author = ".info a",
                 description = "div.desc-text",
+                cover = "div.book img@src",
                 chapters = ChapterListSpec(
                     list = "a",
                     name = "@text",
                     link = "@href",
                     reverse = false,
                     pagination = ChapterListPagination(
-                        urlTemplate = "https://novelping.com/api-web/novels/{bookSlug}/chapters?sort=asc",
+                        urlTemplate = "https://$host/api-web/novels/{bookSlug}/chapters?sort=asc",
                         bookIdPattern = "",
                         jsonArrayPath = "items",
                         jsonTotalPath = "pagination.total"
                     ),
                     jsonNameField = "chapter_name",
                     jsonLinkField = "chapter_id",
-                    jsonLinkTemplate = "https://novelping.com/book/{bookSlug}/{value}"
+                    jsonLinkTemplate =
+                        "https://$host/$bookPath/{bookSlug}/{value}",
+                    jsonLockedField = "premium_content"
                 )
             ),
-            chapter = ChapterSpec(content = "#chr-content")
+            chapter = ChapterSpec(content = "#chr-content"),
+            coverUrlRewrites = listOf(
+                CoverRewrite("""/novel_\d+_\d+/""", "/novel/")
+            )
         )
     }
 
@@ -530,6 +587,53 @@ internal object BundledSingles {
                 )
             ),
             chapter = ChapterSpec(content = "div.content.text-break")
+        )
+    }
+
+    /** MTL Novel (mtl-novel.com) — Patch 2 new source,
+     * proven live 2026-12-23 on all five legs
+     * (catalogue/book/chapters/text/search). Raw machine
+     * translation, labelled MTL so the reader knows before
+     * opening a book; NOT the existing MtlNovel
+     * (mtlnovel.me). WordPress shape: catalogue/search
+     * cards `div.box.wide` with lazy covers in `data-src`
+     * (the `src` is a placeholder GIF) at `-225x300` size —
+     * the declared rewrite drops the size suffix to the
+     * full cover the srcset names. The book page carries
+     * the whole chapter list grouped in <details> blocks
+     * (1,225 rows on the drive book, ascending). */
+    fun mtlNovelCom(id: String, name: String): DeclarativeConfig {
+        val cards = ListSpec(
+            url = "https://mtl-novel.com/novel/page/{page}/",
+            results = "div.box.wide",
+            title = "a.list-title",
+            link = "a.list-title@href",
+            cover = "img@data-src"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://mtl-novel.com",
+            search = cards.copy(
+                url = "https://mtl-novel.com/?s={query}&post_type=novel"
+            ),
+            popular = cards,
+            details = DetailsSpec(
+                title = "h1.entry-title",
+                description = "div.desc",
+                cover = "img.main-tmb@data-src",
+                chapters = ChapterListSpec(
+                    list = "a.ch-link",
+                    name = "@text",
+                    link = "@href",
+                    reverse = false
+                )
+            ),
+            chapter = ChapterSpec(content = "div.post-content"),
+            coverUrlRewrites = listOf(
+                CoverRewrite("""-\d+x\d+(?=\.)""", "")
+            ),
+            tags = listOf("MTL")
         )
     }
 
@@ -804,16 +908,27 @@ internal object BundledSingles {
      * the book page's RSC stream (a `chapters` array inside the
      * element-tuple payload — dot path `3.chapters`; slugs are
      * used verbatim, never synthesised), search from its own
-     * /api/search. Chapter text is static HTML under `main`. */
+     * /api/search. Chapter text is static HTML under `main`.
+     * Patch 2 relearn (2026-12-23, owner: broken): search
+     * records now carry `cover`; home covers are Next.js
+     * image-proxy URLs the engine unwraps to imgcdn; the
+     * author block is a plain span now (the old nth-of-type
+     * anchor selector is stale and could name the wrong
+     * row — honest null beats a wrong author); the RSC
+     * `3.chapters` path is backed by the engine's deep-scan
+     * fallback when the tuple index moves, and the DOM
+     * window alone (37 of 136 rows) is never the list. */
     fun woopRead(id: String, name: String): DeclarativeConfig = DeclarativeConfig(
         id = id,
         name = name,
         baseUrl = "https://woopread.com",
+        extraDomains = listOf("imgcdn.woopread.com"),
         search = ListSpec(
             url = "https://woopread.com/api/search?q={query}",
             results = "",
             title = "title",
             link = "slug",
+            cover = "cover",
             jsonPath = "novels",
             jsonLinkTemplate = "https://woopread.com/series/{value}"
         ),
@@ -827,7 +942,6 @@ internal object BundledSingles {
         ),
         details = DetailsSpec(
             title = "h1",
-            author = "div.mb-4:nth-of-type(4) a",
             description = "#novel-description-content",
             chapters = ChapterListSpec(
                 list = "a[href*='/chapter-']",
@@ -1121,7 +1235,21 @@ internal object BundledSingles {
         )
     }
 
-    /** BrightNovel (brightnovels.com — the plural host; the
+    /** BrightNovel — Patch 2 (2026-12-23): the site moved
+     * to supernovanovels.com (same Inertia app, same
+     * payload shapes, re-proven live: /series catalogue,
+     * /api/search, chapter endpoints, chapter text). The
+     * old host rides as a backup/mirror host ONLY — never
+     * extraDomains — so stored brightnovels.com book and
+     * chapter addresses heal onto the new host at the door
+     * instead of fetching the dead one. The chapter list
+     * now reads the ALL-chapters endpoint (free + premium,
+     * `is_premium` on each row): premium rows show 🔒 and
+     * a premium chapter page (a ~200-char preview stub in
+     * props.chapter.content, props.isUnlocked false) is
+     * the typed locked failure, never served as prose; a
+     * chapter the signed-in reader unlocked reads.
+     * (brightnovels.com — the plural host; the
      * singular is a parked domain) — v1.5.3 (finding #2): the
      * config REWRITTEN to the site's real wire, read off
      * QuickNovel's working provider for this site (facts
@@ -1153,12 +1281,13 @@ internal object BundledSingles {
         DeclarativeConfig(
             id = id,
             name = name,
-            baseUrl = "https://brightnovels.com",
+            baseUrl = "https://supernovanovels.com",
+            backupHosts = listOf("brightnovels.com"),
             needsRendering = true,
             renderWaitSelector = "div#app[data-page]",
             renderBudgetMs = 60_000,
             search = ListSpec(
-                url = "https://brightnovels.com/api/search?query={query}",
+                url = "https://supernovanovels.com/api/search?query={query}",
                 results = "",
                 title = "title",
                 link = "slug",
@@ -1167,7 +1296,7 @@ internal object BundledSingles {
                 jsonLinkTemplate = "/series/{value}"
             ),
             popular = ListSpec(
-                url = "https://brightnovels.com/series",
+                url = "https://supernovanovels.com/series",
                 results = "",
                 title = "title",
                 link = "slug",
@@ -1214,7 +1343,7 @@ internal object BundledSingles {
                     // answer parses exactly as before.
                     totalCount = 1,
                     pagination = ChapterListPagination(
-                        urlTemplate = "https://brightnovels.com/series/{bookSlug}/chapters/free?loaded=0&sort_order=desc",
+                        urlTemplate = "https://supernovanovels.com/series/{bookSlug}/chapters?loaded=0&sort_order=desc",
                         bookIdPattern = "",
                         jsonArrayPath = "chapters",
                         pageSize = 1000
@@ -1222,16 +1351,29 @@ internal object BundledSingles {
                     jsonNameField = "name",
                     jsonLinkField = "slug",
                     jsonLinkTemplate =
-                        "https://brightnovels.com/series/{bookSlug}/{value}",
-                    jsonDateField = "updated_at"
+                        "https://supernovanovels.com/series/{bookSlug}/{value}",
+                    jsonDateField = "updated_at",
+                    jsonLockedField = "is_premium"
                 )
             ),
             chapter = ChapterSpec(
-                content = "props.chapter.content"
+                content = "props.chapter.content",
+                lockedJsonPath = "props.chapter.is_premium",
+                unlockedJsonPath = "props.isUnlocked"
             )
         )
 
-    /** NovelArchive (novelarchive.cc) — user-added candidate,
+    /** NovelArchive — Patch 2 (2026-12-23): the site moved
+     * novelarchive.cc → novelarchive.st (the old host
+     * redirects the same /api/ paths; the owner's screenshot
+     * showed the app reaching .st and the whitelist
+     * refusing it). Base and every template move to .st;
+     * the old host rides as backup/mirror ONLY — never
+     * extraDomains — so stored .cc book/chapter addresses
+     * heal onto .st. The .st API answered this machine with
+     * a Cloudflare challenge, so the API legs are NOT
+     * claimed re-proven here: phone proof decides.
+     * (novelarchive.cc) — user-added candidate,
      * verified live to the full bar (drive book Lord of the
      * Mysteries: 1,438/1,438 chapters, prose at both ends).
      * Everything real is under /api/: the catalogue pages a
@@ -1244,21 +1386,22 @@ internal object BundledSingles {
      * catalogue row (the book "page" is the API record). */
     fun novelArchive(id: String, name: String): DeclarativeConfig {
         val listing = ListSpec(
-            url = "https://novelarchive.cc/api/novels?page={page}",
+            url = "https://novelarchive.st/api/novels?page={page}",
             results = "",
             title = "title",
             link = "id",
             cover = "cover_url",
             author = "author",
             jsonPath = "novels",
-            jsonLinkTemplate = "https://novelarchive.cc/api/novels/{value}"
+            jsonLinkTemplate = "https://novelarchive.st/api/novels/{value}"
         )
         return DeclarativeConfig(
             id = id,
             name = name,
-            baseUrl = "https://novelarchive.cc",
+            baseUrl = "https://novelarchive.st",
+            backupHosts = listOf("novelarchive.cc"),
             search = listing.copy(
-                url = "https://novelarchive.cc/api/novels?search={query}&page={page}"
+                url = "https://novelarchive.st/api/novels?search={query}&page={page}"
             ),
             popular = listing,
             latest = listing,
@@ -1274,14 +1417,14 @@ internal object BundledSingles {
                     reverse = false,
                     jsonEndpointPath = "novel.chapter_names",
                     jsonLinkTemplate =
-                        "https://novelarchive.cc/api/novels/{bookSlug}/chapters/{index}"
+                        "https://novelarchive.st/api/novels/{bookSlug}/chapters/{index}"
                 )
             ),
             chapter = ChapterSpec(
                 content = "body",
                 ajax = ChapterTextAjax(
                     urlTemplate =
-                        "https://novelarchive.cc/api/novels/{seg-3}/chapters/{seg-1}",
+                        "https://novelarchive.st/api/novels/{seg-3}/chapters/{seg-1}",
                     jsonContentPath = "chapter.content",
                     plainTextField = true
                 )

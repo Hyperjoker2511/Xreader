@@ -101,8 +101,68 @@ data class GlobalSearchUiState(
     /** Normalised work keys already in the library. */
     val libraryKeys: Set<String> = emptySet(),
     /** Work key → how many sources carry it (dedupe annotation). */
-    val workCounts: Map<String, Int> = emptyMap()
+    val workCounts: Map<String, Int> = emptyMap(),
+    /** Patch 1: a plain-words line the search always owes
+     * the user when it cannot run or cannot finish — blank
+     * query, no sources, a failed fan-out. Search is never
+     * silent. */
+    val notice: String? = null
 )
+
+/**
+ * Patch 1 (Explore search, owner 2026-12-23): the search
+ * state contract, pure so the gate pins it. Tapping search
+ * shows loading IMMEDIATELY (searched + searching together,
+ * before any source list resolves), results then stream in
+ * source by source, and every ending speaks: results, a
+ * plain no-result line, or a plain failure [notice].
+ */
+object GlobalSearchContract {
+    const val BLANK_NOTICE =
+        "Type a title or author first, then search."
+    const val NO_SOURCES_NOTICE =
+        "No sources to search yet — add one above, " +
+            "then search again."
+    const val FAILURE_NOTICE =
+        "Search couldn't finish. Check your connection " +
+            "and try again."
+
+    /** The state the instant search is tapped. */
+    fun started(prev: GlobalSearchUiState): GlobalSearchUiState =
+        prev.copy(
+            searching = true,
+            searched = true,
+            groups = emptyList(),
+            failedSources = emptyList(),
+            didntAnswerSources = emptyList(),
+            notReachedSources = emptyList(),
+            libraryBooks = emptyList(),
+            libraryKinds = emptyMap(),
+            contentHits = emptyList(),
+            progressDone = 0,
+            progressTotal = 0,
+            searchingLibrary = true,
+            notice = null
+        )
+
+    /** A blank query is answered, never ignored. */
+    fun blank(prev: GlobalSearchUiState): GlobalSearchUiState =
+        prev.copy(
+            searching = false,
+            searched = false,
+            notice = BLANK_NOTICE
+        )
+
+    /** A failed fan-out ends searching and says so plainly;
+     * results already streamed stay on screen. */
+    fun failed(prev: GlobalSearchUiState): GlobalSearchUiState =
+        prev.copy(
+            searching = false,
+            searched = true,
+            searchingLibrary = false,
+            notice = FAILURE_NOTICE
+        )
+}
 
 /**
  * P0 (field bug F1, 2026-11-01): the search progress line's
@@ -166,7 +226,18 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setQuery(query: String) {
-        _state.value = _state.value.copy(query = query)
+        _state.value = _state.value.copy(
+            query = query,
+            // Typing answers the blank-query notice.
+            notice = if (query.isNotBlank() &&
+                _state.value.notice ==
+                GlobalSearchContract.BLANK_NOTICE
+            ) {
+                null
+            } else {
+                _state.value.notice
+            }
+        )
     }
 
     fun saveCurrentSearch() {
@@ -216,18 +287,26 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
 
     fun search() {
         val query = _state.value.query.trim()
-        if (query.isBlank()) return
+        if (query.isBlank()) {
+            // Patch 1: never silent — a blank search says
+            // what to do instead of doing nothing.
+            _state.value = GlobalSearchContract.blank(_state.value)
+            return
+        }
         // v1.5.2 (FIX-15, round-9): dirty the state
         // SYNCHRONOUSLY, before the launch below. A caller
         // (or a test) waiting for "searched && !searching"
         // must only ever be satisfied by THIS run — before
         // this line, the previous run's settled state could
         // satisfy the wait before the new run even started.
-        _state.value = _state.value.copy(
-            searching = true, searched = false, groups = emptyList()
-        )
+        // Patch 1: searched flips WITH searching, so the
+        // loading results page is on screen from the tap —
+        // before, searched waited for the source list to
+        // resolve and the tap looked like it did nothing.
+        _state.value = GlobalSearchContract.started(_state.value)
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
+          try {
             container.sourcePrefs.recordSearch(query)
             // P0 (field bug F1): the source fan-out goes FIRST.
             // v1.3.4 ran the local phase (library match + a scan
@@ -269,7 +348,12 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
                 libraryBooks = emptyList(), libraryKinds = emptyMap(),
                 contentHits = emptyList(),
                 progressDone = 0, progressTotal = handles.size,
-                searchingLibrary = true
+                searchingLibrary = true,
+                notice = if (handles.isEmpty()) {
+                    GlobalSearchContract.NO_SOURCES_NOTICE
+                } else {
+                    null
+                }
             )
             // The local phase runs ALONGSIDE the fan-out, off
             // the critical path (bounded scan unchanged: 300
@@ -442,6 +526,14 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
                 )
                 _state.value = _state.value.copy(searching = false)
             }
+          } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+          } catch (failure: Exception) {
+            // Patch 1: a fan-out that throws ends with a
+            // plain failure line, never a stuck spinner or
+            // a silent blank page.
+            _state.value = GlobalSearchContract.failed(_state.value)
+          }
         }
     }
 
@@ -454,7 +546,8 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
             groups = emptyList(), failedSources = emptyList(),
             libraryBooks = emptyList(), libraryKinds = emptyMap(),
             contentHits = emptyList(),
-            progressDone = 0, progressTotal = 0, searchingLibrary = false
+            progressDone = 0, progressTotal = 0, searchingLibrary = false,
+            notice = null
         )
     }
 
@@ -483,7 +576,12 @@ class GlobalSearchViewModel(private val container: AppContainer) : ViewModel() {
                 .getOrNull() ?: return@launch
             when (val result = container.sourceBookSync.openBook(handle, book)) {
                 is AppResult.Ok -> _openedBook.emit(result.value.id)
-                is AppResult.Err -> Unit
+                is AppResult.Err -> _state.value =
+                    _state.value.copy(
+                        notice = "That book couldn't be opened " +
+                            "from its source. Try again, or open " +
+                            "the source itself."
+                    )
             }
         }
     }
@@ -541,6 +639,16 @@ internal fun M3SearchResults(
                 bottom = dockClearance + 8.dp
             )
     ) {
+        if (state.notice != null) {
+            item(key = "m3gs-notice") {
+                Text(
+                    state.notice!!,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
         if (state.searching) {
             item(key = "m3gs-progress") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -677,14 +785,17 @@ internal fun M3SearchResults(
                         modifier = Modifier.weight(1f)
                     )
                     androidx.compose.material3.TextButton(
-                        onClick = {
-                            repeat(didntAnswerCount) { onRetry() }
-                        }
+                        // Patch 1: ONE retry run — the old
+                        // repeat() fired the whole search once
+                        // per failed source, each cancelling
+                        // the last.
+                        onClick = onRetry
                     ) { Text("Retry the ones that didn't answer") }
                 }
             }
         }
         if (!state.searching && state.searched &&
+            state.notice == null &&
             state.groups.isEmpty() && state.libraryBooks.isEmpty() &&
             state.contentHits.isEmpty()
         ) {

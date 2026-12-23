@@ -33,6 +33,21 @@ All the app code is in `app/src/main/java/app/xreader/` (562 Kotlin files).
   - `data/db/`, `data/prefs/`, `data/net/`, `data/sync/`,
     `data/download/`, `data/importer/` and `data/files/` cover
     storage, network, backup/sync, downloads and import-in-place.
+- Poster backgrounds (Patch 3): the choice model and scopes
+  (set-for-all, per-book, Profile header) live in
+  `data/prefs/PosterBackground.kt`; the shared layer, picker
+  and long-press Change/Cancel dialog in
+  `ui/common/PosterBackgroundUi.kt`; the Customise-home
+  section in `ui/more/PosterBackgroundSection.kt`. Long-press
+  a Details/Profile background → Change → Customise scoped
+  to that book/profile (`customise?bookId=`).
+- Backup import from other readers is `data/migration/`:
+  Mihon, generic JSON/CSV, and NeoQN/QuickNovel
+  (`QuickNovelBackupParser.kt`, facts-only format reading).
+  It is an import, never a restore over the library:
+  progress only advances, shelves/history/status merge
+  without overwriting, and only the allowlisted settings in
+  `MigrationSettings.kt` may cross.
 - `domain/` has the content, reader, export and game types and logic.
 - `core/` has error types, motion and security plumbing.
 - `di/` is where `AppContainer.kt` wires everything together.

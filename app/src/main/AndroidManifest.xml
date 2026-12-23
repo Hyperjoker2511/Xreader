@@ -18,6 +18,15 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
+    <!-- Patch 3 restore-credentials check (2026-12-23):
+         allowBackup stays false on purpose. Xreader has no
+         account of its own and no sign-in server — the only
+         sign-ins are the reader's own source-site sessions
+         and optional Google Drive sync, neither of which a
+         restore credential can or should carry. The reader's
+         road to a new phone is Xreader's own backup/export
+         and the Migration Studio import. Revisit only if
+         Xreader ever grows its own account sign-in. -->
     <application
         android:name=".XreaderApp"
         android:allowBackup="false"

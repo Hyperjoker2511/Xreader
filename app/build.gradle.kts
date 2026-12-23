@@ -36,8 +36,8 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 143
-        versionName = "1.8.0"
+        versionCode = 144
+        versionName = "1.9.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -134,6 +134,26 @@ android {
             // runner-independent, unlike tag filtering under
             // the JUnit4/vintage mix this suite runs on.)
             all {
+                // Owner ruling (2026-12-23): some builds gate on
+                // the IMPORTANT half only, not the full suite.
+                // -PimportantTestsOnly (or the gradle.properties
+                // line) narrows the unit gate to the areas a
+                // build touched: sources/learner, Explore
+                // search/Manage, Details theme, motion
+                // (ghosting), backup import and poster
+                // contracts — about 1,340 of ~3,030 tests.
+                // Without the property the FULL suite runs,
+                // exactly as before.
+                if (project.hasProperty("importantTestsOnly")) {
+                    it.include(
+                        "app/xreader/data/extension/**",
+                        "app/xreader/ui/sources/**",
+                        "app/xreader/ui/book/**",
+                        "app/xreader/core/motion/**",
+                        "**/Patch3PosterAndImportTest.class",
+                        "**/MigrationTest.class"
+                    )
+                }
                 if (!project.hasProperty("liveSmoke")) {
                     it.exclude(
                         "**/BotiLiveProofTest.class",

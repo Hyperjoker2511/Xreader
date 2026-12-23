@@ -66,6 +66,24 @@ class MotionAdaptersTest {
     }
 
     @Test
+    fun `page transitions are opaque - text never blends`() {
+        // Patch 1 (ghosting, owner 2026-12-23): no page leg
+        // animates alpha on either face. Both pages stay
+        // fully opaque for the whole flight; the arriving
+        // opaque page covers the leaving one. Reduced motion
+        // swaps instantly instead of crossfading.
+        assertTrue(!OpaquePageMotion.USES_ALPHA)
+        for (progress in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+            assertEquals(
+                1f, OpaquePageMotion.enterAlpha(progress), 0f
+            )
+            assertEquals(
+                1f, OpaquePageMotion.exitAlpha(progress), 0f
+            )
+        }
+    }
+
+    @Test
     fun `tab fades are the sequenced fade-through`() {
         // SPEC CHANGE, ordered by SPEC-NAV-ENGINE-2026-11-16 §4
         // (superseding the nav-bar styles pass's Change 4 pins —

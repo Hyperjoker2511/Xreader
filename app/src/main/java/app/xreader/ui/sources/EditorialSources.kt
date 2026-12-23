@@ -47,6 +47,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.TextButton
 // Code 121 (W4): the scratch-M3 Explore branch's components.
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.filled.AddLink
@@ -150,6 +157,19 @@ internal fun EditorialExploreContent(
 ) {
     val scheme = MaterialTheme.colorScheme
     var query by remember { mutableStateOf(searchState.query) }
+    // Patch 1: the field follows the view model too — a
+    // preset query ("Find this title") and Clear both land
+    // in the bar, not just in the state behind it.
+    androidx.compose.runtime.LaunchedEffect(searchState.query) {
+        if (query != searchState.query) query = searchState.query
+    }
+    val searchFocus = remember { FocusRequester() }
+    val exploreRefreshing by viewModel.exploreRefreshing
+        .collectAsStateWithLifecycle()
+    fun runSearch() {
+        searchViewModel.setQuery(query)
+        searchViewModel.search()
+    }
     // Patch B (gap 29): Recent searches show only while the
     // search field has focus — the Nocturne flow's rule.
     var searchFocused by remember { mutableStateOf(false) }
@@ -160,7 +180,12 @@ internal fun EditorialExploreContent(
     val isNovels = state.librarySide ==
         app.xreader.data.extension.MediaKind.TEXT
 
-    Column(Modifier.fillMaxSize()) {
+    // Patch 1 (ghosting): opaque page root, as Nocturne's.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+    ) {
         // ── 1–4: the search pill ────────────────────────────
         Surface(
             color = scheme.surfaceContainer,
@@ -175,13 +200,26 @@ internal fun EditorialExploreContent(
             Row(
                 Modifier
                     .fillMaxSize()
+                    // Patch 1: the WHOLE bar is tappable — any
+                    // tap on the pill (icon, placeholder, empty
+                    // space) puts the cursor in the field.
+                    .clickable(
+                        interactionSource = remember {
+                            MutableInteractionSource()
+                        },
+                        indication = null
+                    ) {
+                        runCatching { searchFocus.requestFocus() }
+                    }
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onOpenManageSources) {
+                IconButton(onClick = {
+                    runCatching { searchFocus.requestFocus() }
+                }) {
                     Icon(
-                        Icons.Filled.Menu,
-                        contentDescription = "Manage sources",
+                        Icons.Filled.Search,
+                        contentDescription = "Search every source",
                         tint = scheme.onSurfaceVariant
                     )
                 }
@@ -192,17 +230,32 @@ internal fun EditorialExploreContent(
                     textStyle = MaterialTheme.typography.bodyLarge
                         .copy(color = scheme.onSurface),
                     cursorBrush = SolidColor(scheme.primary),
+                    // Patch 1: the keyboard's Search key runs
+                    // the search (it was unwired — searching
+                    // from the keyboard did nothing), and the
+                    // field fills the bar so its whole width
+                    // takes the tap.
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = ImeAction.Search
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { runSearch() }
+                    ),
                     modifier = Modifier.weight(1f)
+                        .focusRequester(searchFocus)
                         .onFocusChanged { searchFocused = it.isFocused },
                     decorationBox = { inner ->
-                        if (query.isEmpty()) {
-                            Text(
-                                "Search every source",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = scheme.onSurfaceVariant
-                            )
+                        Box(Modifier.fillMaxWidth()) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    "Search every source",
+                                    style = MaterialTheme.typography
+                                        .bodyLarge,
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
+                            inner()
                         }
-                        inner()
                     }
                 )
                 if (query.isNotEmpty() || searchState.searched) {
@@ -217,7 +270,17 @@ internal fun EditorialExploreContent(
                         )
                     }
                 }
-                IconButton(onClick = { searchViewModel.search() }) {
+                IconButton(onClick = {
+                    // Patch 1: the icon is never dead — with
+                    // text it searches; empty, it answers
+                    // plainly and focuses the field.
+                    if (query.isBlank()) {
+                        runSearch()
+                        runCatching { searchFocus.requestFocus() }
+                    } else {
+                        runSearch()
+                    }
+                }) {
                     Icon(
                         Icons.Filled.Search,
                         contentDescription = "Search",
@@ -226,26 +289,41 @@ internal fun EditorialExploreContent(
                 }
             }
         }
-        // ── Patch B (gap 28): the 18+ quick toggle, in the ──
-        // header seat the Nocturne face gives it (always
-        // visible beside the search field, search or not).
+        // Patch 1: Add / Install extensions / Manage are
+        // visible at the TOP in one compact row — they were
+        // door rows at the very bottom of the list, buried
+        // under every source. Same M3 surfaces, just first.
+        // (The 18+ toggle moved beside the Novels/Manga
+        // chips below; Manage is no longer only the search
+        // bar's menu icon.)
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            EditorialTopDoor("Add a source", onAddSource)
+            EditorialTopDoor(
+                "Install extensions", onOpenStore
+            )
+            EditorialTopDoor(
+                "Manage sources", onOpenManageSources
+            )
+            EditorialTopDoor("Add from link", onAddFromLink)
+        }
+        // Patch 1: a blank search's plain answer, right
+        // under the bar that was tapped.
+        if (!searchState.searched && searchState.notice != null) {
             Text(
-                "Adult sources",
+                searchState.notice!!,
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            M3AdultVisibilityToggle(
-                visibility = state.contentVisibility,
-                onToggle = { viewModel.toggleAdultVisibility() }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp)
             )
         }
         // ── Patch B (gap 29): Recent searches — last 5, tap ──
@@ -325,33 +403,34 @@ internal fun EditorialExploreContent(
             )
             return@Column
         }
+        // Patch 1: pull down to check for source updates
+        // (the Check-for-updates door below stays too).
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = exploreRefreshing,
+            onRefresh = { viewModel.refreshAll() },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp, top = 18.dp,
+                start = 16.dp, end = 16.dp, top = 12.dp,
                 bottom = dockClearance + 16.dp
             )
         ) {
             // ── 5–10: kicker, headline, type chips ──────────
+            // Patch 1: no DISCOVER/Explore headline block —
+            // it pushed the sources far down the page behind
+            // a big empty gap. The Novels/Manga chips (same
+            // M3 form) lead, the 18+ toggle sits beside
+            // them, and the sources start immediately.
             item(key = "paper-explore-head") {
                 Column {
-                    Text(
-                        "DISCOVER",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 2.sp
-                        ),
-                        color = scheme.primary
-                    )
-                    Text(
-                        "Explore",
-                        style = MaterialTheme.typography.headlineLarge
-                            .copy(fontSize = 34.sp),
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
                     Row(
-                        Modifier.padding(top = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp),
+                        verticalAlignment =
+                            Alignment.CenterVertically
                     ) {
                         listOf(
                             app.xreader.data.extension.MediaKind.TEXT
@@ -442,6 +521,19 @@ internal fun EditorialExploreContent(
                                 }
                             }
                         }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "18+",
+                            style = MaterialTheme.typography
+                                .labelLarge,
+                            color = scheme.onSurfaceVariant
+                        )
+                        M3AdultVisibilityToggle(
+                            visibility = state.contentVisibility,
+                            onToggle = {
+                                viewModel.toggleAdultVisibility()
+                            }
+                        )
                     }
                 }
             }
@@ -651,7 +743,8 @@ internal fun EditorialExploreContent(
                                 "Add a source and it will live here."
                             } else {
                                 "Manga comes from the Keiyoushi " +
-                                    "catalogue — open the Source store " +
+                                    "catalogue — open Install " +
+                                    "extensions " +
                                     "and install the ones you want."
                             },
                             style = MaterialTheme.typography.bodyMedium,
@@ -669,7 +762,7 @@ internal fun EditorialExploreContent(
                                 if (isNovels) {
                                     "Add a source"
                                 } else {
-                                    "Open the Source store"
+                                    "Install extensions"
                                 }
                             )
                         }
@@ -681,7 +774,7 @@ internal fun EditorialExploreContent(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = 22.dp, bottom = 12.dp),
+                            .padding(top = 14.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -765,7 +858,7 @@ internal fun EditorialExploreContent(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = 22.dp, bottom = 12.dp),
+                            .padding(top = 14.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -837,23 +930,9 @@ internal fun EditorialExploreContent(
                     Modifier.padding(top = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    EditorialDoorRow(
-                        title = "Add a source",
-                        line = "Repositories, packs and links — " +
-                            "every way a source arrives.",
-                        onClick = onAddSource
-                    )
-                    EditorialDoorRow(
-                        title = "Add from link",
-                        line = "Paste a novel site's link and " +
-                            "Xreader works out the rest.",
-                        onClick = onAddFromLink
-                    )
-                    EditorialDoorRow(
-                        title = "Source store",
-                        line = "Browse and install source packages.",
-                        onClick = onOpenStore
-                    )
+                    // Patch 1: Add / Install extensions /
+                    // Add from link live at the top now —
+                    // no duplicate doors at the bottom.
                     if (!isNovels) {
                         EditorialDoorRow(
                             title = "Manga sources",
@@ -862,12 +941,6 @@ internal fun EditorialExploreContent(
                             onClick = onOpenMangaSources
                         )
                     }
-                    EditorialDoorRow(
-                        title = "Manage sources",
-                        line = "Every source, its switch and " +
-                            "its health, in one place.",
-                        onClick = onOpenManageSources
-                    )
                     // Code 124 (D8): OPDS server management —
                     // the family Explore and Nocturne both
                     // carry this door; this face lacked it.
@@ -899,6 +972,30 @@ internal fun EditorialExploreContent(
                 }
             }
         }
+        }
+    }
+}
+
+/** Patch 1: one compact top door on Explore — Add /
+ * Install extensions / Manage / Add from link, visible
+ * before the first source instead of buried below them. */
+@Composable
+private fun EditorialTopDoor(title: String, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        color = scheme.secondaryContainer,
+        shape = CircleShape,
+        modifier = Modifier.clickable { onClick() }
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.onSecondaryContainer,
+            maxLines = 1,
+            modifier = Modifier.padding(
+                horizontal = 14.dp, vertical = 9.dp
+            )
+        )
     }
 }
 

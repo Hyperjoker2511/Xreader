@@ -165,7 +165,34 @@ data class DeclarativeConfig(
      * (frontispiece placement — the site unmoors the art from the
      * prose, so exact positions are unrecoverable). Null (every
      * config written before) = no gallery, exactly as before. */
-    val illustrations: IllustrationsSpec? = null
+    val illustrations: IllustrationsSpec? = null,
+    /** Patch 2 (2026-12-23): cover-URL rewrites — regex
+     * replacements applied to every resolved cover URL at
+     * ingestion, for sites whose listings serve a small
+     * thumbnail while the full cover lives at a predictable
+     * address (NovelBin/NovelLume `/novel_80_113/` →
+     * `/novel/`; WordPress `-225x300` size suffixes). The
+     * engine additionally unwraps Next.js `/_next/image?url=`
+     * covers and the NovelPing-family thumbnail path for
+     * every source, learned or bundled. Empty (every config
+     * written before) = no declared rewrites. */
+    val coverUrlRewrites: List<CoverRewrite> = emptyList(),
+    /** Patch 2 (2026-12-23): short plain labels shown beside
+     * the source (e.g. "MTL" for machine-translation sites,
+     * so the reader knows before opening a book). Empty =
+     * no labels, exactly as before. */
+    val tags: List<String> = emptyList()
+)
+
+/** One cover-URL rewrite: [pattern] is a regex over the
+ * absolutised cover URL, [replacement] its replacement
+ * (`$1` group references allowed). A pattern that does not
+ * compile is ignored — a broken rewrite must never take a
+ * cover (or a listing) down with it. */
+@Serializable
+data class CoverRewrite(
+    val pattern: String,
+    val replacement: String
 )
 
 /**
@@ -583,7 +610,16 @@ data class ChapterListSpec(
      * first panel covers them), and the pagination walk does
      * not run. Null (every spec written before) = the ordinary
      * single-page list, exactly as before. */
-    val panelSelector: String? = null
+    val panelSelector: String? = null,
+    /** Patch 2 (2026-12-23): a boolean field on JSON chapter
+     * records that marks the row paid/premium (BrightNovel
+     * `is_premium`, NovelBin/NovelLume `premium_content`,
+     * WTR `locked`). A true value appends the 🔒 marker to
+     * the row name, so the list shows the lock honestly and
+     * the test-drives skip the row instead of sampling its
+     * preview stub as prose. Null = no lock field declared,
+     * exactly as before. */
+    val jsonLockedField: String? = null
 ) {
 
     /** The chapter total the book page's visible text states,
@@ -831,7 +867,21 @@ data class ChapterSpec(
      * config written before the manga programme, and every
      * text source) = no page extraction, exactly as before.
      * The AJAX text mode does not apply to manga chapters. */
-    val pages: String? = null
+    val pages: String? = null,
+    /** Patch 2 (2026-12-23): a dot path in the chapter
+     * page's embedded JSON that is true when this chapter
+     * is paid/locked (BrightNovel `props.chapter.is_premium`
+     * — its premium pages carry only a ~200-char preview
+     * stub in the content field, which must never be served
+     * as the chapter). When true (and [unlockedJsonPath]
+     * does not say otherwise) the read is the typed locked
+     * failure. Null = no declared lock state. */
+    val lockedJsonPath: String? = null,
+    /** Patch 2: a dot path that is true when the signed-in
+     * reader HAS unlocked this chapter (BrightNovel
+     * `props.isUnlocked`) — it overrides [lockedJsonPath],
+     * so a chapter the user paid for on the site reads. */
+    val unlockedJsonPath: String? = null
 )
 
 /**

@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -154,9 +155,11 @@ fun SourceStoreScreen(
         return
     }
 
+    // Patch 1 (ghosting): opaque page root, both faces.
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(start = 24.dp, end = 24.dp, top = LocalUiMetrics.current.topGap, bottom = 16.dp)
     ) {
@@ -168,7 +171,7 @@ fun SourceStoreScreen(
                 )
             }
             Text(
-                "Repositories",
+                "Install extensions",
                 style = MaterialTheme.typography.headlineSmall
             )
         }
@@ -809,9 +812,13 @@ private fun M3SourceStore(
     fun matches(entry: M3StoreEntry): Boolean =
         query.isBlank() ||
             entry.name.contains(query, ignoreCase = true)
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         MediumTopAppBar(
-            title = { Text("Source store") },
+            title = { Text("Install extensions") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(

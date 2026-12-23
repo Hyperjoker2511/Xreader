@@ -145,8 +145,8 @@ fun AddSourceScreen(
                             Text(
                                 "One address that lists sources other " +
                                     "people publish. Add it, then " +
-                                    "install its sources from the " +
-                                    "Source store."
+                                    "install its sources in " +
+                                    "Install extensions."
                             )
                         },
                         leadingContent = {
@@ -577,7 +577,7 @@ fun AddSourceScreen(
                     Text(
                         "A repository is one address that lists sources " +
                             "other people publish. Add it, then install " +
-                            "its sources from the Source store.",
+                            "its sources from Install extensions.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -753,7 +753,7 @@ fun AddSourceScreen(
             item {
                 QuickActionTile(
                     icon = Icons.Filled.Storefront,
-                    label = "Source store",
+                    label = "Install extensions",
                     modifier = Modifier.fillMaxWidth(),
                     active = false,
                     onClick = onOpenStore

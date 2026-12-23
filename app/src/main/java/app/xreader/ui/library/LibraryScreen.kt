@@ -391,9 +391,14 @@ fun LibraryScreen(
         return
     }
 
+    // Patch 1 (ghosting): the page root is OPAQUE — it paints
+    // the scheme background, so a page sliding over this one
+    // (or this one over the last) never shows two pages' text
+    // blended. Same law on the Material 3 face below.
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(start = 20.dp, end = 20.dp, top = LocalUiMetrics.current.topGap, bottom = 10.dp)
     ) {
@@ -880,7 +885,12 @@ fun LibraryScreen(
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = state.pullRefreshing,
             onRefresh = { viewModel.pullRefresh() },
-            modifier = Modifier.fillMaxSize()
+            // Patch 1: each side paints its own opaque
+            // background, so the side slide never shows the
+            // other side's text through this one.
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
         ) {
         LazyColumn(
             state = if (side ==

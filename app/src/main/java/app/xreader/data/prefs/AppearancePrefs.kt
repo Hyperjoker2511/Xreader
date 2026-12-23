@@ -143,7 +143,20 @@ data class AppearanceState(
     /** Liquid background (v1.0.7, AnymeX port): the user's own
      * picture behind the glass — a file NAME inside
      * filesDir/backgrounds, null = none. */
-    val backgroundImage: String? = null
+    val backgroundImage: String? = null,
+    /** Patch 3: the poster background, set for all books
+     * (Details hero + the default a per-book override falls
+     * back to). DEFAULT = each face's own designed background. */
+    val posterBackground: PosterBackgroundChoice =
+        PosterBackgroundChoice.DEFAULT,
+    /** Patch 3: per-book poster-background overrides by book
+     * id. Absence = the book follows [posterBackground]. */
+    val posterBackgroundPerBook: Map<Long, PosterBackgroundChoice> =
+        emptyMap(),
+    /** Patch 3: the Profile header's own poster background
+     * (same system, its own scope). */
+    val profileBackground: PosterBackgroundChoice =
+        PosterBackgroundChoice.DEFAULT
 )
 
 /**
@@ -527,7 +540,17 @@ class AppearancePrefs(
                 grain = prefs[KEY_GRAIN] ?: false,
                 grainIntensity = prefs[KEY_GRAIN_INTENSITY]
                     ?: AppearanceValidation.DEFAULT_GRAIN_INTENSITY,
-                backgroundImage = prefs[KEY_BACKGROUND_IMAGE]
+                backgroundImage = prefs[KEY_BACKGROUND_IMAGE],
+                posterBackground = PosterBackgroundChoice.decode(
+                    prefs[KEY_POSTER_BACKGROUND]
+                ),
+                posterBackgroundPerBook =
+                    PosterBackgroundLogic.decodePerBook(
+                        prefs[KEY_POSTER_BACKGROUND_PER_BOOK]
+                    ),
+                profileBackground = PosterBackgroundChoice.decode(
+                    prefs[KEY_PROFILE_BACKGROUND]
+                )
             )
         )
     }
@@ -616,6 +639,37 @@ class AppearancePrefs(
             else prefs[KEY_BACKGROUND_IMAGE] = name
         }
 
+    /** Patch 3: the set-for-all poster background. */
+    suspend fun setPosterBackground(choice: PosterBackgroundChoice) =
+        store.edit { it[KEY_POSTER_BACKGROUND] = choice.encode() }
+
+    /** Patch 3: one book's poster background. A DEFAULT choice
+     * removes the override — the book follows the set-for-all
+     * choice again. Other books' overrides are untouched. */
+    suspend fun setPosterBackgroundForBook(
+        bookId: Long,
+        choice: PosterBackgroundChoice
+    ) = store.edit { prefs ->
+        val current = PosterBackgroundLogic.decodePerBook(
+            prefs[KEY_POSTER_BACKGROUND_PER_BOOK]
+        ).toMutableMap()
+        if (choice.kind == PosterBackgroundKind.DEFAULT) {
+            current.remove(bookId)
+        } else {
+            current[bookId] = choice
+        }
+        val encoded = PosterBackgroundLogic.encodePerBook(current)
+        if (encoded.isEmpty()) {
+            prefs.remove(KEY_POSTER_BACKGROUND_PER_BOOK)
+        } else {
+            prefs[KEY_POSTER_BACKGROUND_PER_BOOK] = encoded
+        }
+    }
+
+    /** Patch 3: the Profile header's poster background. */
+    suspend fun setProfileBackground(choice: PosterBackgroundChoice) =
+        store.edit { it[KEY_PROFILE_BACKGROUND] = choice.encode() }
+
     /**
      * Reset customisation (R07): appearance, motion, and glass return
      * to defaults. Books, sources, repos, keys, shelves, tags, custom
@@ -643,6 +697,9 @@ class AppearancePrefs(
             prefs.remove(KEY_GRAIN)
             prefs.remove(KEY_GRAIN_INTENSITY)
             prefs.remove(KEY_BACKGROUND_IMAGE)
+            prefs.remove(KEY_POSTER_BACKGROUND)
+            prefs.remove(KEY_POSTER_BACKGROUND_PER_BOOK)
+            prefs.remove(KEY_PROFILE_BACKGROUND)
             prefs.remove(KEY_SCHEME_PRIMED)
         }
         primeDefaultScheme()
@@ -671,6 +728,12 @@ class AppearancePrefs(
         val KEY_GRAIN = booleanPreferencesKey("appearance.grain")
         val KEY_GRAIN_INTENSITY = floatPreferencesKey("appearance.grain_intensity")
         val KEY_BACKGROUND_IMAGE = stringPreferencesKey("appearance.background_image")
+        val KEY_POSTER_BACKGROUND =
+            stringPreferencesKey("appearance.poster_background")
+        val KEY_POSTER_BACKGROUND_PER_BOOK =
+            stringPreferencesKey("appearance.poster_background_per_book")
+        val KEY_PROFILE_BACKGROUND =
+            stringPreferencesKey("appearance.profile_background")
     }
 }
 

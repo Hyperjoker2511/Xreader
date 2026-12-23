@@ -21,7 +21,7 @@ import org.junit.rules.TemporaryFolder
  *
  * §5.1 model: the SHIPPED BrightNovel definition and the
  * V158BrightNovelEndpointWinsFixture fake road (book page +
- * chapters endpoint on brightnovels.com). A book whose
+ * chapters endpoint on supernovanovels.com). A book whose
  * STORED address sits on a foreign host — here the parked
  * singular brightnovel.com, the realistic legacy shape —
  * must heal at the walk's door: re-hosted onto the config's
@@ -38,9 +38,9 @@ class V159BrightNovelHealTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val bookUrl = "https://brightnovels.com/series/the-dullard"
+    private val bookUrl = "https://supernovanovels.com/series/the-dullard"
     private val endpointUrl =
-        "https://brightnovels.com/series/the-dullard/chapters/free" +
+        "https://supernovanovels.com/series/the-dullard/chapters" +
             "?loaded=0&sort_order=desc"
     /** The foreign stored address: the parked SINGULAR host. */
     private val foreignBookUrl =
@@ -66,8 +66,8 @@ class V159BrightNovelHealTest {
             "\"updated_at\":\"2026-11-02\"}]}"
 
     private val expectedChapterIds = setOf(
-        "https://brightnovels.com/series/the-dullard/chapter-1",
-        "https://brightnovels.com/series/the-dullard/chapter-2"
+        "https://supernovanovels.com/series/the-dullard/chapter-1",
+        "https://supernovanovels.com/series/the-dullard/chapter-2"
     )
 
     private fun brightNovelSource(
@@ -80,7 +80,7 @@ class V159BrightNovelHealTest {
             config,
             testContext(
                 transport, tmp.newFolder(),
-                ExtensionPermissions(domains = listOf("brightnovels.com"))
+                ExtensionPermissions(domains = listOf("supernovanovels.com"))
             )
         )
     }
@@ -179,7 +179,7 @@ class V159BrightNovelHealTest {
     @Test
     fun `book on a subdomain of an allowed domain is untouched`() {
         val wwwBookUrl =
-            "https://www.brightnovels.com/series/the-dullard"
+            "https://www.supernovanovels.com/series/the-dullard"
         val transport = FakeTransport { request ->
             when (request.url) {
                 wwwBookUrl -> FakeTransport.ok(bookPageHtml())
@@ -247,7 +247,7 @@ class V159BrightNovelHealTest {
                 DeclarativeSource.derivedPermissions(shipped)
             )
             assertEquals(
-                setOf("brightnovels.com"),
+                setOf("supernovanovels.com"),
                 ExtensionPermissions.parse(row.permissionsJson)
                     .allowedDomains()
             )

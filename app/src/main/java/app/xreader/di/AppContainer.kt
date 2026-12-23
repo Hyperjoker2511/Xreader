@@ -2796,7 +2796,42 @@ class AppContainer(
             bookDao = database.bookDao(),
             chapterDao = database.chapterDao(),
             progressDao = database.readingProgressDao(),
-            extensionDao = database.installedExtensionDao()
+            extensionDao = database.installedExtensionDao(),
+            // Patch 3: shelves/history/status/settings seams.
+            shelfDao = database.shelfDao(),
+            historyDao = database.historyRecordDao(),
+            statusApplier = { bookId, status ->
+                // Only where the reader has no status yet —
+                // an import never overwrites their own.
+                val current = bookMetaPrefs.get(bookId)
+                val parsed = app.xreader.data.library
+                    .ReadingStatus.entries
+                    .firstOrNull { it.name == status }
+                if (parsed != null &&
+                    current.status ==
+                    app.xreader.data.library.ReadingStatus.NONE
+                ) {
+                    bookMetaPrefs.set(
+                        bookId, current.copy(status = parsed)
+                    )
+                    true
+                } else {
+                    false
+                }
+            },
+            settingsApplier = { settings ->
+                // Allowlisted reader settings only
+                // (MigrationSettings owns the list).
+                var applied = emptyList<String>()
+                readerPrefs.update { config ->
+                    val (next, labels) = app.xreader.data
+                        .migration.MigrationSettings
+                        .applyTo(config, settings)
+                    applied = labels
+                    next
+                }
+                applied
+            }
         )
     }
 

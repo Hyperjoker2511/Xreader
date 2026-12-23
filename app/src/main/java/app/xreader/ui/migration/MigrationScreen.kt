@@ -231,16 +231,7 @@ fun MigrationScreen(
                                 )
                             }
                         }
-                        if (current.library.categories.isNotEmpty()) {
-                            Text(
-                                "Categories in the backup: " +
-                                    current.library.categories.joinToString(", ") +
-                                    " (Xreader has no shelves yet — they'll be " +
-                                    "listed in the result, not dropped.)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        MigrationPreviewExtras(preview)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryPill(
@@ -527,24 +518,7 @@ private fun MigrationScreenM3(
                                         .onSurfaceVariant
                                 )
                             }
-                            // Patch B (gap 48): the backup
-                            // categories line.
-                            if (current.library.categories
-                                    .isNotEmpty()
-                            ) {
-                                Text(
-                                    "Categories in the backup: " +
-                                        current.library.categories
-                                            .joinToString(", ") +
-                                        " (Xreader has no shelves " +
-                                        "yet — they'll be listed in " +
-                                        "the result, not dropped.)",
-                                    style = MaterialTheme.typography
-                                        .bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
+                            MigrationPreviewExtras(preview)
                         }
                     }
                     Row(
@@ -623,5 +597,51 @@ private fun MigrationScreenM3(
             }
             Spacer(Modifier.height(32.dp))
         }
+    }
+}
+
+
+/**
+ * Patch 3: the preview facts both faces name before Import —
+ * history, shelves, restored places and the allowlisted
+ * settings. Nothing here is applied until the Import tap,
+ * and progress only ever moves forward.
+ */
+@androidx.compose.runtime.Composable
+private fun MigrationPreviewExtras(
+    preview: app.xreader.data.migration.MigrationService.Preview
+) {
+    val style = MaterialTheme.typography.bodyMedium
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    if (preview.shelfNames.isNotEmpty()) {
+        Text(
+            "Shelves in the backup: " +
+                preview.shelfNames.joinToString(", ") +
+                " — they'll become shelves here.",
+            style = style, color = muted
+        )
+    }
+    if (preview.historyCount > 0) {
+        Text(
+            "${preview.historyCount} book(s) from the old " +
+                "app's History will be added to your History.",
+            style = style, color = muted
+        )
+    }
+    if (preview.progressCount > 0) {
+        Text(
+            "Reading place will be restored for " +
+                "${preview.progressCount} book(s) — only " +
+                "ever moved forward, never back.",
+            style = style, color = muted
+        )
+    }
+    if (preview.settingLabels.isNotEmpty()) {
+        Text(
+            "Settings that will carry over: " +
+                preview.settingLabels.joinToString(", ") +
+                ". No other settings are read.",
+            style = style, color = muted
+        )
     }
 }

@@ -78,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -170,6 +171,13 @@ fun SourcesScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val searchState by searchViewModel.state.collectAsStateWithLifecycle()
+    // Patch 1: Explore pull-to-refresh (checks source
+    // updates; the Check-for-updates button stays).
+    val exploreRefreshing by viewModel.exploreRefreshing
+        .collectAsStateWithLifecycle()
+    val searchFocus = remember {
+        androidx.compose.ui.focus.FocusRequester()
+    }
     // Code 139 (Item 2): For You LEFT this page — the pool,
     // its start trigger and its opened-book flow all live on
     // the Recommend tab now (RecommendScreen). Explore is
@@ -357,9 +365,11 @@ fun SourcesScreen(
     }
 
 
+    // Patch 1 (ghosting): opaque page root (see Library).
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(start = 24.dp, end = 24.dp, top = LocalUiMetrics.current.topGap, bottom = 16.dp)
     ) {
@@ -452,6 +462,11 @@ fun SourcesScreen(
             }
             Spacer(Modifier.height(12.dp))
         }
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = exploreRefreshing,
+            onRefresh = { viewModel.refreshAll() },
+            modifier = Modifier.fillMaxSize()
+        ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -500,8 +515,11 @@ fun SourcesScreen(
                         horizontalArrangement =
                             Arrangement.spacedBy(8.dp)
                     ) {
+                        // Patch 1: the repo store is called
+                        // what it does — Install extensions —
+                        // and it sits at the top.
                         PrimaryPill(
-                            text = "Repositories",
+                            text = "Install extensions",
                             onClick = onOpenStore,
                             modifier = Modifier.weight(1f)
                         )
@@ -582,9 +600,28 @@ fun SourcesScreen(
                     label = { Text("Search all your sources") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
+                        .focusRequester(searchFocus)
                         .onFocusChanged { searchFocused = it.isFocused },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null)
+                        // Patch 1: the icon works — it searches
+                        // with text, and focuses + answers
+                        // plainly when empty. The whole field
+                        // takes the tap as before.
+                        IconButton(onClick = {
+                            if (searchState.query.isBlank()) {
+                                searchViewModel.search()
+                                runCatching {
+                                    searchFocus.requestFocus()
+                                }
+                            } else {
+                                searchViewModel.search()
+                            }
+                        }) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = "Search"
+                            )
+                        }
                     },
                     trailingIcon = {
                         if (searchState.query.isNotBlank() ||
@@ -605,6 +642,16 @@ fun SourcesScreen(
                             onSearch = { searchViewModel.search() }
                         )
                 )
+            }
+            if (searchState.notice != null) {
+                item(key = "gs-notice") {
+                    Text(
+                        searchState.notice!!,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
+                    )
+                }
             }
             if (searchState.searching) {
                 item {
@@ -973,7 +1020,8 @@ fun SourcesScreen(
                                 app.xreader.data.extension.MediaKind.MANGA ->
                                 "No manga sources yet. Manga comes " +
                                     "from the Keiyoushi catalogue — " +
-                                    "open Repositories and install " +
+                                    "open Install extensions " +
+                                    "and install " +
                                     "the ones you want."
                             state.extensions.isEmpty() ->
                                 "No sources yet. Add a repository, paste a novel " +
@@ -987,7 +1035,7 @@ fun SourcesScreen(
                             state.librarySide ==
                                 app.xreader.data.extension.MediaKind.MANGA
                         ) {
-                            "Open Repositories"
+                            "Install extensions"
                         } else {
                             "Add a source"
                         },
@@ -1088,6 +1136,7 @@ fun SourcesScreen(
                 )
             }
             }
+        }
         }
     }
 }

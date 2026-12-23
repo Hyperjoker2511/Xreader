@@ -280,25 +280,40 @@ fun rememberMotionEnabled(userEnabled: Boolean = true): Boolean {
 // --- a short distance + fades; interruption keeps velocity because
 // --- both halves are spring/tween specs over the live value.
 
+/**
+ * Patch 1 (ghosting, owner 2026-12-23): page transitions are
+ * OPAQUE. No page leg animates alpha any more — the old and
+ * new pages' text can never alpha-blend into each other,
+ * on either face. Travel and scale keep their springs and
+ * geometry; the arriving page (its root paints the scheme
+ * background) simply covers the leaving one. Under reduced
+ * motion the swap is instant, not a crossfade: a crossfade
+ * is the ghost by definition. Pure, so the gate pins it.
+ */
+object OpaquePageMotion {
+    /** Alpha is never animated on a page transition. */
+    const val USES_ALPHA = false
+
+    /** Both pages stay fully opaque for the whole flight. */
+    fun enterAlpha(progress: Float): Float = 1f
+    fun exitAlpha(progress: Float): Float = 1f
+}
+
 fun sharedAxisXEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(fadeTween())
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 } +
-        fadeIn(axisFadeSpec())
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
 
 fun sharedAxisXExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(fadeTween())
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { -it / 6 } +
-        fadeOut(axisFadeSpec())
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { -it / 6 }
 
 fun sharedAxisXPopEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(fadeTween())
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { -it / 6 } +
-        fadeIn(axisFadeSpec())
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { -it / 6 }
 
 fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(fadeTween())
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 } +
-        fadeOut(axisFadeSpec())
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
 
 // --- Nav stack (v1.0.4, D8; geometry retuned by Patch 8, Orion
 // --- piece 2; curve superseded by the ColorOS motion pass,
@@ -323,9 +338,8 @@ fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
  * emphasized-decelerate enter ([stackEnterFadeSpec]) — the
  * geometry and the spring travel are unchanged. */
 fun stackEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(fadeTween())
-    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 } +
-        fadeIn(stackEnterFadeSpec())
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
 
 /** Screen being covered: parallax drift to the engine's offset
  * (width/24 after Patch 8) + fade. Fix batch: the fade is
@@ -334,27 +348,26 @@ fun stackEnter(reduceMotion: Boolean): EnterTransition =
  * decisively instead of dissolving through the arriving
  * one (the stack half of the transition smear). */
 fun stackExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(fadeTween())
+    if (reduceMotion) ExitTransition.None
     else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) {
         -SpringMotionEngine.navParallaxOffset(it)
-    } + fadeOut(stackExitFadeSpec())
+    }
 
 /** Screen being returned to: starts at the engine's parallax
  * offset (width/24 after Patch 8) + fade (fix batch: the
  * emphasized-decelerate enter fade, as [stackEnter]). */
 fun stackPopEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(fadeTween())
+    if (reduceMotion) EnterTransition.None
     else slideInHorizontally(SpringMotionEngine.Spatial.toSpec()) {
         -SpringMotionEngine.navParallaxOffset(it)
-    } + fadeIn(stackEnterFadeSpec())
+    }
 
 /** Popped screen leaving: short slide out to the right — 1/6 of
  * the width (Patch 8) + fade (fix batch: the
  * emphasized-accelerate exit fade, as [stackExit]). */
 fun stackPopExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(fadeTween())
-    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 } +
-        fadeOut(stackExitFadeSpec())
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(SpringMotionEngine.Spatial.toSpec()) { it / 6 }
 
 /**
  * Tab-to-tab — the owner's ColorOS 17 transition, adopted
@@ -382,11 +395,10 @@ fun stackPopExit(reduceMotion: Boolean): ExitTransition =
  * the symmetric crossfade it has always been.
  */
 fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition =
-    if (reduceMotion) fadeIn(tabCrossfadeSpec())
+    if (reduceMotion) EnterTransition.None
     else slideInHorizontally(tabColorOsEnterSpec()) {
         direction * it / 4
-    } + scaleIn(tabColorOsEnterSpec(), initialScale = 0.94f) +
-        fadeIn(tabColorOsEnterFadeSpec())
+    } + scaleIn(tabColorOsEnterSpec(), initialScale = 0.94f)
 
 /** Tab-to-tab exit (code 133; fade leg retimed in code
  * 142, Item 2): the outgoing tab travels to a fifth
@@ -397,11 +409,10 @@ fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition
  * screen's fade begins. Under [reduceMotion] the exit
  * keeps the symmetric crossfade, unchanged. */
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
-    if (reduceMotion) fadeOut(tabCrossfadeSpec())
+    if (reduceMotion) ExitTransition.None
     else slideOutHorizontally(tabColorOsExitSpec()) {
         -direction * it / 5
-    } + scaleOut(tabColorOsExitSpec(), targetScale = 0.96f) +
-        fadeOut(tabColorOsExitFadeSpec())
+    } + scaleOut(tabColorOsExitSpec(), targetScale = 0.96f)
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):
@@ -417,27 +428,31 @@ fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
  * LibrarySplit.switchDirection.
  */
 fun sideSwitchEnter(direction: Int, reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(tabCrossfadeSpec())
-    else fadeIn(tabFadeSpec())
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(tabColorOsEnterSpec()) {
+        direction * it / 5
+    }
 
-/** Side-switch exit: the fade-through's first half — see
- * [sideSwitchEnter]. */
+/** Side-switch exit: the leaving side slides out against
+ * the travel, opaque — see [sideSwitchEnter]. */
 fun sideSwitchExit(direction: Int, reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(tabCrossfadeSpec())
-    else fadeOut(tabExitFadeSpec())
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(tabColorOsExitSpec()) {
+        -direction * it / 5
+    }
 
 /** Shared Axis Y for sheets: rises on the Sheet (heavy) spring. */
 fun sharedAxisYEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(fadeTween())
+    if (reduceMotion) EnterTransition.None
     else androidx.compose.animation.slideInVertically(
         SpringMotionEngine.Sheet.toSpec()
-    ) { it / 8 } + fadeIn(axisFadeSpec())
+    ) { it / 8 }
 
 fun sharedAxisYExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(fadeTween())
+    if (reduceMotion) ExitTransition.None
     else androidx.compose.animation.slideOutVertically(
         SpringMotionEngine.Sheet.toSpec()
-    ) { it / 8 } + fadeOut(axisFadeSpec())
+    ) { it / 8 }
 
 /**
  * The ColorOS press (Flexible Feedback): press down → squash to
@@ -546,13 +561,16 @@ fun Modifier.pressBounce(
  */
 fun listPlacementSpec(): SpringSpec<IntOffset> = SpringMotionEngine.Spatial.toSpec()
 
-/** Entrance for list items / cards / the hero: a short fade (alpha is a
- * tween by the engine's rules — position never tweens). */
+/** Entrance for list items / cards / the hero: Patch 1 —
+ * no alpha leg. Items arrive in place, fully opaque; the
+ * placement spring still glides rows to their slots. A
+ * fading hero over a page that is itself mid-transition
+ * was one of the ghost's layers. */
 fun itemEnter(reduceMotion: Boolean): EnterTransition =
-    if (reduceMotion) fadeIn(tween(0)) else fadeIn(fadeTween())
+    EnterTransition.None
 
 fun itemExit(reduceMotion: Boolean): ExitTransition =
-    if (reduceMotion) fadeOut(tween(0)) else fadeOut(fadeTween())
+    ExitTransition.None
 
 // --- Gooey nav (Liquid Glass, piece 4) ---------------------------------
 

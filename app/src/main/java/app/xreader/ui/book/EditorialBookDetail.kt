@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
@@ -166,7 +167,9 @@ fun EditorialBookDetail(
     onSiteCheck: (Long) -> Unit = {},
     onSessionHandoff: (
         Long, app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = { _, _ -> }
+    ) -> Unit = { _, _ -> },
+    /** Patch 3: long-press background → Customise, this book. */
+    onChangePosterBackground: (bookId: Long) -> Unit = {}
 ) {
     val appearance by container.appearancePrefs.state
         .collectAsStateWithLifecycle(
@@ -204,7 +207,8 @@ fun EditorialBookDetail(
             onFindTitle = onFindTitle,
             onOpenSourceDetails = onOpenSourceDetails,
             onSiteCheck = onSiteCheck,
-            onSessionHandoff = onSessionHandoff
+            onSessionHandoff = onSessionHandoff,
+            onChangePosterBackground = onChangePosterBackground
         )
     }
     if (coverScheme != null) {
@@ -224,7 +228,8 @@ fun EditorialBookDetail(
 @OptIn(
     androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.foundation.layout.ExperimentalLayoutApi::class
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
 )
 private fun EditorialBookDetailContent(
     state: BookDetailUiState,
@@ -252,8 +257,29 @@ private fun EditorialBookDetailContent(
     onSiteCheck: (Long) -> Unit = {},
     onSessionHandoff: (
         Long, app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = { _, _ -> }
+    ) -> Unit = { _, _ -> },
+    onChangePosterBackground: (bookId: Long) -> Unit = {}
 ) {
+    // Patch 3: poster background from already-loaded
+    // appearance state; the long-press dialog state.
+    val posterAppearance by container.appearancePrefs.state
+        .collectAsStateWithLifecycle(
+            initialValue = app.xreader.data.prefs.AppearanceState()
+        )
+    var posterBackgroundDialog by remember { mutableStateOf(false) }
+    if (posterBackgroundDialog) {
+        val dialogBookId = state.book?.id
+        app.xreader.ui.common.PosterBackgroundChangeDialog(
+            title = "Poster background",
+            onChange = {
+                posterBackgroundDialog = false
+                if (dialogBookId != null) {
+                    onChangePosterBackground(dialogBookId)
+                }
+            },
+            onCancel = { posterBackgroundDialog = false }
+        )
+    }
     val book = state.book
     val colors = MaterialTheme.colorScheme
     // Code 125 (F9): the Ask AI page's bind target — the
@@ -662,7 +688,37 @@ private fun EditorialBookDetailContent(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box {
+                    Box(
+                        Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                posterBackgroundDialog = true
+                            }
+                        )
+                    ) {
+                        // Patch 3: chosen poster background
+                        // behind the band's shapes and poster.
+                        if (book != null) {
+                            app.xreader.ui.common
+                                .PosterBackgroundLayer(
+                                    choice = app.xreader.data.prefs
+                                        .PosterBackgroundLogic
+                                        .resolve(
+                                            posterAppearance
+                                                .posterBackgroundPerBook[
+                                                    book.id
+                                                ],
+                                            posterAppearance
+                                                .posterBackground
+                                        ),
+                                    modifier =
+                                        Modifier.matchParentSize(),
+                                    shape = RoundedCornerShape(
+                                        bottomStart = 44.dp,
+                                        bottomEnd = 44.dp
+                                    )
+                                )
+                        }
                         Box(
                             Modifier
                                 .align(Alignment.TopEnd)
@@ -761,7 +817,11 @@ private fun EditorialBookDetailContent(
                                             cover.exists() ->
                                             coil.compose
                                                 .SubcomposeAsyncImage(
-                                                    model = cover,
+                                                    model = app.xreader
+                                                        .ui.common
+                                                        .rememberSizedImage(
+                                                            cover, 124, 180
+                                                        ),
                                                     contentDescription =
                                                         book.title,
                                                     contentScale =
@@ -799,7 +859,12 @@ private fun EditorialBookDetailContent(
                                             .isNullOrBlank() ->
                                             coil.compose
                                                 .SubcomposeAsyncImage(
-                                                    model = book.coverUrl,
+                                                    model = app.xreader
+                                                        .ui.common
+                                                        .rememberSizedImage(
+                                                            book.coverUrl,
+                                                            124, 180
+                                                        ),
                                                     contentDescription =
                                                         book.title,
                                                     contentScale =
@@ -1450,6 +1515,24 @@ private fun EditorialBookDetailContent(
                                 onClick = onExportEpub
                             )
                         }
+                        // Patch 1: Chapter settings is a pill
+                        // like Refresh / Download — the plain
+                        // text door below was hard to notice.
+                        // Same sheet, same gate (a real chapter
+                        // list, not a local outline).
+                        if (localOutline.isEmpty() &&
+                            state.chapters.isNotEmpty()
+                        ) {
+                            EditorialActionPill(
+                                icon = Icons.Filled.Tune,
+                                label = "Chapter settings",
+                                enabled = true,
+                                horizontalPadding = 10.dp,
+                                onClick = {
+                                    chapterSettingsOpen = true
+                                }
+                            )
+                        }
                     }
                     // D1 (re-check fix): the chapter-settings
                     // door + the Latest line — the shared
@@ -1469,10 +1552,6 @@ private fun EditorialBookDetailContent(
                             verticalAlignment =
                                 Alignment.CenterVertically
                         ) {
-                            TextButton(
-                                onClick = { chapterSettingsOpen = true }
-                            ) { Text("Chapter settings") }
-                            Spacer(Modifier.weight(1f))
                             val headerLatest = remember(
                                 state.chapters
                             ) {

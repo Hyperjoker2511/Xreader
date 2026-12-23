@@ -308,7 +308,10 @@ private fun DesignSwitch(
 fun M3CustomisePage(
     state: CustomiseViewModel.UiState,
     viewModel: CustomiseViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /** Patch 3: poster-background scope (see CustomiseScreen). */
+    scopedBookId: Long =
+        app.xreader.data.prefs.PosterBackgroundLogic.NO_SCOPE_ID
 ) {
     val design = state.design
     val appearance = state.appearance
@@ -387,6 +390,16 @@ fun M3CustomisePage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(
                             horizontal = 4.dp, vertical = 4.dp
+                        )
+                    )
+                    // Patch 3: poster background on the
+                    // Customise home, same section as Nocturne.
+                    PosterBackgroundCustomiseSection(
+                        viewModel = viewModel,
+                        appearance = appearance,
+                        scopedBookId = scopedBookId,
+                        modifier = Modifier.padding(
+                            horizontal = 4.dp, vertical = 8.dp
                         )
                     )
                     M3DoorCard(

@@ -237,7 +237,7 @@ class V153Ws3ConfigInstallTest {
         assertTrue(config.needsRendering)
         assertEquals("div#app[data-page]", config.renderWaitSelector)
         val popular = config.popular!!
-        assertEquals("https://brightnovels.com/series", popular.url)
+        assertEquals("https://supernovanovels.com/series", popular.url)
         assertEquals("props.seriesList.data", popular.jsonPath)
         assertEquals("title", popular.title)
         assertEquals("slug", popular.link)
@@ -245,7 +245,7 @@ class V153Ws3ConfigInstallTest {
         assertEquals("/series/{value}", popular.jsonLinkTemplate)
         val search = config.search!!
         assertEquals(
-            "https://brightnovels.com/api/search?query={query}",
+            "https://supernovanovels.com/api/search?query={query}",
             search.url
         )
         assertEquals("data.series", search.jsonPath)
@@ -257,7 +257,7 @@ class V153Ws3ConfigInstallTest {
         assertEquals("name", chapters.jsonNameField)
         assertEquals("slug", chapters.jsonLinkField)
         assertEquals(
-            "https://brightnovels.com/series/{bookSlug}/{value}",
+            "https://supernovanovels.com/series/{bookSlug}/{value}",
             chapters.jsonLinkTemplate
         )
         assertEquals("updated_at", chapters.jsonDateField)
@@ -266,7 +266,7 @@ class V153Ws3ConfigInstallTest {
         assertEquals("chapters", pagination.jsonArrayPath)
         assertEquals(1000, pagination.pageSize)
         assertEquals(
-            "https://brightnovels.com/series/{bookSlug}/chapters/free?loaded=0&sort_order=desc",
+            "https://supernovanovels.com/series/{bookSlug}/chapters?loaded=0&sort_order=desc",
             pagination.urlTemplate
         )
         assertEquals("props.chapter.content", config.chapter.content)

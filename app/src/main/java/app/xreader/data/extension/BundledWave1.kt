@@ -35,6 +35,27 @@ object BundledWave1 {
         BundledDefaults.Spec("novelbin", "NovelBin") { id, name ->
             BundledSingles.novelPing(id, name)
         },
+        // Patch 2 (2026-12-23): NovelLume — owner-named,
+        // five legs proven live; same backend/catalogue as
+        // NovelBin under its own host (a twin, honestly).
+        BundledDefaults.Spec("novellume", "NovelLume") { id, name ->
+            BundledSingles.novelLume(id, name)
+        },
+        // Patch 2: Novgo — owner-named mirror/twin of
+        // NovelFull.net (same catalogue/text, alternate
+        // domain), five legs proven live.
+        BundledDefaults.Spec("novgo", "Novgo") { id, name ->
+            BundledFamilies.allNovelOptions(
+                id, name, "https://novgo.net",
+                listingResults = "div.li",
+                listingTitle = "h3.tit a",
+                listingLink = "h3.tit a@href",
+                listingCover = "img@src",
+                detailsTitle = "h1",
+                detailsAuthor = "a[href*='/author/']",
+                detailsDescription = "meta[property='og:description']@content"
+            )
+        },
         BundledDefaults.Spec("novelfull", "NovelFull") { id, name ->
             BundledFamilies.allNovelOptions(
                 id, name, "https://novelfull.com",
@@ -188,6 +209,16 @@ object BundledWave1 {
         },
         BundledDefaults.Spec("mtlnovel", "MtlNovel") { id, name ->
             BundledSingles.mtlNovel(id, name)
+        },
+        // Patch 2: MTL Novel (mtl-novel.com) — owner-named,
+        // five legs proven live, MTL-labelled; distinct
+        // from MtlNovel above. NovelArrow redirects to
+        // NovelPing (rides as NovelBin's backup host, no
+        // duplicate row) and WTR-LAB stays deferred — its
+        // search leg is unproven and its text payload is
+        // protected; no half-wired visible source ships.
+        BundledDefaults.Spec("mtl-novel", "MTL Novel") { id, name ->
+            BundledSingles.mtlNovelCom(id, name)
         },
         BundledDefaults.Spec("nobadnovel", "NoBadNovel") { id, name ->
             BundledSingles.noBadNovel(id, name)

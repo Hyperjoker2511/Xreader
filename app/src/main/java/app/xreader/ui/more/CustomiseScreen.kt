@@ -867,6 +867,91 @@ class CustomiseViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Patch 3: set the poster background for one scope —
+     * a book id (this book only), PROFILE_SCOPE_ID (Profile
+     * header), or anything else (set for all books). */
+    fun setPosterBackground(
+        scopeBookId: Long,
+        choice: app.xreader.data.prefs.PosterBackgroundChoice
+    ) {
+        viewModelScope.launch {
+            when {
+                scopeBookId ==
+                    app.xreader.data.prefs.PosterBackgroundLogic
+                        .PROFILE_SCOPE_ID ->
+                    container.appearancePrefs
+                        .setProfileBackground(choice)
+                scopeBookId > 0 ->
+                    container.appearancePrefs
+                        .setPosterBackgroundForBook(scopeBookId, choice)
+                else ->
+                    container.appearancePrefs
+                        .setPosterBackground(choice)
+            }
+        }
+    }
+
+    /** Patch 3: the user's own photo as a poster background,
+     * copied into filesDir/backgrounds under a scope-named
+     * file (downscaled like the liquid background), then
+     * pointed at by that scope's choice. A failed copy
+     * changes nothing. */
+    fun setPosterBackgroundPhoto(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        scopeBookId: Long
+    ) {
+        viewModelScope.launch(container.ioDispatcher) {
+            val fileName = when {
+                scopeBookId ==
+                    app.xreader.data.prefs.PosterBackgroundLogic
+                        .PROFILE_SCOPE_ID -> "poster-profile.jpg"
+                scopeBookId > 0 -> "poster-book-$scopeBookId.jpg"
+                else -> "poster-all.jpg"
+            }
+            val name = runCatching {
+                val dir = java.io.File(
+                    container.bookStorage.filesDir, "backgrounds"
+                ).apply { mkdirs() }
+                val target = java.io.File(dir, fileName)
+                val decoded = context.applicationContext.contentResolver
+                    .openInputStream(uri)?.use { input ->
+                        android.graphics.BitmapFactory.decodeStream(input)
+                    } ?: return@runCatching null
+                val scale = minOf(
+                    1f, 1080f / decoded.width.coerceAtLeast(1)
+                )
+                val out = if (scale < 1f) {
+                    android.graphics.Bitmap.createScaledBitmap(
+                        decoded,
+                        (decoded.width * scale).toInt().coerceAtLeast(1),
+                        (decoded.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                } else {
+                    decoded
+                }
+                target.outputStream().use { stream ->
+                    out.compress(
+                        android.graphics.Bitmap.CompressFormat.JPEG,
+                        85, stream
+                    )
+                }
+                target.name
+            }.getOrNull()
+            if (name != null) {
+                setPosterBackground(
+                    scopeBookId,
+                    app.xreader.data.prefs.PosterBackgroundChoice(
+                        app.xreader.data.prefs
+                            .PosterBackgroundKind.PHOTO,
+                        name
+                    )
+                )
+            }
+        }
+    }
+
     fun clearBackgroundImage() {
         viewModelScope.launch(container.ioDispatcher) {
             runCatching {
@@ -972,7 +1057,15 @@ class CustomiseViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun CustomiseScreen(viewModel: CustomiseViewModel, onBack: () -> Unit) {
+fun CustomiseScreen(
+    viewModel: CustomiseViewModel,
+    onBack: () -> Unit,
+    /** Patch 3: the poster-background scope the long-press
+     * door redirected with — a book id, PROFILE_SCOPE_ID, or
+     * NO_SCOPE_ID for the plain Customise home. */
+    scopedBookId: Long =
+        app.xreader.data.prefs.PosterBackgroundLogic.NO_SCOPE_ID
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Patch B (B2, settings flash): until the first real
     // emission lands, the persisted design is NOT known —
@@ -1009,7 +1102,8 @@ fun CustomiseScreen(viewModel: CustomiseViewModel, onBack: () -> Unit) {
         M3CustomisePage(
             state = state,
             viewModel = viewModel,
-            onBack = onBack
+            onBack = onBack,
+            scopedBookId = scopedBookId
         )
         return
     }
@@ -3321,6 +3415,16 @@ fun CustomiseScreen(viewModel: CustomiseViewModel, onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                // Patch 3: the poster background lives on the
+                // Customise home itself (both faces), scoped
+                // when the long-press door sent the reader here.
+                GlassCard(Modifier.fillMaxWidth()) {
+                    PosterBackgroundCustomiseSection(
+                        viewModel = viewModel,
+                        appearance = appearance,
+                        scopedBookId = scopedBookId
+                    )
                 }
                 // The doors: the Me dashboard's grid — chunked
                 // rows of door cards, one column on the COMPACT

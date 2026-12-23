@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -179,7 +180,8 @@ import java.io.File
  */
 @OptIn(
     androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
-    androidx.compose.material3.ExperimentalMaterial3Api::class
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
 )
 @Composable
 fun BookDetailScreen(
@@ -225,9 +227,49 @@ fun BookDetailScreen(
     onSessionHandoff: (
         extensionId: Long,
         kind: app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = { _, _ -> }
+    ) -> Unit = { _, _ -> },
+    /** Patch 3: long-press the poster background → Change
+     * redirects to Customise scoped to this book. */
+    onChangePosterBackground: (bookId: Long) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Patch 3: the poster background rides the already-loaded
+    // appearance state — read before the theme-first gate so
+    // it can never delay or repaint the opening.
+    val posterAppearance by container.appearancePrefs.state
+        .collectAsStateWithLifecycle(
+            initialValue = app.xreader.data.prefs.AppearanceState()
+        )
+    var posterBackgroundDialog by remember { mutableStateOf(false) }
+    // Patch 1 (Details theme first): while a NEW novel's
+    // cover colours load — a small bounded wait that started
+    // at the tap — the page is one opaque opening surface,
+    // on both faces. It then opens DIRECTLY in the novel's
+    // theme (or plain, frozen, on the timeout fallback):
+    // never plain first and themed second. A cached novel
+    // is ready on the first frame and never sees this.
+    LaunchedEffect(Unit) { viewModel.loadPalette() }
+    if (!state.detailThemeReady) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    "Opening…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        return
+    }
     val engineLabel by viewModel.engineLabel.collectAsStateWithLifecycle()
     // MR-6 Item 5: the per-book encoding door's state.
     val encodingDoor by viewModel.encodingDoor.collectAsStateWithLifecycle()
@@ -272,7 +314,8 @@ fun BookDetailScreen(
             onOpenLore = onOpenLore,
             onOpenAiPage = onOpenAiPage,
             onExportEpub = onExportEpub,
-            onExportCbz = onExportCbz
+            onExportCbz = onExportCbz,
+            onChangePosterBackground = onChangePosterBackground
         )
         return
     }
@@ -287,6 +330,21 @@ fun BookDetailScreen(
     // choices (all / next 10 / latest unread) live there, beside
     // Start reading, never only in a long-press sheet.
     var downloadSheetOpen by remember { mutableStateOf(false) }
+    // Patch 3: the long-press background door (Nocturne hero;
+    // the Editorial band carries its own).
+    if (posterBackgroundDialog) {
+        val dialogBookId = state.book?.id
+        app.xreader.ui.common.PosterBackgroundChangeDialog(
+            title = "Poster background",
+            onChange = {
+                posterBackgroundDialog = false
+                if (dialogBookId != null) {
+                    onChangePosterBackground(dialogBookId)
+                }
+            },
+            onCancel = { posterBackgroundDialog = false }
+        )
+    }
     /** Code 121 (R8): the "See all chapters" tall sheet's open
      * state (M3 only — the inline list is capped; see
      * the DesignState.bookChaptersCap knob below). */
@@ -858,7 +916,28 @@ fun BookDetailScreen(
                 // cover-palette backdrop is replaced by the
                 // design's own halos; the palette still loads
                 // for the Library's use of the shared cache.)
-                Box(Modifier.fillMaxWidth()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                posterBackgroundDialog = true
+                            }
+                        )
+                ) {
+                    // Patch 3: the chosen poster background,
+                    // behind the halos and the poster. DEFAULT
+                    // paints nothing — the designed hero.
+                    app.xreader.ui.common.PosterBackgroundLayer(
+                        choice = app.xreader.data.prefs
+                            .PosterBackgroundLogic.resolve(
+                                posterAppearance
+                                    .posterBackgroundPerBook[book.id],
+                                posterAppearance.posterBackground
+                            ),
+                        modifier = Modifier.matchParentSize()
+                    )
                     Box(
                         Modifier
                             .align(Alignment.TopCenter)
@@ -918,7 +997,10 @@ fun BookDetailScreen(
                                     // related-row pattern below,
                                     // applied to the hero).
                                     coil.compose.SubcomposeAsyncImage(
-                                        model = heroCover,
+                                        model = app.xreader.ui.common
+                                            .rememberSizedImage(
+                                                heroCover, 144, 208
+                                            ),
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
@@ -958,7 +1040,10 @@ fun BookDetailScreen(
                                     // generated-cover loading/error
                                     // treatment as the file branch.
                                     coil.compose.SubcomposeAsyncImage(
-                                        model = book.coverUrl,
+                                        model = app.xreader.ui.common
+                                            .rememberSizedImage(
+                                                book.coverUrl, 144, 208
+                                            ),
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
@@ -2074,13 +2159,51 @@ fun BookDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.weight(1f))
-                            // v1.5.8 (J2/E3): the chapter
-                            // settings door — sort/display +
-                            // the scanlator filter, one tap
-                            // from the list it shapes.
-                            TextButton(
-                                onClick = { chapterSettingsOpen = true }
-                            ) { Text("Chapter settings") }
+                            // Patch 1: Chapter settings is a
+                            // pill button like Refresh /
+                            // Download — sort/display + the
+                            // scanlator filter, one tap from
+                            // the list it shapes. (Was plain
+                            // text, hard to notice, novel and
+                            // manga alike.)
+                            Surface(
+                                onClick = {
+                                    chapterSettingsOpen = true
+                                },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme
+                                    .secondaryContainer
+                            ) {
+                                Row(
+                                    Modifier.padding(
+                                        horizontal = 12.dp,
+                                        vertical = 8.dp
+                                    ),
+                                    verticalAlignment =
+                                        Alignment.CenterVertically,
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Tune,
+                                        contentDescription = null,
+                                        tint = MaterialTheme
+                                            .colorScheme
+                                            .onSecondaryContainer,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                    )
+                                    Text(
+                                        "Chapter settings",
+                                        style = MaterialTheme
+                                            .typography.labelLarge,
+                                        color = MaterialTheme
+                                            .colorScheme
+                                            .onSecondaryContainer,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                             val headerLatest = remember(state.chapters) {
                                 app.xreader.domain.reader.ChapterDateText
                                     .latestRelative(

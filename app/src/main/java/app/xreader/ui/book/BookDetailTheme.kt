@@ -55,6 +55,39 @@ import app.xreader.ui.theme.withTrueBlack
  * call site), so popups on the book page keep the pinned
  * colours as well.
  */
+/**
+ * Patch 1 (owner, 2026-12-23): the Details theme loads
+ * FIRST, then Details opens directly in the novel's theme.
+ * A cached palette opens themed on the first frame. A new
+ * novel waits a small, bounded moment on the tap
+ * ([WAIT_MS]); if the cover colours are not ready by then,
+ * Details opens plain and that opening's theme is FROZEN —
+ * the late result is cached for next time but never paints
+ * over the open page (no second paint, no lag flip). Pure,
+ * so the gate pins the contract.
+ */
+object DetailThemeGate {
+    /** The small wait on tap for a new novel's theme. */
+    const val WAIT_MS = 700L
+
+    enum class Decision { OPEN_THEMED, WAIT, OPEN_PLAIN }
+
+    fun decide(
+        cacheHit: Boolean,
+        resolved: Boolean,
+        waitedMs: Long
+    ): Decision = when {
+        cacheHit || resolved -> Decision.OPEN_THEMED
+        waitedMs >= WAIT_MS -> Decision.OPEN_PLAIN
+        else -> Decision.WAIT
+    }
+
+    /** A palette that lands after a plain (timed-out) open
+     * is cached only — it must not repaint the open page. */
+    fun applyLateResult(openedPlain: Boolean): Boolean =
+        !openedPlain
+}
+
 @Composable
 fun BookDetailTheme(
     appearance: AppearanceState,

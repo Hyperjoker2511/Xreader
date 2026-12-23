@@ -118,7 +118,8 @@ internal fun M3WideBookCard(
         ) {
             if (coverModel != null) {
                 AsyncImage(
-                    model = coverModel,
+                    model = app.xreader.ui.common
+                        .rememberSizedImage(coverModel, 48, 68),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

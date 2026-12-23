@@ -2133,7 +2133,17 @@ internal fun XreaderNavHost(
                 }
             )
         }
-        composable("customise") {
+        composable(
+            "customise?bookId={bookId}",
+            arguments = listOf(
+                androidx.navigation.navArgument("bookId") {
+                    type = androidx.navigation.NavType.LongType
+                    defaultValue =
+                        app.xreader.data.prefs.PosterBackgroundLogic
+                            .NO_SCOPE_ID
+                }
+            )
+        ) { entry ->
             val viewModel = androidx.lifecycle.viewmodel.compose.viewModel<
                 app.xreader.ui.more.CustomiseViewModel>(
                 factory = app.xreader.ui.more.CustomiseViewModel.factory(container)
@@ -2144,7 +2154,10 @@ internal fun XreaderNavHost(
             ) {
             app.xreader.ui.more.CustomiseScreen(
                 viewModel = viewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                scopedBookId = entry.arguments?.getLong("bookId")
+                    ?: app.xreader.data.prefs.PosterBackgroundLogic
+                        .NO_SCOPE_ID
             )
             }
         }
@@ -2190,6 +2203,14 @@ internal fun XreaderNavHost(
                 onOpenHistory = { navController.navigate("history") },
                 onOpenSync = { navController.navigate("sync") },
                 onOpenCustomise = { navController.navigate("customise") },
+                onChangeProfileBackground = {
+                    navController.navigate(
+                        "customise?bookId=" +
+                            app.xreader.data.prefs
+                                .PosterBackgroundLogic
+                                .PROFILE_SCOPE_ID
+                    )
+                },
                 onOpenVocab = { navController.navigate("vocab") }
             )
         }
@@ -2529,6 +2550,11 @@ internal fun XreaderNavHost(
                 // v1.3.2 (scope A2): the session hand-off.
                 onSessionHandoff = { extId, kind ->
                     openSessionHandoff(extId, kind, null)
+                },
+                // Patch 3: long-press background → Change
+                // redirects to Customise scoped to THIS book.
+                onChangePosterBackground = { scopedId ->
+                    navController.navigate("customise?bookId=$scopedId")
                 }
             )
             }
@@ -2889,7 +2915,8 @@ internal fun selectedTab(navController: NavHostController): Tab {
         route == "appearance" || route == "about" || route == "labs" ||
             route == "providers" || route == "speech" ||
             route == "sync" || route == "profile" ||
-            route == "migration" || route == "customise" || route == "more" ||
+            route == "migration" ||
+            route?.startsWith("customise") == true || route == "more" ||
             route == "storage" ||
             route == "generatedArt" -> Tab.Me
         route?.startsWith("book/") == true || route?.startsWith("reader/") == true ||

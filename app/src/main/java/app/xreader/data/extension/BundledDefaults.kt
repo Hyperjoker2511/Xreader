@@ -121,7 +121,15 @@ object BundledDefaults {
      * Xnovel row itself. No other bundled definition
      * changes in this release.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 6
+    /**
+     * Patch 2 (2026-12-23): epoch 7 — NovelArchive moves
+     * to novelarchive.st and BrightNovel to
+     * supernovanovels.com (permissions must re-derive for
+     * the new hosts or the whitelist refuses them),
+     * NovelBin/WoopRead recipes change, and Novgo,
+     * NovelLume and MTL Novel join the shipped set.
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 7
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

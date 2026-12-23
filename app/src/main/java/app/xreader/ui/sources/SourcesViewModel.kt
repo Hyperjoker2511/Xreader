@@ -32,7 +32,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 
 /** Code 140 (Item 2a): the Recommend page's Novels | Manga
  * switch indicator arguments — see
@@ -259,6 +262,15 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         MutableStateFlow<Map<String, RepoManager.UpdateCandidate>>(emptyMap())
     private val _changedRepos = MutableStateFlow<Set<Long>>(emptySet())
     private val _busy = MutableStateFlow(false)
+
+    /** Patch 1: Explore pull-to-refresh's own state — true
+     * from the pull until EVERY repository check has
+     * settled (the shared busy flag toggled per repo, so it
+     * could not drive the pull indicator honestly). The
+     * Check-for-updates button drives the same refresh. */
+    private val _exploreRefreshing = MutableStateFlow(false)
+    val exploreRefreshing: StateFlow<Boolean> =
+        _exploreRefreshing.asStateFlow()
     private val _foreignRepo =
         MutableStateFlow<app.xreader.data.extension.RepoFormat.ForeignRepo?>(null)
     private val _legadoRows = MutableStateFlow<List<LegadoImportRow>>(emptyList())
@@ -1696,6 +1708,17 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             _busy.value = true
             try {
+                refreshRepoNow(repo)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    /** One repository's update check, awaitable — the pull
+     * refresh and Check-for-updates wait for every repo. */
+    private suspend fun refreshRepoNow(repo: ExtensionRepo) {
+            try {
                 // v1.3.2 (scope E): a foreign repo refreshes its
                 // own way (re-read the index, refresh the
                 // sidecar) — the native TOFU walk doesn't apply.
@@ -1757,7 +1780,7 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                             }
                         }
                     }
-                    return@launch
+                    return
                 }
                 when (val result = manager.refresh(repo)) {
                     is AppResult.Err ->
@@ -1782,26 +1805,62 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                         }
                     }
                 }
-            } finally {
-                _busy.value = false
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                say(
+                    RepoCheckCopy.failureLine(
+                        repo.name,
+                        app.xreader.core.error.AppError.ProviderDown(
+                            serviceId = repo.name,
+                            detail = failure.message
+                        )
+                    )
+                )
             }
-        }
     }
 
+    /**
+     * Check every repository for source updates — Explore's
+     * pull-to-refresh AND its Check-for-updates button call
+     * this one path (Patch 1: pull checks updates, button
+     * kept). [exploreRefreshing] stays true until every
+     * repo has settled, and every outcome is said plainly:
+     * nothing to check, checked, updates waiting, or the
+     * failure line per repo (refreshRepoNow).
+     */
     fun refreshAll() {
+        if (_exploreRefreshing.value) return
+        // Set synchronously so the pull indicator answers
+        // the gesture in the same frame.
+        _exploreRefreshing.value = true
         viewModelScope.launch {
-            // v1.3.3 (addition 7): only REAL added repos are
-            // checked — built-ins update with the app and the
-            // synthetic rows never reach a fetch.
-            val repos = RepoCheckPolicy.checkable(state.value.repos)
-            if (repos.isEmpty()) {
-                say(
-                    "Built-in sources update with the app — " +
-                        "there's nothing to check here."
+            _busy.value = true
+            try {
+                // v1.3.3 (addition 7): only REAL added repos
+                // are checked — built-ins update with the
+                // app and the synthetic rows never reach a
+                // fetch.
+                val repos = RepoCheckPolicy.checkable(
+                    state.value.repos
                 )
-                return@launch
+                if (repos.isEmpty()) {
+                    say(
+                        "Built-in sources update with the " +
+                            "app — there's nothing to check " +
+                            "here."
+                    )
+                } else {
+                    supervisorScope {
+                        repos.map { repo ->
+                            async { refreshRepoNow(repo) }
+                        }.awaitAll()
+                    }
+                }
+            } finally {
+                _busy.value = false
+                _exploreRefreshing.value = false
             }
-            repos.forEach { refreshRepo(it) }
         }
     }
 

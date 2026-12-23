@@ -51,6 +51,28 @@ enum class LanguageFilter { ALL, EN, JP, CN, KR, UNKNOWN }
 enum class OriginFilter { ALL, SHIPPED, PACK, LINK, REPO }
 enum class ShowingFilter { ALL, SHOWN, HIDDEN }
 
+/** Patch 1 (Manage layout): ONE chip row carries the
+ * everyday filters (kind + showing); language and origin
+ * live behind the Filters door. This pure summary drives
+ * the door's label, so an active secondary filter is never
+ * hidden state. */
+object ManageFilterSummary {
+    /** How many Filters-door filters are active (0–2). */
+    fun activeSecondary(filters: ManageFilters): Int =
+        (if (filters.language != LanguageFilter.ALL) 1 else 0) +
+            (if (filters.origin != OriginFilter.ALL) 1 else 0)
+
+    fun filtersLabel(filters: ManageFilters): String {
+        val active = activeSecondary(filters)
+        return if (active == 0) "Filters" else "Filters · $active"
+    }
+
+    /** The one-row "All" chip: no kind, no showing filter. */
+    fun isAllPrimary(filters: ManageFilters): Boolean =
+        filters.kind == KindFilter.ALL &&
+            filters.showing == ShowingFilter.ALL
+}
+
 data class ManageFilters(
     val name: String = "",
     val kind: KindFilter = KindFilter.ALL,
@@ -68,8 +90,23 @@ data class ManagedSourceRow(
     val languageLabel: String,
     val languages: Set<ManagedLang>,
     val kinds: Set<MediaKind>,
-    val kindLabel: String
+    val kindLabel: String,
+    /** Patch 2: plain labels beside the name (MTL). */
+    val tags: List<String> = emptyList()
 ) {
+    /** The row's supporting line, tags last and clear. */
+    val subtitle: String
+        get() = buildString {
+            append(provenanceLabel)
+            append(" · ")
+            append(languageLabel)
+            append(" · ")
+            append(kindLabel)
+            for (tag in tags) {
+                append(" · ")
+                append(tag)
+            }
+        }
     val shown: Boolean get() = extension.enabled
 }
 
@@ -127,7 +164,8 @@ object ManageSourcesModel {
 
     fun rowOf(
         ext: InstalledExtension,
-        kinds: Set<MediaKind>
+        kinds: Set<MediaKind>,
+        tags: List<String> = emptyList()
     ): ManagedSourceRow {
         val (languageLabel, buckets) = languagesOf(ext)
         return ManagedSourceRow(
@@ -137,7 +175,8 @@ object ManageSourcesModel {
             languageLabel = languageLabel,
             languages = buckets,
             kinds = kinds,
-            kindLabel = kindLabel(kinds)
+            kindLabel = kindLabel(kinds),
+            tags = tags
         )
     }
 
@@ -194,6 +233,8 @@ class ManageSourcesViewModel(
 
     private val kindsByExtension =
         MutableStateFlow<Map<Long, Set<MediaKind>>>(emptyMap())
+    private val tagsByExtension =
+        MutableStateFlow<Map<Long, List<String>>>(emptyMap())
 
     private val _filters = MutableStateFlow(ManageFilters())
     val filters: StateFlow<ManageFilters> = _filters
@@ -203,10 +244,13 @@ class ManageSourcesViewModel(
      * stay visible). */
     val allRows: StateFlow<List<ManagedSourceRow>> = combine(
         container.database.installedExtensionDao().observeAll(),
-        kindsByExtension
-    ) { exts, kinds ->
+        kindsByExtension,
+        tagsByExtension
+    ) { exts, kinds, tags ->
         exts.map { ext ->
-            ManageSourcesModel.rowOf(ext, kinds[ext.id].orEmpty())
+            ManageSourcesModel.rowOf(
+                ext, kinds[ext.id].orEmpty(), tags[ext.id].orEmpty()
+            )
         }
     }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000),
@@ -226,15 +270,23 @@ class ManageSourcesViewModel(
     init {
         viewModelScope.launch {
             runCatching {
-                kindsByExtension.value =
-                    container.extensionService.allSources()
-                        .groupBy { it.extension.id }
-                        .mapValues { (_, handles) ->
-                            handles.map { handle ->
-                                container.extensionService
-                                    .mediaKindOf(handle)
-                            }.toSet()
-                        }
+                val grouped = container.extensionService
+                    .allSources()
+                    .groupBy { it.extension.id }
+                kindsByExtension.value = grouped
+                    .mapValues { (_, handles) ->
+                        handles.map { handle ->
+                            container.extensionService
+                                .mediaKindOf(handle)
+                        }.toSet()
+                    }
+                tagsByExtension.value = grouped
+                    .mapValues { (_, handles) ->
+                        handles.flatMap { handle ->
+                            container.extensionService
+                                .tagsOf(handle)
+                        }.distinct()
+                    }
             }
         }
     }
@@ -257,6 +309,21 @@ class ManageSourcesViewModel(
 
     fun setShowing(showing: ShowingFilter) {
         _filters.value = _filters.value.copy(showing = showing)
+    }
+
+    /** Patch 1: the one-row All chip and the Filters
+     * sheet's Clear door. */
+    fun clearPrimary() {
+        _filters.value = _filters.value.copy(
+            kind = KindFilter.ALL, showing = ShowingFilter.ALL
+        )
+    }
+
+    fun clearSecondary() {
+        _filters.value = _filters.value.copy(
+            language = LanguageFilter.ALL,
+            origin = OriginFilter.ALL
+        )
     }
 
     /** THE toggle wiring (FIX-15): writes the EXISTING §8.1

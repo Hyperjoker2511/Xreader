@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -170,7 +171,12 @@ fun KeiyoushiRepoScreen(
     // consent dialog is the shipped one, unchanged. Under
     // Nocturne the shipped shelf below renders byte-identically.
     if (isM3Shelf) {
-        Column(Modifier.fillMaxSize()) {
+        // Patch 1 (ghosting): opaque page root, both faces.
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             MediumTopAppBar(
                 title = {
                     Text(
@@ -440,6 +446,7 @@ fun KeiyoushiRepoScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(start = 24.dp, end = 24.dp, top = LocalUiMetrics.current.topGap, bottom = 16.dp)
     ) {

@@ -23,9 +23,9 @@ class V158BrightNovelEndpointWinsFixture {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val bookUrl = "https://brightnovels.com/series/the-dullard"
+    private val bookUrl = "https://supernovanovels.com/series/the-dullard"
     private val endpointUrl =
-        "https://brightnovels.com/series/the-dullard/chapters/free" +
+        "https://supernovanovels.com/series/the-dullard/chapters" +
             "?loaded=0&sort_order=desc"
 
     private fun bookPageHtml(): String {
@@ -38,11 +38,11 @@ class V158BrightNovelEndpointWinsFixture {
             <div id="app" data-page="$dataPage"></div>
             <nav><a href="$bookUrl/chapter-9">Latest Chapter</a></nav>
             <div class="card">
-              <a href="https://brightnovels.com/series/other-book">
+              <a href="https://supernovanovels.com/series/other-book">
                 Other Book <span>Nov 4, 2026</span></a>
             </div>
-            <a href="https://brightnovels.com/series?genre=Fantasy">Fantasy</a>
-            <a href="https://brightnovels.com/authors/mary">Mary</a>
+            <a href="https://supernovanovels.com/series?genre=Fantasy">Fantasy</a>
+            <a href="https://supernovanovels.com/authors/mary">Mary</a>
             </body></html>
         """.trimIndent()
     }
@@ -69,7 +69,7 @@ class V158BrightNovelEndpointWinsFixture {
             config,
             testContext(
                 transport, tmp.newFolder(),
-                ExtensionPermissions(domains = listOf("brightnovels.com"))
+                ExtensionPermissions(domains = listOf("supernovanovels.com"))
             )
         )
         val rows = source.chapters(
@@ -77,8 +77,8 @@ class V158BrightNovelEndpointWinsFixture {
         )
         assertEquals(
             setOf(
-                "https://brightnovels.com/series/the-dullard/chapter-1",
-                "https://brightnovels.com/series/the-dullard/chapter-2"
+                "https://supernovanovels.com/series/the-dullard/chapter-1",
+                "https://supernovanovels.com/series/the-dullard/chapter-2"
             ),
             rows.map { it.id }.toSet()
         )

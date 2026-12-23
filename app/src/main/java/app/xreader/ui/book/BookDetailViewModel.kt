@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 data class BookDetailUiState(
@@ -123,6 +124,13 @@ data class BookDetailUiState(
      * it is the cached palette's ambient colour instead (the
      * pixels are not re-read for a cache hit). */
     val coverSeedArgb: Int? = null,
+    /** Patch 1: the Details theme gate — false only while a
+     * new novel's cover colours load (bounded wait on tap);
+     * true from the first frame on a cache hit, and true
+     * (plain, frozen) after the timeout fallback. The page
+     * composes only when this is true, so it opens directly
+     * in its theme and never repaints into it. */
+    val detailThemeReady: Boolean = false,
     /** Book-colours scope covers this page (all scopes do). */
     val backdropEnabled: Boolean = true,
     /** Blurred backdrop on STANDARD/FULL tiers; a static tint on
@@ -518,7 +526,23 @@ class BookDetailViewModel(
     private val bookId: Long
 ) : ViewModel() {
 
-    private val storyLocal = kotlinx.coroutines.flow.MutableStateFlow(BookDetailUiState())
+    // Patch 1: a cached palette is read SYNCHRONOUSLY at
+    // open, so a known novel's Details is themed on its
+    // very first frame — no wait, no second paint.
+    private val cachedPaletteAtOpen =
+        container.coverPaletteCache.get(bookId.toString())
+
+    private var paletteTried = false
+
+    private val storyLocal =
+        kotlinx.coroutines.flow.MutableStateFlow(
+            BookDetailUiState(
+                coverPalette = cachedPaletteAtOpen,
+                coverSeedArgb = cachedPaletteAtOpen?.ambient
+                    ?.toArgb(),
+                detailThemeReady = cachedPaletteAtOpen != null
+            )
+        )
 
     // ── MR-6 Item 5: per-book encoding door ─────────────────────
     private val encodingBusy =
@@ -840,6 +864,8 @@ class BookDetailViewModel(
             related = story.related,
             enrichmentLoaded = story.enrichmentLoaded,
             coverPalette = story.coverPalette,
+            coverSeedArgb = story.coverSeedArgb,
+            detailThemeReady = story.detailThemeReady,
             otherSources = story.otherSources,
             otherSourcesState = story.otherSourcesState,
             switchPreview = story.switchPreview,
@@ -855,7 +881,14 @@ class BookDetailViewModel(
             // pinned to actual chapter-list changes.
             expectedNextLabel = expectedNextLabel
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookDetailUiState())
+    }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000),
+        BookDetailUiState(
+            coverPalette = cachedPaletteAtOpen,
+            coverSeedArgb = cachedPaletteAtOpen?.ambient?.toArgb(),
+            detailThemeReady = cachedPaletteAtOpen != null
+        )
+    )
 
     /** 2 GB perf pass (F1): the duplicates scan, split out of
      * the chapter-driven combines into its own pipeline — it
@@ -942,7 +975,14 @@ class BookDetailViewModel(
             duplicates = duplicates.duplicates,
             mergedCopies = duplicates.mergedCopies
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BookDetailUiState())
+    }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000),
+        BookDetailUiState(
+            coverPalette = cachedPaletteAtOpen,
+            coverSeedArgb = cachedPaletteAtOpen?.ambient?.toArgb(),
+            detailThemeReady = cachedPaletteAtOpen != null
+        )
+    )
 
     /** The engine chip's text (v1.0.3), shown on this page's AI
      * surfaces: which provider will answer, before anything is spent. */
@@ -1404,6 +1444,10 @@ class BookDetailViewModel(
     private var autoLoadTried = false
 
     init {
+        // Patch 1: the Details theme load starts NOW, at the
+        // tap that created this view model — not after the
+        // page composes. Cache hit: already ready above.
+        loadPalette()
         // v1.5.4 (WS-1 item 6c): mirror the challenge
         // subsystem's pending state into this page's state —
         // while a check is pending (the user is solving one on
@@ -2540,44 +2584,86 @@ class BookDetailViewModel(
         )
     }
 
-    private var paletteTried = false
-
-    /** R05: decode the cover once (off the UI thread, downscaled)
-     * into the shared bounded palette cache. */
+    /**
+     * R05 + Patch 1: decode the cover once (off the UI
+     * thread, downscaled) into the shared bounded palette
+     * cache — under the [DetailThemeGate] contract. Cache
+     * hit: ready before this is even called. New novel: the
+     * page waits at most [DetailThemeGate.WAIT_MS] for the
+     * colours, then opens plain with its theme frozen; the
+     * extraction still finishes into the cache, so the NEXT
+     * open is themed from the first frame. No cover / an
+     * undecodable cover opens plain at once. The page never
+     * paints plain and then repaints themed.
+     */
     fun loadPalette() {
         if (paletteTried) return
         paletteTried = true
-        viewModelScope.launch {
-            container.coverPaletteCache.get(bookId.toString())?.let { cached ->
-                storyLocal.value = storyLocal.value.copy(
-                    coverPalette = cached,
-                    coverSeedArgb = cached.ambient?.toArgb()
-                )
-                return@launch
-            }
-            val book = container.database.bookDao().getById(bookId) ?: return@launch
-            val file = book.coverPath?.let { container.bookStorage.resolve(it) }
-                ?: return@launch
+        if (storyLocal.value.detailThemeReady) return
+        // The extraction is its own job in the view-model
+        // scope: the bounded wait below can stop WAITING
+        // without cancelling the work that fills the cache.
+        val extraction = viewModelScope.async {
+            container.coverPaletteCache.get(bookId.toString())
+                ?.let { cached ->
+                    return@async cached to
+                        cached.ambient?.toArgb()
+                }
+            val book = container.database.bookDao()
+                .getById(bookId) ?: return@async null
+            val file = book.coverPath?.let {
+                container.bookStorage.resolve(it)
+            } ?: return@async null
             val extracted = kotlinx.coroutines.withContext(
                 kotlinx.coroutines.Dispatchers.Default
             ) {
                 runCatching {
-                    val bitmap = android.graphics.BitmapFactory.decodeFile(file.path)
+                    val bitmap = android.graphics.BitmapFactory
+                        .decodeFile(file.path)
                         ?: return@runCatching null
-                    val scaled = android.graphics.Bitmap.createScaledBitmap(
-                        bitmap, 48, 48, true
-                    )
+                    val scaled = android.graphics.Bitmap
+                        .createScaledBitmap(bitmap, 48, 48, true)
                     val pixels = IntArray(48 * 48)
                     scaled.getPixels(pixels, 0, 48, 0, 0, 48, 48)
-                    app.xreader.ui.theme.CoverPaletteExtractor.extract(pixels) to
-                        app.xreader.ui.theme.McuScheme.coverSeedArgb(pixels)
+                    app.xreader.ui.theme.CoverPaletteExtractor
+                        .extract(pixels) to
+                        app.xreader.ui.theme.McuScheme
+                            .coverSeedArgb(pixels)
                 }.getOrNull()
             }
             if (extracted != null) {
-                container.coverPaletteCache.put(bookId.toString(), extracted.first)
+                container.coverPaletteCache.put(
+                    bookId.toString(), extracted.first
+                )
+            }
+            extracted
+        }
+        viewModelScope.launch {
+            // `to true` separates "resolved, no palette" from
+            // the timeout's null.
+            val waited = kotlinx.coroutines.withTimeoutOrNull(
+                DetailThemeGate.WAIT_MS
+            ) {
+                // A failed extraction opens plain — the gate
+                // must never strand the page on "Opening…".
+                runCatching { extraction.await() }
+                    .getOrNull() to true
+            }
+            if (waited == null) {
+                // Timeout fallback: open plain, theme frozen
+                // for this opening. The extraction keeps
+                // running into the cache only.
                 storyLocal.value = storyLocal.value.copy(
-                    coverPalette = extracted.first,
-                    coverSeedArgb = extracted.second
+                    detailThemeReady = true
+                )
+            } else {
+                val extracted = waited.first
+                storyLocal.value = storyLocal.value.copy(
+                    coverPalette = extracted?.first
+                        ?: storyLocal.value.coverPalette,
+                    coverSeedArgb = extracted?.second
+                        ?: storyLocal.value.coverSeedArgb,
+                    detailThemeReady = true
                 )
             }
         }

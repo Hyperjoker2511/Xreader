@@ -839,6 +839,13 @@ class ExtensionService(
             else -> MediaKind.TEXT
         }
 
+    /** Patch 2: a source's plain labels (e.g. "MTL" for
+     * machine-translation sites), shown beside its name in
+     * Manage sources. Non-declarative sources carry none. */
+    fun tagsOf(handle: SourceHandle): List<String> =
+        (handle.source as? DeclarativeSource)?.config?.tags
+            ?: emptyList()
+
     /**
      * v1.5.2 fix (FIX-5, §7): per-book resolution where a book
      * exists — the book's stored tier-1/tier-2 kind wins over the

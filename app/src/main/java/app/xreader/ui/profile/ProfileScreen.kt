@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -117,7 +118,10 @@ private val DISPLAYED_BADGE_KEY =
  * daily-goal setting, and the achievement shelf. Tablet (≥840 dp)
  * arranges the cards in two columns per DESIGN.md.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 @Composable
 fun ProfileScreen(
     viewModel: ProfileViewModel,
@@ -133,8 +137,28 @@ fun ProfileScreen(
      * word count as its badge (read live from VocabDao below).
      * Optional so older call sites keep compiling; the shell wires
      * it to the vocab route. */
-    onOpenVocab: () -> Unit = {}
+    onOpenVocab: () -> Unit = {},
+    /** Patch 3: long-press the Profile header background →
+     * Change redirects to Customise scoped to the profile. */
+    onChangeProfileBackground: () -> Unit = onOpenCustomise
 ) {
+    // Patch 3: the Profile header background (same system as
+    // the book poster background, its own scope).
+    val profileAppearance by container.appearancePrefs.state
+        .collectAsStateWithLifecycle(
+            initialValue = app.xreader.data.prefs.AppearanceState()
+        )
+    var profileBackgroundDialog by remember { mutableStateOf(false) }
+    if (profileBackgroundDialog) {
+        app.xreader.ui.common.PosterBackgroundChangeDialog(
+            title = "Profile background",
+            onChange = {
+                profileBackgroundDialog = false
+                onChangeProfileBackground()
+            },
+            onCancel = { profileBackgroundDialog = false }
+        )
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Code 120 completion (§2.5 R31 + §2.11 Profile): under
     // Material 3 the identity is the design's stock assembly
@@ -245,12 +269,21 @@ fun ProfileScreen(
             onOpenHistory = onOpenHistory,
             onOpenSync = onOpenSync,
             onOpenCustomise = onOpenCustomise,
-            onOpenVocab = onOpenVocab
+            onOpenVocab = onOpenVocab,
+            onLongPressBackground = {
+                profileBackgroundDialog = true
+            }
         )
         return
     }
 
     Box(Modifier.fillMaxSize()) {
+        // Patch 3: the chosen Profile background behind the
+        // page (DEFAULT paints nothing).
+        app.xreader.ui.common.PosterBackgroundLayer(
+            choice = profileAppearance.profileBackground,
+            modifier = Modifier.fillMaxSize()
+        )
         // v1.0.4 (D12): the breathing glow — a Me-scoped overlay
         // layer behind this screen's content (never a haze source,
         // never an effect; static under reduce-motion / low RAM).
@@ -347,7 +380,17 @@ fun ProfileScreen(
                 // v1.0.1 Me showpiece: scheme-colour drift strip —
                 // the screen's expressive signature (Celebration
                 // family; static under Reduce Motion / low RAM).
-                MeGradientHeader(reduceMotion = reduceMotion, lowRam = lowRam)
+                MeGradientHeader(
+                    reduceMotion = reduceMotion,
+                    lowRam = lowRam,
+                    modifier = Modifier
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                profileBackgroundDialog = true
+                            }
+                        )
+                )
                 // v1.2.0 (WS4 declutter): the "Me" headline that
                 // used to sit here was the screen's SECOND title —
                 // the header above already says "Profile". One
@@ -384,7 +427,15 @@ fun ProfileScreen(
                     reduceMotion = reduceMotion,
                     lowRam = lowRam,
                     motionTiltEnabled = appearanceForCard.meCardMotionTilt,
-                    onAvatarClick = { avatarLauncher.launch(arrayOf("image/*")) }
+                    onAvatarClick = { avatarLauncher.launch(arrayOf("image/*")) },
+                    // Patch 3: long-press the header card =
+                    // the background door (tap still flips).
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            profileBackgroundDialog = true
+                        }
+                    )
                 )
                 }
                 Row(

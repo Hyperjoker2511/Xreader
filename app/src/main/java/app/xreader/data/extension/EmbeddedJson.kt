@@ -698,6 +698,54 @@ object EmbeddedJson {
         return null
     }
 
+    /**
+     * Patch 2 (2026-12-23, relearning repair): the DEEP
+     * fallback when a declared dot path misses because the
+     * page shape moved — an RSC tuple index shifting
+     * (`3.chapters` → `4.chapters`, the WoopRead class) or a
+     * payload gaining a wrapper level. Finds the largest
+     * array stored under [key] anywhere in [root] (bounded
+     * depth) whose object records carry [linkField], so a
+     * same-named array of something else never wins. Callers
+     * use it ONLY when the declared path missed — a working
+     * recipe never changes shape under this fallback.
+     */
+    fun findArrayByKey(
+        root: JsonElement,
+        key: String,
+        linkField: String
+    ): JsonArray? {
+        if (key.isBlank()) return null
+        var best: JsonArray? = null
+        fun visit(element: JsonElement, depth: Int) {
+            if (depth > 12) return
+            when (element) {
+                is JsonObject -> {
+                    val value = element[key]
+                    if (value is JsonArray && value.isNotEmpty()) {
+                        val carries = value.any { item ->
+                            (item as? JsonObject)?.let { record ->
+                                stringAt(record, linkField) != null
+                            } == true
+                        }
+                        if (carries &&
+                            (best == null || value.size > best!!.size)
+                        ) {
+                            best = value
+                        }
+                    }
+                    for ((_, child) in element) visit(child, depth + 1)
+                }
+                is JsonArray -> for (child in element) {
+                    visit(child, depth + 1)
+                }
+                else -> Unit
+            }
+        }
+        visit(root, 0)
+        return best
+    }
+
     // ── discovery ───────────────────────────────────────────
 
     /** A discovered array of book records inside a payload:

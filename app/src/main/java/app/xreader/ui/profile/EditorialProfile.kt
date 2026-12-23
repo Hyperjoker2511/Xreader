@@ -8,6 +8,7 @@ import app.xreader.ui.theme.aiAccentColor
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.clickable
@@ -122,7 +123,10 @@ import kotlinx.coroutines.launch
  * only the next three show. The heatmap climbs the design's
  * own greens per the extension's F4.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
 @Composable
 internal fun EditorialProfilePage(
     state: ProfileUiState,
@@ -139,8 +143,14 @@ internal fun EditorialProfilePage(
     onOpenHistory: () -> Unit,
     onOpenSync: () -> Unit,
     onOpenCustomise: () -> Unit,
-    onOpenVocab: () -> Unit
+    onOpenVocab: () -> Unit,
+    /** Patch 3: long-press the header band background. */
+    onLongPressBackground: () -> Unit = {}
 ) {
+    val profileAppearance by container.appearancePrefs.state
+        .collectAsStateWithLifecycle(
+            initialValue = app.xreader.data.prefs.AppearanceState()
+        )
     val colors = MaterialTheme.colorScheme
     var editingName by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf("") }
@@ -175,7 +185,21 @@ internal fun EditorialProfilePage(
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box {
+            Box(
+                Modifier.combinedClickable(
+                    onClick = {},
+                    onLongClick = onLongPressBackground
+                )
+            ) {
+                // Patch 3: chosen Profile background behind
+                // the band (DEFAULT paints nothing).
+                app.xreader.ui.common.PosterBackgroundLayer(
+                    choice = profileAppearance.profileBackground,
+                    modifier = Modifier.matchParentSize(),
+                    shape = RoundedCornerShape(
+                        bottomStart = 44.dp, bottomEnd = 44.dp
+                    )
+                )
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)

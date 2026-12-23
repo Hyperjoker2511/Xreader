@@ -30,6 +30,11 @@ object JsonLibraryParser {
         val root = runCatching { json.parseToJsonElement(text) }.getOrNull()
             ?: return AppResult.Err(AppError.BadFile("that file isn't readable JSON"))
         return when {
+            // Patch 3: a NeoQN / QuickNovel backup has its own
+            // shape (typed preference dumps) and its own parser.
+            root is JsonObject &&
+                QuickNovelBackupParser.looksLike(root) ->
+                QuickNovelBackupParser.parse(root)
             root is JsonObject && root["mangas"] is JsonArray -> parseLegacyMihon(root)
             root is JsonArray -> genericBooks(root)?.let { AppResult.Ok(it) }
                 ?: AppResult.Err(noBooks())
@@ -101,6 +106,32 @@ object JsonLibraryParser {
             val obj = element as? JsonObject ?: return@mapNotNull null
             val title = obj.string("title", "name", "novelName", "bookName", "bookTitle")
                 ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            // Patch 3: a generic list may still carry chapters,
+            // a position, shelves and a status — read them
+            // where present instead of dropping them.
+            val chapters = (obj["chapters"] as? JsonArray)
+                .orEmpty().mapNotNull { element ->
+                    val chapter = element as? JsonObject
+                        ?: return@mapNotNull null
+                    MigratedChapter(
+                        name = chapter.string("name", "title") ?: "",
+                        url = chapter.string("url", "path") ?: "",
+                        read = chapter.bool("read"),
+                        number = chapter.float(
+                            "chapterNumber", "number"
+                        )
+                    )
+                }
+            val shelves = listOf(
+                "categories", "shelves", "lists", "categoryNames"
+            ).firstNotNullOfOrNull { key ->
+                (obj[key] as? JsonArray)?.mapNotNull { element ->
+                    (element as? kotlinx.serialization.json
+                        .JsonPrimitive)?.contentOrNull
+                        ?: (element as? JsonObject)
+                            ?.string("name", "title")
+                }
+            } ?: emptyList()
             MigratedBook(
                 title = title,
                 author = obj.string("author", "authorName") ?: "",
@@ -110,15 +141,32 @@ object JsonLibraryParser {
                 ) ?: "",
                 url = obj.string("url", "novelUrl", "bookUrl", "path", "link") ?: "",
                 thumbnailUrl = obj.string("cover", "coverUrl", "thumbnailUrl", "image"),
-                chapters = emptyList(),
-                categoryNames = emptyList()
+                chapters = chapters,
+                categoryNames = shelves.distinct(),
+                totalChapters = obj.long(
+                    "totalChapters", "chapterCount"
+                )?.toInt()?.coerceAtLeast(0) ?: chapters.size,
+                lastReadChapterIndex = obj.long(
+                    "lastReadChapterIndex", "lastChapterRead",
+                    "currentChapter", "progressChapter"
+                )?.toInt()?.takeIf { it >= 0 },
+                readingStatus = obj.string(
+                    "readingStatus", "status", "readType"
+                )?.uppercase()?.replace(' ', '_')
+                    ?.takeIf {
+                        it in setOf(
+                            "READING", "COMPLETED", "ON_HOLD",
+                            "DROPPED", "PLAN_TO_READ"
+                        )
+                    }
             )
         }
         if (books.isEmpty()) return null
         return MigratedLibrary(
             formatName = "Library list (JSON)",
             books = books,
-            categories = emptyList()
+            categories = books.flatMap { it.categoryNames }
+                .distinct()
         )
     }
 

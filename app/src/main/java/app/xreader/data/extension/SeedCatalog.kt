@@ -42,7 +42,15 @@ object SeedCatalog {
         // reached saved sources on-device.
         "novelbuddy.com" to "NovelBuddy",
         "novelbuddy.me" to "NovelBuddy",
-        "botitranslation.com" to "BotiTranslation"
+        "botitranslation.com" to "BotiTranslation",
+        // Patch 2 (2026-12-23): the moved/new bundled hosts
+        // name themselves when pasted as links.
+        "novelarchive.st" to "NovelArchive",
+        "supernovanovels.com" to "BrightNovel",
+        "novgo.net" to "Novgo",
+        "novellume.com" to "NovelLume",
+        "mtl-novel.com" to "MTL Novel",
+        "novelarrow.com" to "NovelBin"
         // v1.5.39 (item 2): xnovel.me's seed name is removed
         // with the bundled source — a pasted xnovel.me link
         // now names itself from the page, like any other

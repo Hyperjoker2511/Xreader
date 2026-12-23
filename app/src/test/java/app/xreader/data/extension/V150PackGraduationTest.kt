@@ -92,42 +92,52 @@ class V150PackGraduationTest {
             sampleBookUrl = "https://lightnovel.to/novel/tycoon-war-god"
         )
 
+    /** Patch 2 (2026-12-23): Lunox rebuilt its site
+     * (Next.js; the Madara shape above is gone). Relearned
+     * live: home anchors `/series/novels/<slug>` (hero
+     * title in h5, card title in img alt, covers behind
+     * the Next image proxy the engine unwraps), book h1 +
+     * og cover/description, chapter window newest-first
+     * with the stated total completing the list by
+     * pattern, chapter text under `main`. Search is the
+     * local filter over the home catalogue (the site's
+     * own /series search is a JS shell). LightNovel.to
+     * and MeioNovel are unreachable/dead and leave the
+     * pack plainly in version 3 — their fixture drives
+     * below stay as mechanism records only. */
     private fun lunoxScans(): DeclarativeConfig {
-        val family = BundledFamilies.madara(
+        val listing = ListSpec(
+            url = "https://lunoxscans.com/",
+            results = "a[href^='/series/novels/']",
+            title = "h5 || img@alt",
+            link = "@href",
+            cover = "img@src",
+            linkPattern = "/series/novels/[^/]+$"
+        )
+        return DeclarativeConfig(
             id = "pack-lunoxscans",
             name = "Lunox Scans",
-            base = "https://lunoxscans.com",
-            popularUrl = "https://lunoxscans.com/",
-            coverSelector = "img@src",
-            searchResults = "div.page-item-detail",
-            searchTitle = "div.post-title a",
-            detailsTitle = "h1",
-            detailsDescription =
-                "div.description-summary div.summary__content",
-            chaptersViaAjaxPost = true
-        )
-        // The Lunox theme customises two shapes the stock
-        // family gets wrong: homepage cards are horizontal
-        // cards (thumb anchor carries title + link), and the
-        // ajax chapter list is anchors, not wp-manga <li>s.
-        return family.copy(
-            popular = ListSpec(
-                url = "https://lunoxscans.com/",
-                results = "div.page-item-detail",
-                title = "div.novel-card-thumb a@title",
-                link = "div.novel-card-thumb a@href",
-                cover = "div.novel-card-thumb img@src"
-            ),
-            details = family.details.copy(
-                chapters = family.details.chapters.copy(
-                    list = "a.lunox-chapter-item",
-                    name = "span.lunox-chapter-name",
-                    link = "@href"
+            baseUrl = "https://lunoxscans.com",
+            search = listing.copy(localFilter = true),
+            popular = listing,
+            details = DetailsSpec(
+                title = "h1",
+                description =
+                    "meta[property='og:description']@content",
+                cover = "meta[property='og:image']@content",
+                chapters = ChapterListSpec(
+                    list = "a[href*='/chapter-']",
+                    name = "@text",
+                    link = "@href",
+                    reverse = true,
+                    urlPattern = "{bookUrl}/chapter-{n}",
+                    totalCountPattern = "([\\d,]+) chapters"
                 )
             ),
-            sampleBookUrl =
-                "https://lunoxscans.com/series/" +
-                    "thats-how-i-became-a-villainess/"
+            chapter = ChapterSpec(content = "main"),
+            sampleBookUrl = "https://lunoxscans.com/series/" +
+                "novels/the-steel-devouring-immortal",
+            extraDomains = listOf("media.lunoxscans.com")
         )
     }
 
@@ -156,29 +166,15 @@ class V150PackGraduationTest {
 
     private fun builtPack(): ProviderPack = ProviderPack(
         id = "novels",
-        version = 2,
-        date = "2026-11-02",
+        version = 3,
+        date = "2026-12-23",
         sources = listOf(
-            PackSource(
-                id = "pack-lightnovelto",
-                name = "LightNovel.to",
-                lang = "en",
-                baseUrl = "https://lightnovel.to",
-                config = lightNovelTo()
-            ),
             PackSource(
                 id = "pack-lunoxscans",
                 name = "Lunox Scans",
                 lang = "en",
                 baseUrl = "https://lunoxscans.com",
                 config = lunoxScans()
-            ),
-            PackSource(
-                id = "pack-meionovel",
-                name = "MeioNovel",
-                lang = "id",
-                baseUrl = "https://meionovels.com",
-                config = meioNovel()
             )
         )
     )
@@ -226,11 +222,7 @@ class V150PackGraduationTest {
         val pack = (parsed as AppResult.Ok).value
         assertEquals(builtPack(), pack)
         assertEquals(
-            listOf(
-                "pack-lightnovelto",
-                "pack-lunoxscans",
-                "pack-meionovel"
-            ),
+            listOf("pack-lunoxscans"),
             pack.sources.map { it.id }
         )
     }
@@ -292,42 +284,75 @@ class V150PackGraduationTest {
 
     @Test
     fun `lunox scans walks all five legs`() = runTest {
-        val bookUrl = "https://lunoxscans.com/series/" +
-            "thats-how-i-became-a-villainess/"
+        // Patch 2: the relearned Next.js shape, inline —
+        // hero h5 titles, card img-alt titles, Next-proxy
+        // covers, stated-total pattern completion.
+        val bookUrl = "https://lunoxscans.com/series/novels/" +
+            "the-steel-devouring-immortal"
+        val home = """
+            <html><body>
+            <a href="/series/novels/the-steel-devouring-immortal">
+              <img alt="" src="/_next/image?url=https%3A%2F%2Fmedia.lunoxscans.com%2Fsteel.webp&w=640&q=90">
+              <h5>The Steel-Devouring Immortal</h5>
+              <div>A story centered on a protagonist.</div>
+            </a>
+            <a href="/series/novels/chronicles-of-the-thousand-blade-sword">
+              <img alt="Chronicles of the Thousand-Blade Sword" src="/_next/image?url=https%3A%2F%2Fmedia.lunoxscans.com%2Fblade.webp&w=640&q=90">
+            </a>
+            <a href="/series/novels/i-married-to-retire">
+              <img alt="I Married to Retire" src="/_next/image?url=https%3A%2F%2Fmedia.lunoxscans.com%2Fretire.webp&w=640&q=90">
+            </a>
+            </body></html>
+        """.trimIndent()
+        val book = """
+            <html><head>
+            <meta property="og:image" content="https://media.lunoxscans.com/steel.webp">
+            <meta property="og:description" content="A steel-eating immortal.">
+            </head><body>
+            <h1>The Steel-Devouring Immortal</h1>
+            <p>110 chapters</p>
+            <a href="/series/novels/the-steel-devouring-immortal/chapter-110">Chapter 110 50</a>
+            <a href="/series/novels/the-steel-devouring-immortal/chapter-109">Chapter 109 50</a>
+            </body></html>
+        """.trimIndent()
+        val chapter = "<html><body><main><h1>Chapter 1</h1>" +
+            "<p>The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose. The steel devouring immortal opened his eyes and the whole mountain held its breath while the forge fires rose.</p></main></body></html>"
         val transport = FakeTransport { request ->
             val url = request.url
             when {
-                url.contains("ajax/chapters") ->
-                    FakeTransport.ok(fixture("lunox-ajax.html"))
                 url.contains("/chapter-") ->
-                    FakeTransport.ok(fixture("lunox-chapter.html"))
-                url.contains("?s=") ->
-                    FakeTransport.ok(fixture("lunox-search.html"))
-                url == bookUrl ->
-                    FakeTransport.ok(fixture("lunox-book.html"))
-                else ->
-                    FakeTransport.ok(fixture("lunox-home.html"))
+                    FakeTransport.ok(chapter)
+                url == bookUrl -> FakeTransport.ok(book)
+                else -> FakeTransport.ok(home)
             }
         }
-        val config = lunoxScans()
-        val source = sourceFor(config, transport, "lunoxscans.com")
+        val source = sourceFor(
+            lunoxScans(), transport, "lunoxscans.com"
+        )
         val popular = source.popular(1)
         assertTrue(popular.books.size >= 3)
-        assertTrue(popular.books.first().title.isNotBlank())
-
-        val found = source.search("villainess", 1)
-        assertTrue(found.books.size >= 3)
-
-        val book = app.xreader.extensionapi.SourceBook(
-            id = bookUrl, title = "placeholder"
+        assertEquals(
+            "The Steel-Devouring Immortal",
+            popular.books.first().title
         )
-        val detailed = source.details(book)
-        assertTrue(detailed.title.contains("Villainess"))
+        assertEquals(
+            "https://media.lunoxscans.com/steel.webp",
+            popular.books.first().coverUrl
+        )
 
-        val chapters = source.chapters(book)
+        val found = source.search("Steel", 1)
+        assertTrue(found.books.isNotEmpty())
         assertTrue(
-            "expected the ajax chapter list, got ${chapters.size}",
-            chapters.size >= 10
+            found.books.first().title.contains("Steel")
+        )
+
+        val detailed = source.details(popular.books.first())
+        assertTrue(detailed.title.contains("Steel"))
+
+        val chapters = source.chapters(popular.books.first())
+        assertTrue(
+            "expected the completed list, got ${chapters.size}",
+            chapters.size >= 100
         )
         val content = source.chapterContent(chapters.first())
         val plain = org.jsoup.Jsoup.parseBodyFragment(content.html)

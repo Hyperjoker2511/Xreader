@@ -647,6 +647,24 @@ class DeclarativeSource(
                 }
             }
         }
+        if (array == null) {
+            // Patch 2 (relearning repair): still nothing —
+            // the payload gained a wrapper level or an RSC
+            // index moved. Deep-scan under the declared
+            // path's last segment for records carrying the
+            // declared link field (the chapter road's twin).
+            val key = path.substringAfterLast('.')
+            for (root in roots) {
+                val found = EmbeddedJson.findArrayByKey(
+                    root, key, spec.link
+                )
+                if (found != null) {
+                    array = found
+                    parent = root as? kotlinx.serialization.json.JsonObject
+                    break
+                }
+            }
+        }
         val records = array ?: return SourceBookPage(emptyList(), false)
         val books = records.mapNotNull { element ->
             val record = element as? kotlinx.serialization.json.JsonObject
@@ -1045,13 +1063,57 @@ class DeclarativeSource(
      */
     private fun deniedCover(url: String?): String? {
         if (url.isNullOrBlank()) return null
+        val resolved = resolveCoverUrl(url)
         val patterns = config.coverDenyPatterns
-        if (patterns.isEmpty()) return url
-        return if (patterns.any { it.isNotBlank() && url.contains(it) }) {
+        if (patterns.isEmpty()) return resolved
+        return if (patterns.any { it.isNotBlank() && resolved.contains(it) }) {
             null
         } else {
-            url
+            resolved
         }
+    }
+
+    /**
+     * Patch 2 (2026-12-23): the cover-URL resolution every
+     * ingestion point shares — thumbnail → full cover.
+     *  1. A Next.js image-optimizer URL (`/_next/image?url=…`)
+     *     unwraps to the real cover it proxies (WoopRead and
+     *     Lunox serve covers this way; the proxy URL also
+     *     pins a huge `w=` the loader then re-downloads).
+     *  2. The NovelPing-family thumbnail path
+     *     (`/novel_80_113/`, `/novel_150_223/`) rewrites to
+     *     the full cover at `/novel/` — proven live on
+     *     NovelBin and NovelLume, whose listings serve the
+     *     small thumb while the book page serves `/novel/`.
+     *     This runs for learned sources too, so a pasted
+     *     NovelBin-family link learns full covers.
+     *  3. The config's declared [DeclarativeConfig
+     *     .coverUrlRewrites] (WordPress size suffixes and
+     *     kin), in order; a broken pattern is skipped.
+     */
+    internal fun resolveCoverUrl(url: String): String {
+        var out = url
+        val nextImage = NEXT_IMAGE_URL.find(out)
+        if (nextImage != null) {
+            val inner = runCatching {
+                java.net.URLDecoder.decode(
+                    nextImage.groupValues[1], Charsets.UTF_8.name()
+                )
+            }.getOrNull()
+            if (!inner.isNullOrBlank() &&
+                (inner.startsWith("http://") ||
+                    inner.startsWith("https://"))
+            ) {
+                out = inner
+            }
+        }
+        out = NOVEL_THUMB_PATH.replace(out, "/novel/")
+        for (rewrite in config.coverUrlRewrites) {
+            out = runCatching {
+                Regex(rewrite.pattern).replace(out, rewrite.replacement)
+            }.getOrDefault(out)
+        }
+        return out
     }
 
     /**
@@ -2586,11 +2648,12 @@ class DeclarativeSource(
             val rawName = jsonRecordName(effective, spec, index)
             // v1.3.2 (item 78): JSON roads de-glue too — name
             // and date are separate fields on every road.
-            val (name, gluedDate) = cleanChapterName(rawName)
+            val (cleanName, gluedDate) = cleanChapterName(rawName)
+            val name = cleanName + lockedSuffix(effective, spec)
             SourceChapter(
                 id = absoluteLink,
                 name = name,
-                number = ChapterNumbers.parse(name)
+                number = ChapterNumbers.parse(cleanName)
                     ?: recordNumber(effective, spec),
                 dateText = spec.jsonDateField?.let { field ->
                     EmbeddedJson.stringAt(effective, field)
@@ -2610,6 +2673,22 @@ class DeclarativeSource(
      * number (novelbuddy's "Chapter 3229 …") stands as-is;
      * a record with neither falls back to its position.
      */
+    /** Patch 2: the 🔒 marker for a JSON chapter record the
+     * site marks paid/premium ([ChapterListSpec
+     * .jsonLockedField] true) — the same marker DOM lock
+     * detection reads ([ChapterLocks.nameSuggestsLocked]),
+     * so the list, the probe and the contract tester all
+     * see one honest lock state. Empty otherwise. */
+    private fun lockedSuffix(
+        record: kotlinx.serialization.json.JsonObject,
+        spec: ChapterListSpec
+    ): String {
+        val field = spec.jsonLockedField ?: return ""
+        val locked = (EmbeddedJson.resolve(record, field)
+            as? JsonPrimitive)?.booleanOrNull == true
+        return if (locked) " 🔒" else ""
+    }
+
     private fun jsonRecordName(
         record: kotlinx.serialization.json.JsonObject,
         spec: ChapterListSpec,
@@ -3290,12 +3369,32 @@ class DeclarativeSource(
         val spec = config.details.chapters
         val path = spec.jsonPath ?: return emptyList()
         var array: kotlinx.serialization.json.JsonArray? = null
-        for (root in EmbeddedJson.rootsForRead(doc)) {
+        val roots = EmbeddedJson.rootsForRead(doc)
+        for (root in roots) {
             val found = EmbeddedJson.resolve(root, path)
                 as? kotlinx.serialization.json.JsonArray
             if (found != null) {
                 array = found
                 break
+            }
+        }
+        if (array == null) {
+            // Patch 2 (relearning repair): the declared path
+            // missed — the page shape moved (an RSC tuple
+            // index shifting under `3.chapters`, the WoopRead
+            // class). Deep-scan for the largest array under
+            // the path's last segment whose records carry the
+            // declared link field, instead of serving the
+            // DOM window as if it were the whole list.
+            val key = path.substringAfterLast('.')
+            for (root in roots) {
+                val found = EmbeddedJson.findArrayByKey(
+                    root, key, spec.jsonLinkField
+                )
+                if (found != null) {
+                    array = found
+                    break
+                }
             }
         }
         val records = array ?: return emptyList()
@@ -3330,11 +3429,12 @@ class DeclarativeSource(
             val rawName = EmbeddedJson.stringAt(record, spec.jsonNameField)
                 ?.trim()?.ifEmpty { null } ?: "Chapter ${index + 1}"
             // v1.3.2 (item 78): de-glue on this road too.
-            val (name, gluedDate) = cleanChapterName(rawName)
+            val (cleanName, gluedDate) = cleanChapterName(rawName)
+            val name = cleanName + lockedSuffix(record, spec)
             SourceChapter(
                 id = absolute(link, pageUrl),
                 name = name,
-                number = ChapterNumbers.parse(name),
+                number = ChapterNumbers.parse(cleanName),
                 dateText = gluedDate
             )
         }
@@ -4249,9 +4349,27 @@ class DeclarativeSource(
     /** The chapter read itself, inside the S1 cap (see the
      * [chapterContent] wrapper above). */
     private fun chapterContentRoad(
-        chapter: SourceChapter,
+        rawChapter: SourceChapter,
         prefetchedFirstPage: Document?
     ): SourceChapterContent {
+        // Patch 2 (domain moves): a stored chapter address
+        // can predate the source's current host exactly like
+        // a stored book address — heal it onto the base host
+        // at the door (the book road's rule), so a domain
+        // move never strands downloaded/library chapters on
+        // the dead host. Allowed hosts pass byte-identical.
+        val chapter = if (rawChapter.id.startsWith("http://") ||
+            rawChapter.id.startsWith("https://")
+        ) {
+            val healed = healedStoredBookUrl(rawChapter.id)
+            if (healed != rawChapter.id) {
+                rawChapter.copy(id = healed)
+            } else {
+                rawChapter
+            }
+        } else {
+            rawChapter
+        }
         // Manga programme (M1): an image source's chapter is
         // its ordered page list — the prose road below (AJAX
         // text mode included) never runs for it.
@@ -4287,6 +4405,19 @@ class DeclarativeSource(
             if (firstPageDoc == null) {
                 firstPageDoc = doc
                 firstPageUrl = pageUrl
+            }
+            // Patch 2: a chapter the page's own payload marks
+            // paid/premium (and not unlocked for this reader)
+            // is the typed locked failure — its preview stub
+            // is never served as the chapter. Checked on the
+            // first page only; the payload is the whole
+            // chapter's state.
+            if (pages == 1 && spec.lockedJsonPath != null &&
+                embeddedBoolean(doc, spec.lockedJsonPath) &&
+                !(spec.unlockedJsonPath != null &&
+                    embeddedBoolean(doc, spec.unlockedJsonPath))
+            ) {
+                throw SourceException(AJAX_TEXT_EMPTY_MESSAGE)
             }
             if (title == null) {
                 title = spec.title?.let { readDocSpec(doc, it) }?.ifBlank { null }
@@ -5609,6 +5740,19 @@ class DeclarativeSource(
      * no candidate resolves to text (the caller's ordinary
      * failure then stands).
      */
+    /** Patch 2: a boolean dot path in the page's embedded
+     * payload (a chapter's premium/unlocked state), false
+     * when the path resolves nowhere — an absent lock state
+     * never locks a readable chapter. */
+    private fun embeddedBoolean(doc: Document, path: String): Boolean {
+        for (root in EmbeddedJson.rootsForRead(doc)) {
+            val value = (EmbeddedJson.resolve(root, path)
+                as? JsonPrimitive)?.booleanOrNull
+            if (value != null) return value
+        }
+        return false
+    }
+
     private fun embeddedContentHtml(
         doc: Document,
         contentSpec: String,
@@ -6367,6 +6511,17 @@ class DeclarativeSource(
             "the chapter stayed locked even after the reading " +
                 "pass was renewed " +
                 "(${FetchClassification.STAYED_LOCKED_MARKER})"
+
+        /** Patch 2: a Next.js image-optimizer cover URL; group
+         * 1 is the URL-encoded real cover it proxies. */
+        private val NEXT_IMAGE_URL =
+            Regex("""/_next/image\?url=([^&]+)""")
+
+        /** Patch 2: the NovelPing-family listing thumbnail
+         * path (`/novel_80_113/`, `/novel_150_223/`); the full
+         * cover is the same file under `/novel/`. */
+        private val NOVEL_THUMB_PATH =
+            Regex("""/novel_\d+_\d+/""")
 
         /** The AJAX mode's JSON reader: the tree's existing
          * kotlinx.serialization (no new dependency). */
