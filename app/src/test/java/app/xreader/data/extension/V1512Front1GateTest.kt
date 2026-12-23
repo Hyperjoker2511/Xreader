@@ -716,7 +716,7 @@ class V1512Front1GateTest {
             .first { it.id == "bundled-brightnovel" }
         val wire = transport ?: FakeTransport { request ->
             when {
-                request.url.contains("/chapters/free") ->
+                request.url.contains("/chapters?") ->
                     FakeTransport.ok(endpointBody)
                 request.url.contains("/series/") ->
                     FakeTransport.ok(
@@ -730,13 +730,13 @@ class V1512Front1GateTest {
             config,
             testContext(
                 wire, tmp.newFolder(),
-                ExtensionPermissions(domains = listOf("brightnovels.com"))
+                ExtensionPermissions(domains = listOf("supernovanovels.com"))
             )
         )
     }
 
     private val brightBook = SourceBook(
-        id = "https://brightnovels.com/series/the-dullard",
+        id = "https://supernovanovels.com/series/the-dullard",
         title = "The Dullard"
     )
 
@@ -790,11 +790,11 @@ class V1512Front1GateTest {
         val (_, chapters) = source.detailsAndChapters(brightBook)
         assertEquals(2, chapters.size)
         assertEquals(
-            "https://brightnovels.com/series/the-dullard/chapter-1-awakening",
+            "https://supernovanovels.com/series/the-dullard/chapter-1-awakening",
             chapters[0].id
         )
         assertEquals(
-            "https://brightnovels.com/series/the-dullard/chapter-2-the-road",
+            "https://supernovanovels.com/series/the-dullard/chapter-2-the-road",
             chapters[1].id
         )
     }

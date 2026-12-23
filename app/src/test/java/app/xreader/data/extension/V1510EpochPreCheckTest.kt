@@ -110,7 +110,7 @@ class V1510EpochPreCheckTest {
             // Same derived set, different byte shape (spacing):
             // string pre-check misses, parse compares EQUAL,
             // and today's semantics leave the row untouched.
-            val spaced = "{ \"domains\" : [\"brightnovels.com\"] }"
+            val spaced = "{ \"domains\" : [\"supernovanovels.com\"] }"
             assertEquals(
                 ExtensionPermissions.parse(installed.permissionsJson),
                 ExtensionPermissions.parse(spaced)

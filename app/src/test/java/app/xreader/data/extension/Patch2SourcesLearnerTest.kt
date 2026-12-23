@@ -240,10 +240,15 @@ class Patch2SourcesLearnerTest {
         )
         val chapters = source.chapters(book)
         assertEquals(2, chapters.size)
-        assertFalse(chapters[0].name.contains("🔒"))
-        assertTrue(chapters[1].name.contains("🔒"))
+        // reverse = true: reading order, free first.
+        val free = chapters.first { it.name.contains("Chapter 1") }
+        val premium = chapters.first {
+            it.name.contains("Chapter 208")
+        }
+        assertFalse(free.name.contains("🔒"))
+        assertTrue(premium.name.contains("🔒"))
         assertTrue(
-            ChapterLocks.nameSuggestsLocked(chapters[1].name)
+            ChapterLocks.nameSuggestsLocked(premium.name)
         )
     }
 
