@@ -338,7 +338,89 @@ val archiveFailedTestReports = tasks.register("archiveFailedTestReports") {
     }
 }
 
+// Gate visibility (2026-12-23): a failed build names its
+// failure chain as a CI annotation (compile errors included
+// as far as the exception carries them).
+gradle.buildFinished {
+    val failure = this.failure
+    if (failure != null) {
+        var cause: Throwable? = failure
+        val chain = StringBuilder()
+        while (cause != null && chain.length < 850) {
+            chain.append(cause.message ?: cause.toString())
+            chain.append(" <- ")
+            cause = cause.cause
+        }
+        println(
+            "::error title=build::" + chain.toString()
+                .replace("%", "%25").replace("\r", "%0D")
+                .replace("\n", "%0A").take(900)
+        )
+    }
+}
+
+// Gate visibility (2026-12-23): CI logs need auth the build
+// machine may not hold, but workflow-command annotations are
+// readable on the public run page. After every Test task,
+// print the run's totals and each failing test as an
+// annotation. No test behaviour changes.
+val gateAnnotations = tasks.register("gateAnnotations") {
+    description = "Print unit-test totals/failures as CI annotations."
+    doLast {
+        fun esc(s: String) = s.replace("%", "%25")
+            .replace("\r", "%0D").replace("\n", "%0A")
+            .take(900)
+        val resultsRoot = layout.buildDirectory
+            .dir("test-results").get().asFile
+        val xmls = if (resultsRoot.isDirectory) {
+            resultsRoot.walkTopDown().filter {
+                it.isFile && it.name.startsWith("TEST-") &&
+                    it.extension == "xml"
+            }.toList()
+        } else {
+            emptyList()
+        }
+        if (xmls.isEmpty()) {
+            println(
+                "::error title=gate::no test results - " +
+                    "compile failure upstream of the test task"
+            )
+            return@doLast
+        }
+        var tests = 0
+        var failures = 0
+        var shown = 0
+        for (xml in xmls) {
+            val text = xml.readText()
+            tests += Regex("""tests="(\d+)"""")
+                .find(text)?.groupValues?.get(1)?.toInt() ?: 0
+            failures += Regex("""(?:failures|errors)="(\d+)"""")
+                .findAll(text)
+                .sumOf { it.groupValues[1].toInt() }
+            for (m in Regex(
+                """<testcase name="([^"]*)" classname="([^"]*)"[^>]*>\s*<(?:failure|error) message="([^"]*)""""
+            ).findAll(text)) {
+                if (shown < 20) {
+                    println(
+                        "::error title=gate::" + esc(
+                            m.groupValues[2] + " :: " +
+                                m.groupValues[1] + " :: " +
+                                m.groupValues[3]
+                        )
+                    )
+                    shown++
+                }
+            }
+        }
+        println(
+            "::warning title=gate::tests=$tests " +
+                "failures=$failures classes=${xmls.size}"
+        )
+    }
+}
+
 tasks.withType<Test>().configureEach {
+    finalizedBy(gateAnnotations)
     // v1.5.3 (poison-hunt, build-logs/V153-POISON-HUNT-REPORT.md):
     // one worker JVM per test class. The default forkEvery = 0
     // runs all ~350 classes in a single JVM, where cross-class
