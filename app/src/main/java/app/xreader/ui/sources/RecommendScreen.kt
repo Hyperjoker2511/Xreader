@@ -1,6 +1,8 @@
 package app.xreader.ui.sources
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -1005,10 +1007,7 @@ private fun TaizenRow(
                             .ContentScale.Crop,
                         modifier = Modifier
                             .size(width = 104.dp, height = 148.dp)
-                            .androidx.compose.ui.draw.clip(
-                                androidx.compose.foundation.shape
-                                    .RoundedCornerShape(12.dp)
-                            )
+.clip(RoundedCornerShape(12.dp))
                     )
                     Text(
                         pick.title,
