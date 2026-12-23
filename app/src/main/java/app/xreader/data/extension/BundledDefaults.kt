@@ -146,7 +146,12 @@ object BundledDefaults {
      * rewrites, honest Popular/Latest relabels, stale
      * labels). Stored definitions refresh wholesale.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 9
+    /**
+     * 1.9.3: epoch 10 — per-source Popular/Latest routes
+     * (isolated; good sources untouched), AsiaNovel render
+     * road, TheNovel/Empire poster rows, LNT sorts.
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 10
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

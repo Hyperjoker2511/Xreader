@@ -107,9 +107,10 @@ object BundledWave1 {
         BundledDefaults.Spec("libread", "LibRead") { id, name ->
             BundledFamilies.freeWebNovelFamily(
                 id, name, "https://libread.com",
-                // 1.9.1 honest tab: this list IS latest
-                // releases — it was labelled Popular.
-                popular = null,
+                // 1.9.3: same sort family as FreeWebNovel twin.
+                popular = BundledFamilies.freeWebCards(
+                    "https://libread.com/sort/most-popular/{page}"
+                ),
                 latest = BundledFamilies.freeWebCards(
                     "https://libread.com/sort/latest-release/{page}"
                 ),

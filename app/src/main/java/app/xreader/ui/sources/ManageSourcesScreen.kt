@@ -263,6 +263,21 @@ fun ManageSourcesScreen(
                                             color = MaterialTheme
                                                 .colorScheme.onSurfaceVariant
                                         )
+                                        if (!row.extension.packageId
+                                                .startsWith("bundled.")
+                                        ) {
+                                            TextButton(
+                                                onClick = {
+                                                    removeTarget = row
+                                                }
+                                            ) {
+                                                Text(
+                                                    "Uninstall",
+                                                    color = MaterialTheme
+                                                        .colorScheme.error
+                                                )
+                                            }
+                                        }
                                         if (row.extension.needsRepair) {
                                             AssistChip(
                                                 onClick = {},
@@ -508,14 +523,15 @@ fun ManageSourcesScreen(
                 onDismissRequest = { removeTarget = null },
                 title = {
                     Text(
-                        "Remove “${target.extension.displayName}”?"
+                        "Uninstall “${target.extension.displayName}”?"
                     )
                 },
                 text = {
                     Text(
-                        "Books already in your library stay, but " +
-                            "chapters that haven't downloaded yet " +
-                            "won't be able to load from this source."
+                        "Books already in your library stay safe, " +
+                            "but chapters that haven't downloaded " +
+                            "yet won't load. Reinstall any time " +
+                            "from Install extensions."
                     )
                 },
                 confirmButton = {
@@ -574,6 +590,9 @@ fun ManageSourcesScreen(
         Spacer(Modifier.height(12.dp))
         var filtersOpen by androidx.compose.runtime.remember {
             androidx.compose.runtime.mutableStateOf(false)
+        }
+        var removeTarget by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf<ManagedSourceRow?>(null)
         }
         Row(
             Modifier
@@ -785,6 +804,19 @@ fun ManageSourcesScreen(
                                     color = MaterialTheme.colorScheme
                                         .onSurfaceVariant
                                 )
+                                if (!row.extension.packageId
+                                        .startsWith("bundled.")
+                                ) {
+                                    TextButton(
+                                        onClick = { removeTarget = row }
+                                    ) {
+                                        Text(
+                                            "Uninstall",
+                                            color = MaterialTheme
+                                                .colorScheme.error
+                                        )
+                                    }
+                                }
                                 if (row.extension.needsRepair) {
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -819,6 +851,40 @@ fun ManageSourcesScreen(
                     }
                 }
             }
+        }
+        removeTarget?.let { target ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { removeTarget = null },
+                title = {
+                    Text(
+                        "Uninstall \u201c${target.extension.displayName}\u201d?"
+                    )
+                },
+                text = {
+                    Text(
+                        "Books already in your library stay safe, " +
+                            "but chapters that haven't downloaded " +
+                            "yet won't load. Reinstall any time " +
+                            "from Install extensions."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        removeTarget = null
+                        onRemoveSource(target.extension.id)
+                    }) {
+                        Text(
+                            "Uninstall",
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { removeTarget = null }) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
     }
 }

@@ -795,6 +795,24 @@ internal fun EditorialExploreContent(
                                 rotationIndex = indexInGroup,
                                 ratingBadge = ratingBadgeOf(ext),
                                 onDetails = { onOpenExtension(ext.id) },
+                                onToggleEnabled = {
+                                    viewModel.setSourceEnabled(
+                                        ext, !ext.enabled
+                                    )
+                                },
+                                onUninstall = if (
+                                    ext.packageId.startsWith("bundled.")
+                                ) {
+                                    null
+                                } else {
+                                    {
+                                        viewModel
+                                            .uninstallExtension(ext)
+                                    }
+                                },
+                                onCheckUpdates = {
+                                    viewModel.checkSourceUpdates(ext)
+                                },
                                 onUpdate = {
                                     state.updates[ext.packageId]?.let {
                                         viewModel.applyUpdate(it)
@@ -1003,6 +1021,9 @@ private fun EditorialSourceCard(
      * from the card's catalogue tap, wired like Nocturne's
      * per-row Details button. */
     onDetails: () -> Unit = {},
+    onToggleEnabled: () -> Unit = {},
+    onUninstall: (() -> Unit)? = null,
+    onCheckUpdates: () -> Unit = {},
     /** Patch B (gap 34): applies the pending extension update
      * (the caller resolves state.updates, as Nocturne's row
      * caller does). Rendered only when an update is pending. */
@@ -1017,7 +1038,7 @@ private fun EditorialSourceCard(
             app.xreader.data.extension.SourceHealthRecord.key(ext.id, it)
         ]
     }
-    val healthWord = record?.shortStateWord() ?: "Not checked yet"
+    val healthWord = record?.shortStateWord()
     val broken = ext.needsRepair || record?.state ==
         app.xreader.data.extension.SourceHealthState.BROKEN
     val languageLabel = ext.languages.split(",")
@@ -1040,11 +1061,21 @@ private fun EditorialSourceCard(
             !ext.enabled -> "Off" to scheme.onSurfaceVariant
             else -> null
         }
+    var menuOpen by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    var confirmUninstall by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    Box {
     Surface(
         color = scheme.surfaceContainerLow,
         shape = RoundedCornerShape(24.dp),
         shadowElevation = 2.dp,
-        modifier = modifier.clickable { onClick() }
+        modifier = modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = { menuOpen = true }
+        )
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(
@@ -1159,16 +1190,66 @@ private fun EditorialSourceCard(
             // Patch B (gaps 33/34): the row's own doors —
             // Update only while an extension update is pending,
             // Details always, both separate from the card tap.
-            Row(
-                Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (hasUpdate) {
-                    TextButton(onClick = onUpdate) { Text("Update") }
-                }
-                TextButton(onClick = onDetails) { Text("Details") }
+            if (hasUpdate) {
+                TextButton(onClick = onUpdate) { Text("Update") }
             }
         }
+    }
+    androidx.compose.material3.DropdownMenu(
+        expanded = menuOpen,
+        onDismissRequest = { menuOpen = false }
+    ) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text("Source details") },
+            onClick = { menuOpen = false; onDetails() }
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text(if (ext.enabled) "Disable" else "Enable") },
+            onClick = { menuOpen = false; onToggleEnabled() }
+        )
+        if (onUninstall != null) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Check updates") },
+                onClick = { menuOpen = false; onCheckUpdates() }
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = {
+                    Text("Uninstall", color = scheme.error)
+                },
+                onClick = {
+                    menuOpen = false
+                    confirmUninstall = true
+                }
+            )
+        }
+    }
+    if (confirmUninstall) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmUninstall = false },
+            title = {
+                Text("Uninstall \u201c${ext.displayName}\u201d?")
+            },
+            text = {
+                Text(
+                    "Books already in your library stay safe, " +
+                        "but chapters that haven't downloaded " +
+                        "yet won't load. Reinstall any time " +
+                        "from Install extensions."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUninstall = false
+                    onUninstall?.invoke()
+                }) { Text("Uninstall", color = scheme.error) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmUninstall = false }
+                ) { Text("Cancel") }
+            }
+        )
+    }
     }
 }
 

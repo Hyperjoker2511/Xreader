@@ -924,7 +924,24 @@ class KeiyoushiPlayerManager(
      * attempt never leaves a phantom "Downloading…" record. */
     suspend fun cancelInstall(packageName: String) {
         mutex.withLock {
-            val record = _records.value[packageName] ?: return
+            val record = _records.value[packageName]
+            if (record == null) {
+                // 1.9.3: a manga row with no player record
+                // (orphan/inbuilt-shaped) must still uninstall
+                // — never a silent no-op. Library books stay.
+                liveSources.keys.removeAll {
+                    it.startsWith("keiyoushi:$packageName:")
+                }
+                runCatching { store.keiyoushiExtFile(packageName).delete() }
+                runCatching {
+                    store.keiyoushiStagingFile(packageName).delete()
+                }
+                runCatching {
+                    extensionDao.getByPackageId(packageName)
+                        ?.let { extensionDao.delete(it) }
+                }
+                return
+            }
             if (record.status != KeiyoushiExtStatus.AWAITING_CONSENT &&
                 record.status != KeiyoushiExtStatus.DOWNLOADING &&
                 record.status != KeiyoushiExtStatus.VERIFYING

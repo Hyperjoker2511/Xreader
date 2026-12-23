@@ -51,6 +51,12 @@ internal object BundledFamilies {
                 body = "show=title&tempid=1&tbname=news&keyboard={query}"
             ),
             popular = cards,
+            // 1.9.3 candidate EmpireCMS lastupdate list
+            // (403 from probe egress; phone proof decides,
+            // Popular untouched).
+            latest = cards.copy(
+                url = "$base/list/all/all-lastupdate-0.html"
+            ),
             details = DetailsSpec(
                 title = "h1.novel-title",
                 author = "div.author [itemprop=author]",
@@ -246,9 +252,18 @@ internal object BundledFamilies {
                 link = "$searchTitle@href",
                 cover = coverSelector
             ),
-            // 1.9.2 honest tab: a Madara archive lists
-            // newest first — that is Latest, not Popular.
-            latest = catalogue,
+            // 1.9.3: Madara wp-manga sort — archive newest
+            // = Latest, ?m_orderby=views = Popular.
+            latest = catalogue.copy(
+                url = popularUrl +
+                    if (popularUrl.contains("?")) "&m_orderby=latest"
+                    else "?m_orderby=latest"
+            ),
+            popular = catalogue.copy(
+                url = popularUrl +
+                    if (popularUrl.contains("?")) "&m_orderby=views"
+                    else "?m_orderby=views"
+            ),
             details = DetailsSpec(
                 title = detailsTitle,
                 author = ".author-content a",

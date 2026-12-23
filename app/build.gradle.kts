@@ -60,8 +60,8 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 146
-        versionName = "1.9.2"
+        versionCode = 147
+        versionName = "1.9.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -182,7 +182,8 @@ android {
                         "**/Patch3PosterAndImportTest.class",
                         "**/MigrationTest.class",
                         "**/Fix191Test.class",
-                        "**/Fix192Test.class"
+                        "**/Fix192Test.class",
+                        "**/Fix193Test.class"
                     )
                 }
                 if (!project.hasProperty("liveSmoke")) {

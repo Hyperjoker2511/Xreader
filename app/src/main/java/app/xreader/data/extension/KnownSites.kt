@@ -283,9 +283,10 @@ object KnownSites {
             lang = "en",
             baseUrl = base,
             search = grid.copy(url = "$base/catalog/?search={query}&page={page}"),
-            // 1.9.2: catalogue default order is newest.
-            popular = null,
             latest = grid,
+            popular = grid.copy(
+                url = "$base/catalog/?sort=views&page={page}"
+            ),
             details = DetailsSpec(
                 title = "h1",
                 author = null,
@@ -532,7 +533,10 @@ object KnownSites {
                     "?keyWord={query}&pageNumber={page}&pageSize=20"
             ),
             popular = listing,
-            latest = null,
+            latest = listing.copy(
+                url = "$api/books?pageNumber={page}&pageSize=20&sort=latest",
+                jsonSortField = "updatedAt"
+            ),
             needsRendering = false,
             renderWaitSelector = null,
             details = DetailsSpec(

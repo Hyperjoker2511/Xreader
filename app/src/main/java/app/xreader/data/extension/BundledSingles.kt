@@ -48,8 +48,11 @@ internal object BundledSingles {
             search = listing.copy(
                 url = "https://chikari.moe/api/novels/search?q={query}&limit=20"
             ),
-            // 1.9.2: q=a search order is not Popular.
             latest = listing,
+            popular = listing.copy(
+                url = "https://chikari.moe/api/novels/search?q=a&limit=50&sort=popular",
+                jsonSortField = "views"
+            ),
             details = DetailsSpec(
                 // The book "page" is the API's metadata document;
                 // its DOM is the payload text, so details ride
@@ -269,6 +272,10 @@ internal object BundledSingles {
                 url = "https://api.novelbuddy.me/titles/search?q={query}&page=1&limit=24"
             ),
             popular = listing,
+            // 1.9.3 proven live: sort_by=latest differs.
+            latest = listing.copy(
+                url = "https://api.novelbuddy.me/titles/search?query=&status=all&sort_by=latest&page={page}&limit=24"
+            ),
             details = DetailsSpec(
                 title = "h1",
                 author = "a[href*='/authors/']",
@@ -435,6 +442,10 @@ internal object BundledSingles {
             // a query no longer returns every novel.
             search = listing.copy(localFilter = true),
             popular = listing,
+            latest = listing.copy(
+                url = "https://wntl.net/api/novels?sort=latest",
+                jsonSortField = "updated_at"
+            ),
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
@@ -533,9 +544,12 @@ internal object BundledSingles {
             search = cards.copy(
                 url = "https://www.scribblehub.com/series-finder/?sf=1&sh={query}"
             ),
-            // 1.9.1 honest tab: latest-series IS Latest,
-            // it was labelled Popular. No fake Popular.
             latest = cards,
+            // 1.9.3: series ranking = Popular (same card
+            // shape; phone proof decides).
+            popular = cards.copy(
+                url = "https://www.scribblehub.com/series-ranking/"
+            ),
             details = DetailsSpec(
                 title = ".fic_title",
                 author = ".auth_name_fic",
@@ -581,8 +595,11 @@ internal object BundledSingles {
             search = cards.copy(
                 url = "https://mtlnovel.me/search/?keyword={query}"
             ),
-            // 1.9.2: /list/ is newest-first, not Popular.
             latest = cards,
+            // 1.9.3 candidate: popularity sort on same list.
+            popular = cards.copy(
+                url = "https://mtlnovel.me/list/?sort=popular&page={page}"
+            ),
             details = DetailsSpec(
                 title = "h5.m-card-header",
                 description = "div.m-card.text-break",
@@ -719,7 +736,13 @@ internal object BundledSingles {
             cover = "img@src"
         ),
         extraDomains = listOf("my.faqwiki.xyz"),
-        // 1.9.2: the home list is newest posts.
+        popular = ListSpec(
+            url = "https://faqwiki.xyz/?orderby=comment_count&order=desc",
+            results = "div.plt-page-item, article.hitmag-post",
+            title = "h3.plt-title a, h3.entry-title a",
+            link = "h3.plt-title a@href, h3.entry-title a@href",
+            cover = "img@src"
+        ),
         latest = ListSpec(
             url = "https://faqwiki.xyz/",
             results = "div.plt-page-item",
@@ -764,8 +787,11 @@ internal object BundledSingles {
             search = listing.copy(
                 url = "https://www.scrollerspub.com/api/novels?search={query}&offset=0&limit=24"
             ),
-            // 1.9.2: API default order is newest.
             latest = listing,
+            popular = listing.copy(
+                url = "https://www.scrollerspub.com/api/novels?search=&offset=0&limit=24&sort=popular",
+                jsonSortField = "views"
+            ),
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
@@ -818,8 +844,14 @@ internal object BundledSingles {
                 jsonPath = "data",
                 jsonCoverTemplate = "https://readhive.org{value}"
             ),
-            popular = ListSpec(
+            // 1.9.3: home order is newest additions.
+            latest = ListSpec(
                 url = "https://readhive.org/",
+                results = "div.swiper-slide.w-32",
+                title = "h6", link = "a@href", cover = "img@src"
+            ),
+            popular = ListSpec(
+                url = "https://readhive.org/?sort=popular",
                 results = "div.swiper-slide.w-32",
                 title = "h6", link = "a@href", cover = "img@src"
             ),
@@ -865,6 +897,10 @@ internal object BundledSingles {
                 url = "https://wuxia.click/search/{query}"
             ),
             popular = cards,
+            // 1.9.3 proven live: browse?sort=latest differs.
+            latest = cards.copy(
+                url = "https://wuxia.click/browse?sort=latest"
+            ),
             details = DetailsSpec(
                 title = "h1",
                 chapters = ChapterListSpec(
@@ -890,7 +926,7 @@ internal object BundledSingles {
      * inline chapter-group list, text in section#chapter-content. */
     fun asiaNovel(id: String, name: String): DeclarativeConfig {
         val cards = ListSpec(
-            url = "https://www.asianovel.net/stories/",
+            url = "https://www.asianovel.net/stories/?order=desc&orderby=comment_count",
             results = "li.card._story",
             title = ".card__title a",
             link = ".card__title a@href",
@@ -900,10 +936,16 @@ internal object BundledSingles {
             id = id,
             name = name,
             baseUrl = "https://www.asianovel.net",
+            // 1.9.3: site now Cloudflare-challenges plain
+            // fetch (403 probe) — render road like Empire.
+            needsRendering = true,
             search = cards.copy(
                 url = "https://www.asianovel.net/?s={query}&post_type=fcn_story"
             ),
             popular = cards,
+            latest = cards.copy(
+                url = "https://www.asianovel.net/stories/?order=desc&orderby=modified"
+            ),
             details = DetailsSpec(
                 title = "h1",
                 author = ".author",
@@ -1020,6 +1062,12 @@ internal object BundledSingles {
                 url = "https://noveli.to/api/novels/search?q={query}&limit=20"
             ),
             popular = listing,
+            // 1.9.3: server ignores sort, payload carries
+            // updated_at — client-sort newest first.
+            latest = listing.copy(
+                url = "https://noveli.to/api/novels?page={page}&sort=latest",
+                jsonSortField = "updated_at"
+            ),
             details = DetailsSpec(
                 // The web book page is an app shell; the honest
                 // metadata rides the catalogue row, and the
@@ -1094,6 +1142,13 @@ internal object BundledSingles {
             title = ".novel_h",
             link = "a.read_button@href"
         ),
+        // 1.9.3 documented: order=new = newly updated.
+        latest = ListSpec(
+            url = "https://yomou.syosetu.com/search.php?search_type=novel&order=new",
+            results = "div.smpnovel_list",
+            title = ".novel_h",
+            link = "a.read_button@href"
+        ),
         popular = ListSpec(
             url = "https://yomou.syosetu.com/rank/list/type/daily_total/",
             results = ".p-ranklist-item",
@@ -1155,8 +1210,11 @@ internal object BundledSingles {
                 url = "https://api.wetriedtls.com/series/search?q={query}&limit=20",
                 jsonPath = "data"
             ),
-            // 1.9.2: the one list is newest-first.
             latest = listing,
+            popular = listing.copy(
+                url = "https://api.wetriedtls.com/series/all?sort=popular",
+                jsonSortField = "views"
+            ),
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
@@ -1248,15 +1306,11 @@ internal object BundledSingles {
                 cover = "img@data-src || img@src"
             ),
             popular = cards,
-            latest = ListSpec(
-                url = "$base/latest-release-novels?page={page}",
-                results = "ul.novel-list li.novel-item, " +
-                    ".rank-list li, li.novel-item, " +
-                    ".novel-list .novel-item",
-                title = "a@title || .novel-title a@text || " +
-                    "h4 a@text || a@text",
-                link = "a@href",
-                cover = "img@data-src || img@src"
+            // 1.9.3: card-shaped Latest (sort-latest-release,
+            // same cards+posters as Popular; donor-proven,
+            // live blocked here — phone proof decides).
+            latest = cards.copy(
+                url = "$base/genre-all/sort-latest-release/status-all/all-novel?page={page}"
             ),
             details = DetailsSpec(
                 title = "div.main-head h1.novel-title",
@@ -1344,6 +1398,18 @@ internal object BundledSingles {
                 jsonCoverTemplate =
                     "https://supernovanovels.com{value}",
                 jsonPath = "data.series",
+                jsonLinkTemplate = "/series/{value}"
+            ),
+            // 1.9.3 proven: www sort=updated differs.
+            latest = ListSpec(
+                url = "https://www.supernovanovels.com/series?sort=updated&order=desc",
+                results = "",
+                title = "title",
+                link = "slug",
+                cover = "cover.url",
+                jsonCoverTemplate =
+                    "https://supernovanovels.com{value}",
+                jsonPath = "props.seriesList.data",
                 jsonLinkTemplate = "/series/{value}"
             ),
             popular = ListSpec(
@@ -1564,11 +1630,19 @@ internal object BundledSingles {
             // banner in the cover slot — a resolved cover URL
             // carrying this path is site chrome, not a cover,
             // and is treated as no cover at ingestion.
-            coverDenyPatterns = listOf("lnt-membership"),
+            coverDenyPatterns = listOf("lnt-membership", "lnt-banner-wordmark"),
             search = cards.copy(
                 url = "https://lightnovelstranslations.com/browse/?field-search={query}"
             ),
-            popular = cards,
+            // 1.9.3 proven live: most-liked = Popular with
+            // real covers; most-recent = Latest (newest
+            // additions often have no cover yet — site truth).
+            popular = cards.copy(
+                url = "https://lightnovelstranslations.com/browse/?sortby=most-liked&paged={page}"
+            ),
+            latest = cards.copy(
+                url = "https://lightnovelstranslations.com/browse/?sortby=most-recent&paged={page}"
+            ),
             details = DetailsSpec(
                 description = "meta[name=description]@content",
                 // v1.5.3 (finding #4): the book page's own
@@ -1694,13 +1768,13 @@ internal object BundledSingles {
             name = name,
             baseUrl = "https://thenovel.net",
             popular = grid,
+            // 1.9.3 proven live: cover img is SIBLING of
+            // title anchor — row is the result, not anchor.
             latest = ListSpec(
                 url = "https://thenovel.net/updates",
-                results = "a.font-bold[href^='/novel/']",
-                title = "@title",
-                link = "@href",
-                // 1.9.2: cover when the row carries one;
-                // placeholder otherwise (never invented).
+                results = "div.group:has(a.font-bold[href^='/novel/'])",
+                title = "a.font-bold@title",
+                link = "a.font-bold@href",
                 cover = "img@src"
             ),
             search = grid.copy(
@@ -1761,10 +1835,10 @@ internal object BundledSingles {
     fun empireNovel(id: String, name: String): DeclarativeConfig {
         val grid = ListSpec(
             url = "https://www.empirenovel.com/novels-list?page={page}",
-            results = "div.row div.col",
+            results = ".novellist_item, div.row div.col",
             title = "h2.fs-6.fw-bold",
             link = "a[href*='/novel/']@href",
-            cover = "img.lazyload@data-src",
+            cover = "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src",
             nextPage = "ul.pagination a.page-link"
         )
         return DeclarativeConfig(
@@ -1774,11 +1848,11 @@ internal object BundledSingles {
             needsRendering = true,
             popular = grid,
             latest = ListSpec(
-                url = "https://www.empirenovel.com/",
-                results = "div.col_home",
+                url = "https://www.empirenovel.com/?page={page}",
+                results = ".home_release .col_home, div.col_home",
                 title = "h4 a[href*='/novel/']",
                 link = "a[href*='/novel/']@href",
-                cover = "img.lazyload@data-src"
+                cover = "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src"
             ),
             search = grid.copy(
                 url = "https://www.empirenovel.com/novels-list?search={query}&page={page}"

@@ -1089,6 +1089,17 @@ fun SourcesScreen(
                             state.updates[ext.packageId]?.let {
                                 viewModel.applyUpdate(it)
                             }
+                        },
+                        onToggleEnabled = { ext ->
+                            viewModel.setSourceEnabled(
+                                ext, !ext.enabled
+                            )
+                        },
+                        onUninstall = { ext ->
+                            viewModel.uninstallExtension(ext)
+                        },
+                        onCheckUpdates = { ext ->
+                            viewModel.checkSourceUpdates(ext)
                         }
                     )
                 }
@@ -1104,6 +1115,15 @@ fun SourcesScreen(
                         state.updates[ext.packageId]?.let {
                             viewModel.applyUpdate(it)
                         }
+                    },
+                    onToggleEnabled = { ext ->
+                        viewModel.setSourceEnabled(ext, !ext.enabled)
+                    },
+                    onUninstall = { ext ->
+                        viewModel.uninstallExtension(ext)
+                    },
+                    onCheckUpdates = { ext ->
+                        viewModel.checkSourceUpdates(ext)
                     }
                 )
             }
@@ -1201,6 +1221,9 @@ internal fun SourceRow(
     onOpen: () -> Unit,
     onDetails: () -> Unit,
     onUpdate: () -> Unit,
+    onToggleEnabled: () -> Unit = {},
+    onUninstall: (() -> Unit)? = null,
+    onCheckUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** Code 120 completion: the M3 density knob — a tighter
      * row padding at Compact. False (the default, and always
@@ -1226,10 +1249,14 @@ internal fun SourceRow(
     // row's only chip.
     val languageLabel = ext.languages.split(",").firstOrNull()?.uppercase()
         ?.takeIf { it.isNotBlank() }
-    val healthWord = healthRecord?.shortStateWord() ?: "Not checked yet"
+    val healthWord = healthRecord?.shortStateWord()
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmUninstall by remember { mutableStateOf(false) }
+    Box {
     GlassCard(
         modifier = modifier,
         onClick = if (canOpen) onOpen else onDetails,
+        onLongClick = { menuOpen = true },
         bouncePress = true,
         contentPadding = PaddingValues(
             horizontal = 14.dp,
@@ -1298,8 +1325,76 @@ internal fun SourceRow(
             if (hasUpdate) {
                 TextButton(onClick = onUpdate) { Text("Update") }
             }
-            TextButton(onClick = onDetails) { Text("Details") }
         }
+    }
+    // 1.9.3: long-press options. Manga/installed: Uninstall,
+    // Disable/Enable, Source details, Check updates. Novel
+    // built-ins (onUninstall null): details + disable only.
+    androidx.compose.material3.DropdownMenu(
+        expanded = menuOpen,
+        onDismissRequest = { menuOpen = false }
+    ) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = { Text("Source details") },
+            onClick = { menuOpen = false; onDetails() }
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = {
+                Text(if (ext.enabled) "Disable" else "Enable")
+            },
+            onClick = { menuOpen = false; onToggleEnabled() }
+        )
+        if (onUninstall != null) {
+            androidx.compose.material3.DropdownMenuItem(
+                text = { Text("Check updates") },
+                onClick = { menuOpen = false; onCheckUpdates() }
+            )
+            androidx.compose.material3.DropdownMenuItem(
+                text = {
+                    Text(
+                        "Uninstall",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                },
+                onClick = {
+                    menuOpen = false
+                    confirmUninstall = true
+                }
+            )
+        }
+    }
+    if (confirmUninstall) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmUninstall = false },
+            title = {
+                Text("Uninstall \u201c${ext.displayName}\u201d?")
+            },
+            text = {
+                Text(
+                    "Books already in your library stay safe, " +
+                        "but chapters that haven't downloaded " +
+                        "yet won't load. Reinstall any time " +
+                        "from Install extensions."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUninstall = false
+                    onUninstall?.invoke()
+                }) {
+                    Text(
+                        "Uninstall",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmUninstall = false }
+                ) { Text("Cancel") }
+            }
+        )
+    }
     }
 }
 
@@ -1453,7 +1548,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope
     compact: Boolean,
     onOpenSource: (Long, String) -> Unit,
     onOpenExtension: (Long) -> Unit,
-    onUpdateFor: (InstalledExtension) -> Unit
+    onUpdateFor: (InstalledExtension) -> Unit,
+    onToggleEnabled: (InstalledExtension) -> Unit = {},
+    onUninstall: (InstalledExtension) -> Unit = {},
+    onCheckUpdates: (InstalledExtension) -> Unit = {}
 ) {
     items(exts, key = { "ext-${it.id}" }) { ext ->
         val firstSource = ext.sourceIds.split(",")
@@ -1505,6 +1603,15 @@ private fun androidx.compose.foundation.lazy.LazyListScope
             },
             onDetails = { onOpenExtension(ext.id) },
             onUpdate = { onUpdateFor(ext) },
+            onToggleEnabled = { onToggleEnabled(ext) },
+            onUninstall = if (
+                ext.packageId.startsWith("bundled.")
+            ) {
+                null
+            } else {
+                { onUninstall(ext) }
+            },
+            onCheckUpdates = { onCheckUpdates(ext) },
                         compact = compact
         )
     }

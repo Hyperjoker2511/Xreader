@@ -11,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -128,9 +130,11 @@ fun Modifier.frostedGlass(
  * Material path below serves SOLID, byte-identical.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun GlassCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     bouncePress: Boolean = false,
     content: @Composable () -> Unit
@@ -175,10 +179,21 @@ fun GlassCard(
                     if (bouncePress) Modifier.pressBounce(interaction)
                     else Modifier.pressSquish(interaction)
                 )
-                .clickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    onClick = onClick
+                .then(
+                    if (onLongClick != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            onClick = onClick,
+                            onLongClick = onLongClick
+                        )
+                    } else {
+                        Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            onClick = onClick
+                        )
+                    }
                 )
         }
         LiquidGlassSurface(
@@ -226,6 +241,24 @@ fun GlassCard(
     if (onClick == null) {
         Surface(
             modifier = effectModifier,
+            shape = shape,
+            color = surfaceColor,
+            border = border,
+            shadowElevation = glass.cardElevation
+        ) {
+            Column(Modifier.padding(contentPadding)) { content() }
+        }
+    } else if (onLongClick != null) {
+        Surface(
+            modifier = effectModifier.then(
+                if (bouncePress) Modifier.pressBounce(interaction)
+                else Modifier.pressSquish(interaction)
+            ).combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
             shape = shape,
             color = surfaceColor,
             border = border,

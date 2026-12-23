@@ -25,8 +25,8 @@ class Fix192Test {
         BundledDefaults.configs().first { it.id == "bundled-$id" }
 
     @Test
-    fun `epoch 9 and no identical popular latest`() {
-        assertEquals(9, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+    fun `epoch 10 and no identical popular latest`() {
+        assertEquals(10, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
         for (c in BundledDefaults.configs()) {
             if (c.popular != null && c.latest != null) {
                 assertTrue(c.id, c.popular!!.url != c.latest!!.url)
@@ -62,7 +62,8 @@ class Fix192Test {
 
     @Test
     fun `honest relabels`() {
-        // Madara archives + home/default lists are Latest.
+        // 1.9.3: these gained real Popular routes beside
+        // Latest — both tabs, different URLs.
         for (id in listOf(
             "sonicmtl", "hiraethtranslation", "wordrain69",
             "ranovel", "chikari", "mtlnovel", "faqwiki",
@@ -70,8 +71,12 @@ class Fix192Test {
             "scribblehub", "libread"
         )) {
             val c = config(id)
-            assertNull("$id popular", c.popular)
+            assertTrue("$id popular", c.popular != null)
             assertTrue("$id latest", c.latest != null)
+            assertTrue(
+                "$id urls differ",
+                c.popular!!.url != c.latest!!.url
+            )
         }
     }
 
@@ -125,9 +130,9 @@ class Fix192Test {
             config("wuxiaclick").coverUrlRewrites
                 .any { it.pattern.contains("240") }
         )
-        assertEquals(
-            listOf("lnt-membership"),
+        assertTrue(
             config("lnt").coverDenyPatterns
+                .contains("lnt-membership")
         )
         assertTrue(
             config("brightnovel").popular!!.jsonCoverTemplate!!

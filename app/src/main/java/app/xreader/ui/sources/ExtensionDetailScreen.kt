@@ -193,6 +193,33 @@ fun ExtensionDetailScreen(
                         }
                     )
                 }
+                // 1.9.3: Uninstall at the TOP, visible — manga
+                // (Keiyoushi) and other installed sources; novel
+                // built-ins stay (disable switch below).
+                if (!ext.packageId.startsWith("bundled.")) {
+                    item(key = "m3ext-uninstall-top") {
+                        Column(
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { showUninstallConfirm = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = androidx.compose.material3
+                                    .ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme
+                                            .colorScheme.error
+                                    )
+                            ) { Text("Uninstall") }
+                            Text(
+                                "Library books stay safe. Reinstall " +
+                                    "any time from Install extensions.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 // Patch B (gap 42): the Kind + Fingerprint value
                 // rows Nocturne's identity card carries.
                 item(key = "m3ext-kind") {
@@ -1202,19 +1229,6 @@ fun ExtensionDetailScreen(
                         }
                     }
                 }
-                item(key = "m3ext-remove") {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                "Remove source",
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        },
-                        modifier = Modifier.clickable {
-                            showUninstallConfirm = true
-                        }
-                    )
-                }
             }
         }
         if (repairConfirm) {
@@ -1278,9 +1292,10 @@ fun ExtensionDetailScreen(
                 },
                 text = {
                     Text(
-                        "Books already in your library stay, but " +
-                            "chapters that haven't downloaded yet " +
-                            "won't be able to load."
+                        "Books already in your library stay safe, " +
+                            "but chapters that haven't downloaded " +
+                            "yet won't load. You can reinstall " +
+                            "from Install extensions."
                     )
                 },
                 confirmButton = {
@@ -1357,6 +1372,24 @@ fun ExtensionDetailScreen(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 1.9.3: Uninstall at the TOP, visible (manga /
+            // installed sources; novel built-ins stay).
+            if (!ext.packageId.startsWith("bundled.")) {
+                GlassCard {
+                    TextButton(
+                        onClick = { showUninstallConfirm = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Uninstall", color = errorTextColor())
+                    }
+                    Text(
+                        "Library books stay safe. Reinstall any " +
+                            "time from Install extensions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             // ── v1.3.2 (items 77/84): an off source says so, and
             // why, with the way back on the same card. Xreader
             // never switches a source off by itself (the v1.3.1
@@ -2363,13 +2396,6 @@ fun ExtensionDetailScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
-            // ── danger ──────────────────────────────────────────────
-            TextButton(
-                onClick = { showUninstallConfirm = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Uninstall this source", color = errorTextColor())
-            }
             // v1.1.0: 88dp bottom clearance — clears the
             // floating dock AND the phone's dead bottom strip.
             Spacer(Modifier.height(bottomContentPadding(LocalUiMetrics.current, dockVisible = false)))
@@ -2428,7 +2454,7 @@ fun ExtensionDetailScreen(
             onDismissRequest = { showUninstallConfirm = false },
             title = { Text("Uninstall “${ext?.displayName ?: "this source"}”?") },
             text = {
-                Text("Books already in your library stay, but chapters that haven't downloaded yet won't be able to load.")
+                Text("Books already in your library stay safe, but chapters that haven't downloaded yet won't load. You can reinstall from Install extensions.")
             },
             confirmButton = {
                 TextButton(onClick = {

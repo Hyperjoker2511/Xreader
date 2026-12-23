@@ -1926,6 +1926,30 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
      * rows route to the player's own cascade (K3) — the
      * generic path would leave the player record, the APK
      * and the live sources behind. */
+    /** 1.9.3 long-press menu: disable/enable one source.
+     * Library books stay safe either way. */
+    fun setSourceEnabled(ext: InstalledExtension, enabled: Boolean) {
+        viewModelScope.launch {
+            manager.setEnabled(ext, enabled)
+            say(
+                if (enabled) "\u201c${ext.displayName}\u201d enabled"
+                else "\u201c${ext.displayName}\u201d disabled"
+            )
+        }
+    }
+
+    /** 1.9.3 long-press menu: check updates for one source
+     * (manga shelf check for Keiyoushi, repo check else). */
+    fun checkSourceUpdates(ext: InstalledExtension) {
+        if (ext.kind ==
+            app.xreader.data.db.ExtensionKind.KEIYOUSHI
+        ) {
+            checkKeiyoushiUpdates()
+        } else {
+            refreshAll()
+        }
+    }
+
     fun uninstallExtension(ext: InstalledExtension) {
         if (ext.kind ==
             app.xreader.data.db.ExtensionKind.KEIYOUSHI
