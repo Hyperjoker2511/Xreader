@@ -378,6 +378,13 @@ class DeclarativeSource(
         return fetchListing(spec, "", page)
     }
 
+    /** 1.9.2: the source's first REAL list — Popular
+     * when it has one, else Latest. Drives, sample
+     * picking and shape judging use this instead of
+     * assuming Popular exists. */
+    fun firstList(page: Int): SourceBookPage =
+        if (supportsPopular) popular(page) else latest(page)
+
     /** v1.0.2 (R24): the signed-in account's bookshelf page. Runs
      * through the same session-aware HTTP context as every other
      * call, so the user's assisted-login session applies. */

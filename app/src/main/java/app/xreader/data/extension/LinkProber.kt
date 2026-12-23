@@ -939,7 +939,7 @@ class LinkProber(
                 } else {
                     runCatching {
                         DeclarativeSource(laneConfig, laneDriveContext)
-                            .popular(1).books.firstOrNull()?.id
+                            .firstList(1).books.firstOrNull()?.id
                     }.getOrNull()
                 }
                 // v1.3.0 (E4) light proof, shared by both of
@@ -1154,7 +1154,7 @@ class LinkProber(
                 val apiContext = probeContext(apiStack.fetcher, host)
                 val apiSource = DeclarativeSource(apiConfig, apiContext)
                 val firstBook = runCatching {
-                    apiSource.popular(1).books.firstOrNull()
+                    apiSource.firstList(1).books.firstOrNull()
                 }.getOrNull()
                 if (firstBook != null) {
                     val directDrive = testDriveScored(
@@ -2839,7 +2839,7 @@ class LinkProber(
         val stack = configDriveStack(host, config)
         val context = probeContext(stack.fetcher, host)
         val source = DeclarativeSource(config, context)
-        val first = runCatching { source.popular(1).books.firstOrNull() }
+        val first = runCatching { source.firstList(1).books.firstOrNull() }
             .getOrNull()
             ?: return AppResult.Err(
                 AppError.BadFile(
@@ -2887,7 +2887,7 @@ class LinkProber(
             val source = DeclarativeSource(
                 config, probeContext(stack.fetcher, host)
             )
-            val books = runCatching { source.popular(1).books }
+            val books = runCatching { source.firstList(1).books }
                 .getOrDefault(emptyList())
                 .take(MAX_SAMPLE_BOOKS)
             var firstWithChapters: String? = null
@@ -3002,7 +3002,7 @@ class LinkProber(
         if (config.popular == null && config.latest == null) {
             return SemanticShape(ListShapeVerdict.CLEAN)
         }
-        val books = runCatching { source.popular(1).books }
+        val books = runCatching { source.firstList(1).books }
             .getOrDefault(emptyList())
             .take(LIST_SHAPE_SAMPLE)
         val titles = books.map { it.title }
@@ -3226,7 +3226,7 @@ class LinkProber(
             }.getOrDefault(emptySet())
             val catalogueIds = if (config.popular != null || config.latest != null) {
                 runCatching {
-                    source.popular(1).books.map { it.id }.toSet()
+                    source.firstList(1).books.map { it.id }.toSet()
                 }.getOrNull()
             } else {
                 null

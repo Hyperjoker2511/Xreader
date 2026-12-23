@@ -199,8 +199,15 @@ class V111LiveChatFixTest {
     }
 
     @Test
-    fun `live latest shows books only - never the chat rail`() {
-        val page = liveSource().latest(1)
+    fun `live has no fake latest - one list only`() {
+        // 1.9.2: a link-added source has ONE list; its
+        // Popular shows books only (never the chat rail)
+        // and Latest honestly does not exist.
+        val source = liveSource()
+        assertTrue(source.supportsPopular)
+        assertFalse(source.supportsLatest)
+        assertTrue(runCatching { source.latest(1) }.isFailure)
+        val page = source.popular(1)
         assertTrue(page.books.isNotEmpty())
         assertTrue(page.books.none { it.title in USERNAMES })
         assertTrue(page.books.all { it.title in BOOK_TITLES })

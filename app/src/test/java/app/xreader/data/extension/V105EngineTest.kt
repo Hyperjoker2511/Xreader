@@ -174,8 +174,8 @@ class V105EngineTest {
             "https://novelight.net/catalog/?search={query}&page={page}",
             config.search!!.url
         )
-        assertEquals(".manga-grid-list a.item", config.popular!!.results)
-        assertEquals(".poster img@src", config.popular!!.cover)
+        assertEquals(".manga-grid-list a.item", config.latest!!.results)
+        assertEquals(".poster img@src", config.latest!!.cover)
         assertEquals(".chapters a.chapter", config.details.chapters.list)
         assertEquals(".title@text", config.details.chapters.name)
         assertTrue(config.details.chapters.reverse)

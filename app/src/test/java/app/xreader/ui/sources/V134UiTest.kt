@@ -101,7 +101,7 @@ class V134UiTest {
                 need = need, isSearch = false
             )
             assertTrue(message.contains("Nothing came back"))
-            assertTrue(message.contains("may be asking"))
+            assertFalse(message.contains("sign", ignoreCase = true))
             assertFalse(message.contains("likely"))
             assertFalse(
                 message.lowercase().contains("wall")

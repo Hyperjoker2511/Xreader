@@ -323,7 +323,7 @@ class V153Ws3ConfigInstallTest {
     fun `lnt declares the banner deny pattern and details cover`() {
         val config = bundled("bundled-lnt")
         assertEquals(
-            listOf("/plugins/lnt-membership/"),
+            listOf("lnt-membership"),
             config.coverDenyPatterns
         )
         assertEquals(

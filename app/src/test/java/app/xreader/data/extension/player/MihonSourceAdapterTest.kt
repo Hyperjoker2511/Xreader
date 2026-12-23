@@ -39,6 +39,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -156,10 +157,13 @@ class MihonSourceAdapterTest {
     }
 
     @Test
-    fun latestFallsBackToPopularWhenTheSourceHasNone() {
+    fun latestThrowsWhenTheSourceHasNone() {
+        // 1.9.2 honest tabs: no fake Latest twin.
         source.latestSupported = false
-        adapter.latest(1)
-        assertEquals(1, source.popularCalls)
+        assertFalse(adapter.supportsLatest)
+        val failure = runCatching { adapter.latest(1) }
+        assertTrue(failure.isFailure)
+        assertEquals(0, source.popularCalls)
         assertEquals(0, source.latestCalls)
     }
 

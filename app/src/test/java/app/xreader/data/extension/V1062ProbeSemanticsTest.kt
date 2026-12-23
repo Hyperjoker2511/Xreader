@@ -276,7 +276,7 @@ class V1062ProbeSemanticsTest {
             entry, "link-x", "Novelight", "https://novelight.net"
         )!!
         val stale = current.copy(
-            popular = current.popular!!.copy(
+            latest = current.latest!!.copy(
                 url = "https://novelight.net/catalog/"
             ),
             details = current.details.copy(
