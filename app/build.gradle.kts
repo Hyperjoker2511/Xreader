@@ -1,5 +1,29 @@
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import org.gradle.api.internal.GradleInternal
+import org.gradle.api.logging.LogLevel
+import org.gradle.internal.logging.LoggingManagerInternal
+import org.gradle.internal.logging.events.LogEvent
+
+// Gate visibility (2026-12-23): capture ERROR log events
+// (Kotlin compiler errors among them) so buildFinished can
+// re-print them as CI annotations, readable without log auth.
+val capturedErrors = mutableListOf<String>()
+runCatching {
+    val loggingManager = (gradle as GradleInternal).services
+        .get(LoggingManagerInternal::class.java)
+    loggingManager.addOutputEventListener { event ->
+        if (event is LogEvent &&
+            event.logLevel == LogLevel.ERROR
+        ) {
+            synchronized(capturedErrors) {
+                if (capturedErrors.size < 60) {
+                    capturedErrors.add(event.message)
+                }
+            }
+        }
+    }
+}
 
 plugins {
     alias(libs.plugins.android.application)
@@ -389,6 +413,22 @@ gradle.buildFinished {
                 "::warning title=kotlin::no daemon error " +
                     "lines found in ${logs.size} logs"
             )
+        }
+        synchronized(capturedErrors) {
+            for (line in capturedErrors.take(15)) {
+                println(
+                    "::error title=captured::" + line
+                        .replace("%", "%25")
+                        .replace("\r", "%0D")
+                        .replace("\n", "%0A").take(900)
+                )
+            }
+            if (capturedErrors.isEmpty()) {
+                println(
+                    "::warning title=captured::no error " +
+                        "log events captured"
+                )
+            }
         }
     }
 }
