@@ -31,6 +31,16 @@ class FakeReadingSessionDao : ReadingSessionDao {
     override fun observeForBook(bookId: Long): Flow<List<ReadingSession>> =
         sessions.map { list -> list.filter { it.bookId == bookId } }
 
+    override fun observeRealSince(
+        since: Long
+    ): Flow<List<ReadingSession>> = sessions.map { list ->
+        list.filter {
+            it.endedAt >= since &&
+                (it.activeMinutes > 0 || it.wordsRead > 0 ||
+                    it.chaptersFinished > 0)
+        }
+    }
+
     override suspend fun recent(limit: Int): List<ReadingSession> =
         sessions.value.sortedByDescending { it.startedAt }.take(limit)
 
