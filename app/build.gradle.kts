@@ -356,6 +356,38 @@ gradle.buildFinished {
                 .replace("%", "%25").replace("\r", "%0D")
                 .replace("\n", "%0A").take(900)
         )
+        // The Kotlin compiler's own error lines live in the
+        // daemon log; surface them the same way.
+        val daemonDir = File(
+            System.getProperty("user.home"), ".kotlin/daemon"
+        )
+        val logs = daemonDir.listFiles()
+            ?.filter { it.name.endsWith(".log") }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
+        var shown = 0
+        for (log in logs.take(2)) {
+            for (line in log.readLines()) {
+                if (shown >= 15) break
+                if (line.contains("error:") &&
+                    line.contains(".kt")
+                ) {
+                    println(
+                        "::error title=kotlin::" + line
+                            .replace("%", "%25")
+                            .replace("\r", "%0D")
+                            .replace("\n", "%0A").take(900)
+                    )
+                    shown++
+                }
+            }
+        }
+        if (shown == 0) {
+            println(
+                "::warning title=kotlin::no daemon error " +
+                    "lines found in ${logs.size} logs"
+            )
+        }
     }
 }
 
