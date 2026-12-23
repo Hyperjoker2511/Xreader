@@ -35,7 +35,7 @@ class FakeReadingSessionDao : ReadingSessionDao {
         since: Long
     ): Flow<List<ReadingSession>> = sessions.map { list ->
         list.filter {
-            it.endedAt >= since &&
+            (it.endedAt ?: 0L) >= since &&
                 (it.activeMinutes > 0 || it.wordsRead > 0 ||
                     it.chaptersFinished > 0)
         }
