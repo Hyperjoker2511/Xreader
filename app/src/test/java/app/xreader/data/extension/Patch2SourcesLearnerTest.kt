@@ -65,7 +65,7 @@ class Patch2SourcesLearnerTest {
         assertFalse("wtr-lab" in ids)
         assertFalse("novelarrow" in ids)
         assertEquals(ids.size, ids.distinct().size)
-        assertEquals(9, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(10, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
     }
 
     @Test

@@ -67,7 +67,7 @@ class Fix192Test {
         for (id in listOf(
             "sonicmtl", "hiraethtranslation", "wordrain69",
             "ranovel", "chikari", "mtlnovel", "faqwiki",
-            "scrollerspub", "wetriedtls", "novelight",
+            "scrollerspub", "wetriedtls",
             "scribblehub", "libread"
         )) {
             val c = config(id)

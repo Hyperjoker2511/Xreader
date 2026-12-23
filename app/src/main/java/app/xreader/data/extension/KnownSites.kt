@@ -283,10 +283,10 @@ object KnownSites {
             lang = "en",
             baseUrl = base,
             search = grid.copy(url = "$base/catalog/?search={query}&page={page}"),
+            // Catalogue default is newest; no proven
+            // Popular sort (candidate broke drive fixtures).
+            popular = null,
             latest = grid,
-            popular = grid.copy(
-                url = "$base/catalog/?sort=views&page={page}"
-            ),
             details = DetailsSpec(
                 title = "h1",
                 author = null,
