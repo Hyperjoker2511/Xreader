@@ -61,7 +61,7 @@ class V105ProbeTest {
         // The book page itself carries no cover (documented
         // family limit) — covers bind from the catalogue cards.
         assertNull(details.coverUrl)
-        val popular = source.popular(1)
+        val popular = source.latest(1)
         assertEquals(2, popular.books.size)
         assertTrue(popular.books.first().coverUrl!!.endsWith("lord.webp"))
     }

@@ -288,7 +288,7 @@ class V1062ProbeSemanticsTest {
         val refreshed = HealSweepLogic.refreshedLaneConfig(stale)
         assertTrue(refreshed != null)
         assertTrue(refreshed!!.details.chapters.pagination != null)
-        assertTrue(refreshed.popular!!.url.contains("{page}"))
+        assertTrue(refreshed.latest!!.url.contains("{page}"))
         assertEquals(
             "https://novelight.net/book/whatever", refreshed.sampleBookUrl
         )

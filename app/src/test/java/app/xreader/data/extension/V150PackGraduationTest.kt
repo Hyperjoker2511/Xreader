@@ -380,7 +380,7 @@ class V150PackGraduationTest {
             }
         }
         val source = sourceFor(meioNovel(), transport, "meionovels.com")
-        val popular = source.popular(1)
+        val popular = source.latest(1)
         assertTrue(popular.books.size >= 3)
         assertTrue(popular.books.first().title.isNotBlank())
 
