@@ -3537,7 +3537,7 @@ class DeclarativeSource(
         // and they inflated the count. A name that is
         // ONLY a range is furniture; a real chapter title
         // mentioning a range keeps its words and passes.
-        if (BUNDLE_RANGE_NAME.matches(row.name.trim())) {
+        if (isBundleRangeName(row.name)) {
             return false
         }
         val uri = runCatching { java.net.URI(row.id) }.getOrNull()
@@ -6349,10 +6349,24 @@ class DeclarativeSource(
 
         /** A bundle/jump range row's whole name. */
         val BUNDLE_RANGE_NAME = Regex(
-            "^(?i)(c\\.?|chapter|ch\\.?)[ ]*\\d+(\\.\\d+)?" +
-                "[ ]*[-–—~][ ]*(c\\.?|chapter|ch\\.?)?" +
-                "[ ]*\\d+(\\.\\d+)?$"
+            "^(?i)(?:c\\.?|chapter|ch\\.?)[ ]*(\\d+(?:\\.\\d+)?)" +
+                "[ ]*[-–—~][ ]*(?:c\\.?|chapter|ch\\.?)?" +
+                "[ ]*(\\d+(?:\\.\\d+)?)$"
         )
+
+        /** Bundle jump row ("C.1 - C.50") — but NOT a
+         * doubled real name ("Chapter 25 - Chapter 25",
+         * ReadHive's own data): the range must span. */
+        fun isBundleRangeName(name: String): Boolean {
+            val match = BUNDLE_RANGE_NAME.matchEntire(
+                name.trim()
+            ) ?: return false
+            val start = match.groupValues[1].toDoubleOrNull()
+                ?: return false
+            val end = match.groupValues[2].toDoubleOrNull()
+                ?: return false
+            return end > start
+        }
 
         const val SHAPE_MISS_MARKER = "page-shape-not-understood"
 

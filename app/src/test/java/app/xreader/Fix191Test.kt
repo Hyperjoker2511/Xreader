@@ -106,12 +106,29 @@ class Fix191Test {
 
     @Test
     fun `novgo bundle range rows are not chapters`() {
-        val re = DeclarativeSource.BUNDLE_RANGE_NAME
-        assertTrue(re.matches("C.1 - C.50"))
-        assertTrue(re.matches("C.51-C.100"))
-        assertTrue(re.matches("Chapter 1 - 50"))
-        assertFalse(re.matches("Chapter 12 - The Fall"))
-        assertFalse(re.matches("C.12"))
+        assertTrue(
+            DeclarativeSource.isBundleRangeName("C.1 - C.50")
+        )
+        assertTrue(
+            DeclarativeSource.isBundleRangeName("C.51-C.100")
+        )
+        assertTrue(
+            DeclarativeSource.isBundleRangeName("Chapter 1 - 50")
+        )
+        assertFalse(
+            DeclarativeSource.isBundleRangeName(
+                "Chapter 12 - The Fall"
+            )
+        )
+        assertFalse(
+            DeclarativeSource.isBundleRangeName("C.12")
+        )
+        // ReadHive doubled real names survive.
+        assertFalse(
+            DeclarativeSource.isBundleRangeName(
+                "Chapter 25 - Chapter 25"
+            )
+        )
     }
 
     @Test
