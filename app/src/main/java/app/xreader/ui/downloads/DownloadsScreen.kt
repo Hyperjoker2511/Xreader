@@ -401,8 +401,7 @@ fun DownloadsScreen(
                             viewModel.retryFailed(group)
                         },
                         onCancel = { viewModel.cancelBook(group) },
-                        modifier = Modifier.animateItem(placementSpec = listPlacementSpec())
-                    )
+                                            )
                 }
                 if (stateNow.active.isEmpty()) {
                     item(key = "active-empty") {
@@ -452,8 +451,7 @@ fun DownloadsScreen(
                         coverFile = coverFile,
                         onMakeEpub = { onMakeEpub(group) },
                         onOpen = { onOpenBook(group.book.id) },
-                        modifier = Modifier.animateItem(placementSpec = listPlacementSpec()),
-                        // Nocturne: the size line always
+                                                // Nocturne: the size line always
                         // shows (the family face's switch
                         // lives in its own composition).
                         showSize = true

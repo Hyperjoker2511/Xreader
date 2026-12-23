@@ -165,9 +165,14 @@ object CatalogueCopy {
     ): String = when {
         isSearch ->
             "No matches in this source — try a different title."
+        // 1.9.2: an empty list is NOT evidence of a
+        // sign-in wall — never mislead with that guess.
+        // The solve/sign-in door still shows when real
+        // challenge evidence exists (sessionNeed).
         need != null ->
-            "Nothing came back from this source. It may be " +
-                "asking for its one-time check or sign-in."
+            "Nothing came back from this source — its " +
+                "list read empty. Try again, or open the " +
+                "source page if it keeps happening."
         // v1.5.0 (A7ii): a session EXISTS and the catalogue
         // still came back empty — a different state from
         // "no session", with different words, and never a
@@ -259,6 +264,38 @@ object CatalogueCopy {
     }
 }
 
+/**
+ * 1.9.2 catalogue cache-first: the last good first page
+ * per source+mode+query, process-lifetime. Reopening a
+ * catalogue paints these rows instantly while a bounded
+ * refresh runs behind them; a slow/timed-out refresh
+ * keeps the cached rows instead of an error screen.
+ * (The 25 s cluster — Bright/Fenrir/FanMTL/LibRead/
+ * FaqWiki — no longer blanks a catalogue it filled
+ * minutes ago.)
+ */
+object CatalogueListingCache {
+    data class Entry(
+        val books: List<SourceBook>,
+        val hasNext: Boolean,
+        val atMs: Long
+    )
+    private val entries =
+        java.util.concurrent.ConcurrentHashMap<String, Entry>()
+    fun key(
+        extensionId: Long, sourceId: String,
+        mode: CatalogMode, query: String
+    ): String = "$extensionId|$sourceId|$mode|" +
+        if (mode == CatalogMode.SEARCH) query.trim().lowercase() else ""
+    fun get(key: String): Entry? = entries[key]
+    fun put(key: String, books: List<SourceBook>, hasNext: Boolean) {
+        if (books.isEmpty()) return
+        entries[key] = Entry(books, hasNext, System.currentTimeMillis())
+    }
+    /** Refresh bound when a cached fallback exists. */
+    const val CACHED_REFRESH_TIMEOUT_MS = 10_000L
+}
+
 /** One source's catalogue: popular / latest / search, paged. Tapping a
  * book syncs it into the library and opens its page. */
 class SourceCatalogViewModel(
@@ -285,6 +322,13 @@ class SourceCatalogViewModel(
     val openedBook: SharedFlow<Long> = _openedBook.asSharedFlow()
 
     private var handle: SourceHandle? = null
+
+    /** 1.9.2 stale-race guard: every load bumps the
+     * generation; a result landing for an older
+     * generation (mode/query changed meanwhile) is
+     * dropped, never painted over the new list. */
+    @Volatile
+    private var loadGeneration: Int = 0
 
     /** K5: the player adapter behind the handle, when the
      * handle is one — the filter doors' way in. */
@@ -552,9 +596,31 @@ class SourceCatalogViewModel(
 
     private fun load(reset: Boolean) {
         val current = handle ?: return
+        val generation = ++loadGeneration
         val snapshot = _state.value
         val page = if (reset) 1 else snapshot.page + 1
+        // Cache-first: paint the last good page instantly.
+        val cacheKey = CatalogueListingCache.key(
+            extensionId, sourceId, snapshot.mode, snapshot.query
+        )
+        val cached = if (reset) {
+            CatalogueListingCache.get(cacheKey)
+        } else {
+            null
+        }
         _state.value = snapshot.copy(
+            books = if (cached != null && snapshot.books.isEmpty()) {
+                cached.books
+            } else {
+                snapshot.books
+            },
+            hasNext = if (cached != null && snapshot.books.isEmpty()) {
+                cached.hasNext
+            } else {
+                snapshot.hasNext
+            },
+            loadCompleted = snapshot.loadCompleted ||
+                cached != null,
             loading = true, errorMessage = null,
             sessionNeed = if (reset) null else snapshot.sessionNeed,
             fetchClassification = if (reset) {
@@ -571,7 +637,12 @@ class SourceCatalogViewModel(
             // rendered) so a load that somehow still wedges
             // settles into the honest error state — with its
             // Retry — instead of spinning forever.
-            val result = withTimeoutOrNull(CATALOGUE_LOAD_TIMEOUT_MS) {
+            val timeoutMs = if (cached != null) {
+                CatalogueListingCache.CACHED_REFRESH_TIMEOUT_MS
+            } else {
+                CATALOGUE_LOAD_TIMEOUT_MS
+            }
+            val result = withTimeoutOrNull(timeoutMs) {
                 withContext(Dispatchers.IO) {
                     container.extensionService.guarded(current) { source ->
                         when (snapshot.mode) {
@@ -582,10 +653,16 @@ class SourceCatalogViewModel(
                     }
                 }
             }
+            if (generation != loadGeneration) return@launch
             if (result == null) {
+                // Timed out with cached rows on screen:
+                // keep them, no error — the cache IS the
+                // fallback. Only a truly empty screen
+                // earns the timeout words.
+                val keepCached = _state.value.books.isNotEmpty()
                 _state.value = _state.value.copy(
                     loading = false,
-                    errorMessage = if (reset) {
+                    errorMessage = if (reset && !keepCached) {
                         CatalogueCopy.TIMEOUT_MESSAGE
                     } else {
                         null
@@ -609,7 +686,9 @@ class SourceCatalogViewModel(
                     // v1.5.3 (item 6): a shape-miss failure gets
                     // its own plain words — never the generic
                     // display text with its raw marker detail.
-                    errorMessage = if (reset) {
+                    errorMessage = if (reset &&
+                        _state.value.books.isEmpty()
+                    ) {
                         if (CatalogueCopy.isShapeMiss(result.error.detail)) {
                             CatalogueCopy.SHAPE_MISS_MESSAGE
                         } else {
@@ -670,6 +749,12 @@ class SourceCatalogViewModel(
                         .distinctBy { it.id }
                         .filter { it.id !in knownIds }
                     val merged = existing + newBooks
+                    if (reset) {
+                        CatalogueListingCache.put(
+                            cacheKey, merged,
+                            result.value.hasNextPage
+                        )
+                    }
                     // v1.3.4 (U4/T4): record the extracted-row
                     // count against this source's last page
                     // shape — an empty listing's 0 is exactly

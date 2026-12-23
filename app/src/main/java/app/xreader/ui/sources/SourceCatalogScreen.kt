@@ -190,7 +190,15 @@ fun SourceCatalogScreen(
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CatalogMode.entries.forEach { mode ->
+            // 1.9.2: Nocturne tabs respect the same
+            // supports flags M3 does — one list, one tab.
+            CatalogMode.entries.filter { mode ->
+                when (mode) {
+                    CatalogMode.POPULAR -> state.supportsPopular
+                    CatalogMode.LATEST -> state.supportsLatest
+                    CatalogMode.SEARCH -> true
+                }
+            }.forEach { mode ->
                 NocturneChip(
                     label = when (mode) {
                         CatalogMode.POPULAR -> "Popular"
@@ -432,9 +440,6 @@ fun SourceCatalogScreen(
                             // catalogue's explicit Add to library
                             // (a plain tap only opens a preview).
                             onLongClick = { pendingAdd = book },
-                            modifier = Modifier.animateItem(
-                                placementSpec = listPlacementSpec()
-                            )
                         )
                     }
                     if (state.hasNext) {
@@ -844,9 +849,6 @@ private fun M3SourceCatalogue(
                                 ),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier
-                                    .animateItem(
-                                        placementSpec = listPlacementSpec()
-                                    )
                                     .combinedClickable(
                                         onClick = {
                                             viewModel.openBook(book)
@@ -879,9 +881,11 @@ private fun M3SourceCatalogue(
                                         )
                                     }
                                 } else {
-                                    AsyncImage(
-                                        // Patch 3 perf: sized
-                                        // decode for grid posters.
+                                    // 1.9.2 M3 poster fallback:
+                                    // a cover that fails to load
+                                    // shows the title cover,
+                                    // never a blank hole.
+                                    coil.compose.SubcomposeAsyncImage(
                                         model = app.xreader.ui.common
                                             .rememberSizedImage(
                                                 book.coverUrl,
@@ -895,7 +899,30 @@ private fun M3SourceCatalogue(
                                             .background(
                                                 MaterialTheme.colorScheme
                                                     .surfaceContainerHigh
-                                            )
+                                            ),
+                                        error = {
+                                            Box(
+                                                Modifier.fillMaxSize(),
+                                                contentAlignment =
+                                                    Alignment.Center
+                                            ) {
+                                                Text(
+                                                    book.title,
+                                                    style = MaterialTheme
+                                                        .typography
+                                                        .titleSmall,
+                                                    color = MaterialTheme
+                                                        .colorScheme
+                                                        .onSurfaceVariant,
+                                                    modifier = Modifier
+                                                        .padding(12.dp),
+                                                    maxLines = 4,
+                                                    overflow =
+                                                        TextOverflow
+                                                            .Ellipsis
+                                                )
+                                            }
+                                        }
                                     )
                                 }
                                 if (showMetadata) {

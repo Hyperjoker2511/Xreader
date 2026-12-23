@@ -47,13 +47,17 @@ object BundledWave1 {
         BundledDefaults.Spec("novgo", "Novgo") { id, name ->
             BundledFamilies.allNovelOptions(
                 id, name, "https://novgo.net",
-                listingResults = "div.li",
+                // 1.9.2: main column only — sidebar
+                // rows are not catalogue books.
+                listingResults = "main div.li || " +
+                    ".col-truyen-main div.li || div.li",
                 listingTitle = "h3.tit a",
                 listingLink = "h3.tit a@href",
                 listingCover = "img@src",
                 detailsTitle = "h1",
                 detailsAuthor = "a[href*='/author/']",
-                detailsDescription = "meta[property='og:description']@content"
+                detailsDescription = "meta[property='og:description']@content",
+                detailsCover = "meta[property='og:image']@content || img@src"
             )
         },
         BundledDefaults.Spec("novelfull", "NovelFull") { id, name ->
@@ -71,13 +75,17 @@ object BundledWave1 {
         BundledDefaults.Spec("novelfull-net", "NovelFull.net") { id, name ->
             BundledFamilies.allNovelOptions(
                 id, name, "https://novelfull.net",
-                listingResults = "div.li",
+                // 1.9.2: main column only — sidebar
+                // rows are not catalogue books.
+                listingResults = "main div.li || " +
+                    ".col-truyen-main div.li || div.li",
                 listingTitle = "h3.tit a",
                 listingLink = "h3.tit a@href",
                 listingCover = "img@src",
                 detailsTitle = "h1",
                 detailsAuthor = "a[href*='/author/']",
-                detailsDescription = "meta[property='og:description']@content"
+                detailsDescription = "meta[property='og:description']@content",
+                detailsCover = "meta[property='og:image']@content || img@src"
             )
         },
         BundledDefaults.Spec("freewebnovel", "FreeWebNovel") { id, name ->
@@ -117,6 +125,7 @@ object BundledWave1 {
         },
         BundledDefaults.Spec("wuxiabox", "WuxiaBox") { id, name ->
             BundledFamilies.empireCms(id, name, "https://www.wuxiabox.com")
+                .copy(tags = listOf("Stale — site quiet for months"))
         },
         BundledDefaults.Spec("fanmtl", "FanMTL") { id, name ->
             BundledFamilies.empireCms(id, name, "https://www.fanmtl.com")
@@ -187,6 +196,11 @@ object BundledWave1 {
                 detailsTitle = "h1",
                 detailsDescription = "div.description-summary div.summary__content",
                 chaptersViaAjaxPost = false
+            ).copy(
+                // 1.9.2 poster: -110x150 is the thumb size.
+                coverUrlRewrites = listOf(
+                    CoverRewrite("""-110x150(?=\.)""", "")
+                )
             )
         },
         BundledDefaults.Spec("wordrain69", "Wordrain69") { id, name ->
@@ -202,7 +216,7 @@ object BundledWave1 {
                 detailsTitle = "h1",
                 detailsDescription = "div.summary__content",
                 chaptersViaAjaxPost = true
-            )
+            ).copy(tags = listOf("Stale — site quiet since Aug 2026"))
         },
         // v1.5.0 (A1 audit): FaqWiki DEMOTED — its hosting
         // account is suspended (faqwiki.us redirects every
@@ -316,7 +330,10 @@ object BundledWave1 {
                 detailsTitle = ".post-title h1",
                 detailsDescription = "div.summary__content",
                 chaptersViaAjaxPost = true
-            ).copy(needsRendering = true)
+            ).copy(
+                needsRendering = true,
+                tags = listOf("Stale — site quiet since Apr 2026")
+            )
         },
         BundledDefaults.Spec("brightnovel", "BrightNovel") { id, name ->
             BundledSingles.brightNovel(id, name)

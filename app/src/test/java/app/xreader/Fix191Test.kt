@@ -89,7 +89,7 @@ class Fix191Test {
             "bundled.bundled-mtl-novel" in
                 BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
         )
-        assertEquals(8, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(9, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
     }
 
     @Test
@@ -97,7 +97,7 @@ class Fix191Test {
         val config = BundledDefaults.configs()
             .first { it.id == "bundled-woopread" }
         assertEquals(
-            "https://woopread.com/api/novels",
+            "https://woopread.com/api/novels?page={page}&limit=100",
             config.popular?.url
         )
         assertEquals("novels", config.popular?.jsonPath)

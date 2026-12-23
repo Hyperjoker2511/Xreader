@@ -173,6 +173,16 @@ object ProviderPackCodec {
             }
             // Beyond parsing: the selectors a source cannot
             // work without must actually be present.
+            // 1.9.2: Popular and Latest must not be the
+            // same list wearing two labels.
+            val popUrl = config.popular?.url
+            val latUrl = config.latest?.url
+            if (popUrl != null && popUrl == latUrl) {
+                return reject(
+                    "a source in that pack lists the same " +
+                        "books as Popular and Latest"
+                )
+            }
             if (config.details.chapters.list.isBlank() ||
                 config.details.chapters.name.isBlank() ||
                 config.details.chapters.link.isBlank() ||

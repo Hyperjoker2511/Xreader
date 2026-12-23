@@ -139,7 +139,14 @@ object BundledDefaults {
      * MtlNovel stays. Stored books from the retired row
      * stay in Library/History with downloaded chapters.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 8
+    /**
+     * 1.9.2: epoch 9 — fix-all source definitions
+     * (NovelFire/Phoenix rank rows, NovelArchive home
+     * Latest, WoopRead paging, WNTL local search, poster
+     * rewrites, honest Popular/Latest relabels, stale
+     * labels). Stored definitions refresh wholesale.
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 9
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

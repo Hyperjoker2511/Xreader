@@ -177,19 +177,23 @@ class MihonSourceAdapter(
     override fun popular(page: Int): SourceBookPage =
         callMihon { mapMangasPage(mihon.getPopularManga(page)) }
 
-    override fun latest(page: Int): SourceBookPage =
-        callMihon {
-            mapMangasPage(
-                if (mihon.supportsLatest) {
-                    mihon.getLatestUpdates(page)
-                } else {
-                    // The facade's own convention (a native
-                    // source with no latest list falls back to
-                    // its popular list).
-                    mihon.getPopularManga(page)
-                }
+    // 1.9.2 honest tabs: a Keiyoushi source that does not
+    // support Latest says so, and latest() throws instead
+    // of silently serving Popular under a Latest label.
+    override val supportsPopular: Boolean get() = true
+    override val supportsLatest: Boolean
+        get() = mihon.supportsLatest
+
+    override fun latest(page: Int): SourceBookPage {
+        if (!mihon.supportsLatest) {
+            throw app.xreader.extensionapi.SourceException(
+                "\u201c$name\u201d has no latest list"
             )
         }
+        return callMihon {
+            mapMangasPage(mihon.getLatestUpdates(page))
+        }
+    }
 
     // ── book + chapters ─────────────────────────────────────
 

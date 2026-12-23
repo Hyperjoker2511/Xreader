@@ -1844,6 +1844,12 @@ class LinkProber(
         // catalogue, whatever the analysis thought it saw.
         var popularSpec: ListSpec? = null
         var latestSpec: ListSpec? = null
+        // 1.9.2 learner row-compare: the verified row ids
+        // behind each spec, so an identical home/latest
+        // list is saved ONCE, never as two tabs.
+        var popularRowIds: List<String> = emptyList()
+        var latestRowIds: List<String> = emptyList()
+        var lastVerifiedRowIds: List<String> = emptyList()
         run {
             fun flavourOf(url: String): Boolean {
                 val path = runCatching { java.net.URI(url).path }
@@ -1885,6 +1891,7 @@ class LinkProber(
                 val rows = runCatching {
                     checker.readListingRows(doc, spec, url).books
                 }.getOrDefault(emptyList())
+                lastVerifiedRowIds = rows.map { it.id }
                 return rows.size >= 2 &&
                     rows.count { row ->
                         CookieParsing.hostOf(row.id) != null &&
@@ -1913,10 +1920,21 @@ class LinkProber(
                 }.getOrNull() ?: return
                 val spec = specFrom(listing, finalUrl)
                 if (!verified(doc, spec, finalUrl)) return
+                // Identical rows = same list: keep one.
+                val sameAsPopular = popularSpec != null &&
+                    lastVerifiedRowIds.isNotEmpty() &&
+                    lastVerifiedRowIds == popularRowIds
+                val sameAsLatest = latestSpec != null &&
+                    lastVerifiedRowIds.isNotEmpty() &&
+                    lastVerifiedRowIds == latestRowIds
                 if (flavourOf(finalUrl)) {
-                    if (latestSpec == null) latestSpec = spec
-                } else if (popularSpec == null) {
+                    if (latestSpec == null && !sameAsPopular) {
+                        latestSpec = spec
+                        latestRowIds = lastVerifiedRowIds
+                    }
+                } else if (popularSpec == null && !sameAsLatest) {
                     popularSpec = spec
+                    popularRowIds = lastVerifiedRowIds
                 }
             }
             // The home page first (the historical source of
@@ -2398,6 +2416,12 @@ class LinkProber(
         // catalogue, whatever the analysis thought it saw.
         var popularSpec: ListSpec? = null
         var latestSpec: ListSpec? = null
+        // 1.9.2 learner row-compare: the verified row ids
+        // behind each spec, so an identical home/latest
+        // list is saved ONCE, never as two tabs.
+        var popularRowIds: List<String> = emptyList()
+        var latestRowIds: List<String> = emptyList()
+        var lastVerifiedRowIds: List<String> = emptyList()
         run {
             fun flavourOf(url: String): Boolean {
                 val path = runCatching { java.net.URI(url).path }
@@ -2439,6 +2463,7 @@ class LinkProber(
                 val rows = runCatching {
                     checker.readListingRows(doc, spec, url).books
                 }.getOrDefault(emptyList())
+                lastVerifiedRowIds = rows.map { it.id }
                 return rows.size >= 2 &&
                     rows.count { row ->
                         CookieParsing.hostOf(row.id) != null &&
@@ -2467,10 +2492,21 @@ class LinkProber(
                 }.getOrNull() ?: return
                 val spec = specFrom(listing, finalUrl)
                 if (!verified(doc, spec, finalUrl)) return
+                // Identical rows = same list: keep one.
+                val sameAsPopular = popularSpec != null &&
+                    lastVerifiedRowIds.isNotEmpty() &&
+                    lastVerifiedRowIds == popularRowIds
+                val sameAsLatest = latestSpec != null &&
+                    lastVerifiedRowIds.isNotEmpty() &&
+                    lastVerifiedRowIds == latestRowIds
                 if (flavourOf(finalUrl)) {
-                    if (latestSpec == null) latestSpec = spec
-                } else if (popularSpec == null) {
+                    if (latestSpec == null && !sameAsPopular) {
+                        latestSpec = spec
+                        latestRowIds = lastVerifiedRowIds
+                    }
+                } else if (popularSpec == null && !sameAsLatest) {
                     popularSpec = spec
+                    popularRowIds = lastVerifiedRowIds
                 }
             }
             // The home page first (the historical source of

@@ -1,6 +1,21 @@
 package app.xreader.ui.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -61,5 +76,70 @@ fun ChapterRangeBar(
                 label = { Text("$start–$end") }
             )
         }
+    }
+}
+
+
+/**
+ * 1.9.2 drag scrollbar for long chapter lists: a thumb
+ * on the right edge; dragging it scrubs the whole list
+ * (Moon+ style). Only hosts with >100 chapters show it.
+ */
+@Composable
+fun ChapterDragScrollbar(
+    listState: LazyListState,
+    totalItems: Int,
+    modifier: Modifier = Modifier
+) {
+    if (totalItems <= CHAPTER_RANGE_THRESHOLD) return
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    Box(
+        modifier
+            .width(28.dp)
+            .fillMaxHeight()
+            .pointerInput(totalItems) {
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    val fraction = (change.position.y / size.height)
+                        .coerceIn(0f, 1f)
+                    val target = (fraction * (totalItems - 1))
+                        .toInt().coerceIn(0, totalItems - 1)
+                    scope.launch {
+                        listState.scrollToItem(target)
+                    }
+                }
+            },
+        contentAlignment = Alignment.TopEnd
+    ) {
+        val info = listState.layoutInfo
+        val first = info.visibleItemsInfo.firstOrNull()?.index ?: 0
+        val fraction = if (totalItems > 1) {
+            first.toFloat() / (totalItems - 1)
+        } else {
+            0f
+        }
+        Box(
+            Modifier
+                .padding(end = 4.dp, top = 8.dp)
+                .offset {
+                    val trackPx = with(density) {
+                        (info.viewportEndOffset -
+                            info.viewportStartOffset).toFloat()
+                    }
+                    IntOffset(
+                        0,
+                        (fraction * (trackPx - 160f))
+                            .toInt().coerceAtLeast(0)
+                    )
+                }
+                .width(6.dp)
+                .fillMaxHeight(0.12f)
+                .background(
+                    MaterialTheme.colorScheme.primary
+                        .copy(alpha = 0.55f),
+                    RoundedCornerShape(3.dp)
+                )
+        )
     }
 }

@@ -1847,7 +1847,11 @@ fun DocumentReader(
                     ) {
                         items(
                             count = text.content.blocks.size,
-                            key = { blockIndex -> "b-${chapter.id}-$blockIndex" }
+                            key = { blockIndex -> "b-${chapter.id}-$blockIndex" },
+                            // 1.9.2: one paragraph type —
+                            // clean reuse, no whole-chapter
+                            // recompose on fast scroll.
+                            contentType = { "paragraph" }
                         ) { blockIndex ->
                             // The per-chapter highlight filter
                             // is remembered — a fresh list

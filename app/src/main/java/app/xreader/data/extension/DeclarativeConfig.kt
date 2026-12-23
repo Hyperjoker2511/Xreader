@@ -458,7 +458,17 @@ data class ListSpec(
     val kindField: String? = null,
     /** v1.5.2 (§7): raw listing value → "TEXT"/"MANGA". Any value
      * absent from the map is UNKNOWN — never guessed. */
-    val kindValueMap: Map<String, String> = emptyMap()
+    val kindValueMap: Map<String, String> = emptyMap(),
+    /** 1.9.2: DOM link rewrite — regex + replacement
+     * applied to a row's absolute link (NovelArchive's
+     * home Latest rows link /novel?id=… while its book
+     * road is /api/novels/…). Null = link as read. */
+    val linkRewritePattern: String? = null,
+    val linkRewriteReplacement: String? = null,
+    /** 1.9.2: JSON mode — sort records descending by
+     * this numeric field (WoopRead's real Popular is
+     * its own `views`, the API order is alphabetical). */
+    val jsonSortField: String? = null
 )
 
 /** The book page: fills details and carries the chapter list. When the

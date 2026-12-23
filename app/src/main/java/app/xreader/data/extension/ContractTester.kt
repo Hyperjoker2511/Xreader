@@ -51,8 +51,14 @@ class ContractTester(private val service: ExtensionService) {
             )
         }
 
-        // LIST — the catalogue's front page.
-        val listResult = service.guarded(handle) { it.popular(1) }
+        // LIST — the catalogue's front page. 1.9.2:
+        // respect supports flags (Latest-only sources
+        // are tested on Latest, never fake Popular).
+        val useLatest = !handle.source.supportsPopular &&
+            handle.source.supportsLatest
+        val listResult = service.guarded(handle) {
+            if (useLatest) it.latest(1) else it.popular(1)
+        }
         // v1.0.6.2 (F2): a config whose listing URL carries
         // {page} CLAIMS the catalogue pages — prove the claim.
         // Page 2 must not be page 1 again (a source answering
@@ -67,7 +73,9 @@ class ContractTester(private val service: ExtensionService) {
             listResult is AppResult.Ok &&
             listSpecUrl?.contains("{page}") == true
         ) {
-            service.guarded(handle) { it.popular(2) }
+            service.guarded(handle) {
+                if (useLatest) it.latest(2) else it.popular(2)
+            }
         } else {
             null
         }

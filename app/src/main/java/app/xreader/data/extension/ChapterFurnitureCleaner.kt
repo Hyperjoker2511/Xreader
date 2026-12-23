@@ -188,7 +188,8 @@ object ChapterFurnitureCleaner {
     }
 
     private val WIDGET_TOKENS = setOf(
-        "share", "social", "discord", "follow", "subscribe"
+        "share", "social", "discord", "follow", "subscribe",
+        "patreon", "novelupdates"
     )
 
     private val BLOCK_TAGS = setOf(
@@ -351,6 +352,13 @@ object ChapterFurnitureCleaner {
             host == "discord.com" || host == "www.discord.com" ||
                 host == "discordapp.com" || host == "www.discordapp.com" ->
                 (uri.path ?: "").startsWith("/invite")
+            // 1.9.2 promo destinations: Patreon /
+            // NovelUpdates links inside chapter text are
+            // furniture, never prose (short-block and
+            // 80%-link guards above still apply).
+            host == "patreon.com" || host == "www.patreon.com" ||
+                host == "novelupdates.com" ||
+                host == "www.novelupdates.com" -> true
             else -> false
         }
     }
@@ -358,7 +366,9 @@ object ChapterFurnitureCleaner {
     // ── Image classification (fetch pass) ───────────────────
 
     private val PLACEHOLDER_NAME_TOKENS = setOf(
-        "blank", "spacer", "placeholder", "loading", "transparent", "1x1"
+        "blank", "spacer", "placeholder", "loading", "transparent", "1x1",
+        // 1.9.2: site logo images in chapter text.
+        "logo"
     )
 
     /**
@@ -442,7 +452,12 @@ object ChapterFurnitureCleaner {
             RegexOption.IGNORE_CASE
         ),
         // read more at …
-        Regex("""read\s+more\s+at\b[^.!?]*""", RegexOption.IGNORE_CASE)
+        Regex("""read\s+more\s+at\b[^.!?]*""", RegexOption.IGNORE_CASE),
+        // 1.9.2: … novelupdates / patreon promo lines
+        Regex(
+            """\b(find|follow|join|support|read|check)\b[^.!?]*\b(novelupdates|patreon)\b[^.!?]*""",
+            RegexOption.IGNORE_CASE
+        )
     )
 
     /** Speech/narrative attribution verbs — a block carrying one

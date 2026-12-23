@@ -1116,8 +1116,7 @@ fun SourcesScreen(
                     OpdsServerRow(
                         server = server,
                         onOpen = { onOpenOpdsServer(server) },
-                        modifier = Modifier.animateItem(placementSpec = listPlacementSpec()),
-                        compact = exploreCompact
+                                                compact = exploreCompact
                     )
                 }
             }
@@ -1506,10 +1505,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope
             },
             onDetails = { onOpenExtension(ext.id) },
             onUpdate = { onUpdateFor(ext) },
-            modifier = Modifier.animateItem(
-                placementSpec = listPlacementSpec()
-            ),
-            compact = compact
+                        compact = compact
         )
     }
 }

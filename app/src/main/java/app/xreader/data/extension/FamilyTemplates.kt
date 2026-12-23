@@ -281,15 +281,26 @@ object FamilyTemplates {
             val root = if (segment.isBlank()) base else "$base/$segment"
             return if (pageAsPath) "$root/{page}" else "$root?$pageParam={page}"
         }
-        fun listingUrl(popular: Boolean): String = if (listingPath.isNotBlank()) {
-            val type = if (popular) {
-                typeValue.ifBlank { latestPage }
-            } else {
-                latestPage.ifBlank { typeValue }
+        // 1.9.2: NO segment fallback — a missing popular
+        // or latest segment means that list does not
+        // exist; borrowing the other segment fabricated
+        // an identical twin list.
+        fun listingUrl(popular: Boolean): String? {
+            val segment = if (popular) typeValue else latestPage
+            if (listingPath.isNotBlank()) {
+                if (segment.isBlank()) return null
+                return "$base/$listingPath?$typeParam=$segment&$pageParam={page}"
             }
-            "$base/$listingPath?$typeParam=$type&$pageParam={page}"
-        } else {
-            pathListing(if (popular) typeValue else latestPage.ifBlank { typeValue })
+            if (segment.isBlank()) {
+                // No segment at all: the bare listing is
+                // Popular only when neither is declared.
+                return if (popular && latestPage.isBlank()) {
+                    pathListing("")
+                } else {
+                    null
+                }
+            }
+            return pathListing(segment)
         }
         val resultsSpec = if (listClass != null) {
             ".$listClass .row, .list-novel .row, .archive .row, .col-content .row"
@@ -299,20 +310,19 @@ object FamilyTemplates {
         val titleSpec = "a@title || h3.title a@text || a@text"
         val coverSpec = "img@data-src || img@data-cfsrc || " +
             "img@data-original || img@src"
-        val popularListing = ListSpec(
-            url = listingUrl(popular = true),
-            results = resultsSpec,
-            title = titleSpec,
-            link = "a@href",
-            cover = coverSpec
-        )
-        val latestListing = ListSpec(
-            url = listingUrl(popular = false),
-            results = resultsSpec,
-            title = titleSpec,
-            link = "a@href",
-            cover = coverSpec
-        )
+        fun listingSpec(popular: Boolean): ListSpec? =
+            listingUrl(popular)?.let { url ->
+                ListSpec(
+                    url = url,
+                    results = resultsSpec,
+                    title = titleSpec,
+                    link = "a@href",
+                    cover = coverSpec
+                )
+            }
+        val popularListing = listingSpec(popular = true)
+        val latestListing = listingSpec(popular = false)
+            ?.takeIf { it.url != popularListing?.url }
         val searchPage = options["searchPage"]?.trim('/') ?: "search"
         val searchKey = options["searchKey"] ?: "keyword"
         val postSearch = options["postSearch"] == "true"

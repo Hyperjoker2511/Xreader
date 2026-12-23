@@ -343,9 +343,11 @@ class DeclarativeSource(
     /** 1.9.1 honest tabs: Popular exists only when the
      * config declares a popular list that is not the
      * latest list in disguise (same URL = same list). */
+    // 1.9.2: identical Popular/Latest spec = ONE list.
+    // Keep it as Popular, drop the Latest twin — never
+    // both false (that hid the catalogue entirely).
     override val supportsPopular: Boolean
-        get() = config.popular != null &&
-            config.popular.url != config.latest?.url
+        get() = config.popular != null
 
     override val supportsLatest: Boolean
         get() = config.latest != null &&
@@ -574,7 +576,9 @@ class DeclarativeSource(
                 else -> cleaned
             }
             SourceBook(
-                id = absolute(link, pageUrl),
+                id = rewriteListingLink(
+                    spec, absolute(link, pageUrl)
+                ),
                 title = title,
                 author = spec.author?.let { readSpec(el, it)?.trim()?.ifEmpty { null } },
                 coverUrl = spec.cover?.let { readSpec(el, it)?.trim()?.ifEmpty { null } }
@@ -606,7 +610,20 @@ class DeclarativeSource(
         val hasNext = spec.nextPage?.let { sel ->
             selectChained(doc, sel).isNotEmpty()
         } ?: false
-        return SourceBookPage(books, hasNext)
+        // 1.9.2: one row per book — sites that repeat a
+        // card (WuxiaClick) never show it twice.
+        return SourceBookPage(books.distinctBy { it.id }, hasNext)
+    }
+
+    private fun rewriteListingLink(
+        spec: ListSpec, absoluteLink: String
+    ): String {
+        val pattern = spec.linkRewritePattern ?: return absoluteLink
+        val replacement = spec.linkRewriteReplacement
+            ?: return absoluteLink
+        return runCatching {
+            Regex(pattern).replace(absoluteLink, replacement)
+        }.getOrDefault(absoluteLink)
     }
 
     /**
@@ -678,7 +695,19 @@ class DeclarativeSource(
                 }
             }
         }
-        val records = array ?: return SourceBookPage(emptyList(), false)
+        val rawRecords = array ?: return SourceBookPage(emptyList(), false)
+        val records = if (spec.jsonSortField != null) {
+            rawRecords.sortedByDescending { element ->
+                val record = element as?
+                    kotlinx.serialization.json.JsonObject
+                record?.let {
+                    EmbeddedJson.stringAt(it, spec.jsonSortField)
+                        ?.replace(",", "")?.toDoubleOrNull()
+                } ?: 0.0
+            }
+        } else {
+            rawRecords
+        }
         val books = records.mapNotNull { element ->
             val record = element as? kotlinx.serialization.json.JsonObject
                 ?: return@mapNotNull null
@@ -714,8 +743,15 @@ class DeclarativeSource(
                     // v1.3.2: a cover template expands a bare
                     // storage path into its serving URL first
                     // (fenrirealm's "storage/…" covers).
-                    val expanded = spec.jsonCoverTemplate
-                        ?.replace("{value}", raw) ?: raw
+                    val expanded = if (
+                        raw.startsWith("http://") ||
+                        raw.startsWith("https://")
+                    ) {
+                        raw
+                    } else {
+                        spec.jsonCoverTemplate
+                            ?.replace("{value}", raw) ?: raw
+                    }
                     deniedCover(absolute(expanded, pageUrl))
                 },
                 // v1.5.2 (§7 tier 1): the record's own kind field.

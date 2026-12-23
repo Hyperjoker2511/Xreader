@@ -88,7 +88,8 @@ internal object BundledFamilies {
         listingCover: String?,
         detailsTitle: String?,
         detailsAuthor: String?,
-        detailsDescription: String?
+        detailsDescription: String?,
+        detailsCover: String? = null
     ): DeclarativeConfig {
         val cards = ListSpec(
             url = "$base/hot-novel",
@@ -108,6 +109,7 @@ internal object BundledFamilies {
                 title = detailsTitle,
                 author = detailsAuthor,
                 description = detailsDescription,
+                cover = detailsCover,
                 chapters = ChapterListSpec(
                     list = "option",
                     name = "@text",
@@ -244,7 +246,9 @@ internal object BundledFamilies {
                 link = "$searchTitle@href",
                 cover = coverSelector
             ),
-            popular = catalogue,
+            // 1.9.2 honest tab: a Madara archive lists
+            // newest first — that is Latest, not Popular.
+            latest = catalogue,
             details = DetailsSpec(
                 title = detailsTitle,
                 author = ".author-content a",

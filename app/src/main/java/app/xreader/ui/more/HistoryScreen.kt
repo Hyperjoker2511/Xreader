@@ -210,10 +210,19 @@ class HistoryViewModel(private val container: AppContainer) : ViewModel() {
             container.database.readingSessionDao()
                 .observeRealSince(startOfToday)
         ) { rows, sessions ->
+            // 1.9.2 pulse rebuild: minutes/chapters/books
+            // come ONLY from real sessions today (time,
+            // words or a finished chapter) — never from
+            // opens or a stale daily row. EXP stays the
+            // daily row's own earned value.
             val row = rows.firstOrNull()
             ReadingPulse(
-                minutesToday = row?.minutesRead ?: 0,
-                chaptersToday = row?.chaptersFinished ?: 0,
+                minutesToday = sessions.sumOf {
+                    it.activeMinutes
+                },
+                chaptersToday = sessions.sumOf {
+                    it.chaptersFinished
+                },
                 expToday = row?.expEarned ?: 0L,
                 booksToday = sessions.map { it.bookId }
                     .distinct().size
@@ -953,9 +962,16 @@ private fun PulseCell(value: String, label: String, modifier: Modifier = Modifie
         modifier.padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        RollingNumberText(
+        // 1.9.2: plain centred number — the rolling
+        // digits overlapped neighbouring cells.
+        Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = androidx.compose.ui.text.style
+                .TextAlign.Center,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style
+                .TextOverflow.Ellipsis
         )
         Text(
             label,

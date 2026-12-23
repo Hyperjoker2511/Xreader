@@ -157,9 +157,15 @@ class ForYouPoolService private constructor(
                     snapshot.sourceId == handle.source.id &&
                     snapshot.listing == listing
             }
+        // 1.9.2: respect supports flags — a Latest-only
+        // source is never asked for Popular (and the
+        // reverse), so Recommend never fills with a
+        // mislabelled twin list.
         val stale = eligible.filter { handle ->
-            store.isStale(snapshotFor(handle, "POPULAR"), now) ||
-                (container.extensionService.mediaKindOf(handle) ==
+            (handle.source.supportsPopular &&
+                store.isStale(snapshotFor(handle, "POPULAR"), now)) ||
+                (handle.source.supportsLatest &&
+                    container.extensionService.mediaKindOf(handle) ==
                     app.xreader.data.extension.MediaKind.TEXT &&
                     store.isStale(snapshotFor(handle, "LATEST"), now))
         }
@@ -167,7 +173,8 @@ class ForYouPoolService private constructor(
         _progress.value = _progress.value.copy(fillingIn = true)
         val failed = mutableListOf<String>()
         for (handle in stale) {
-            if (store.isStale(snapshotFor(handle, "POPULAR"), now)) {
+            if (handle.source.supportsPopular &&
+                store.isStale(snapshotFor(handle, "POPULAR"), now)) {
                 val fetched = fetchSnapshot(handle)
                 if (fetched != null) {
                     saveCounted(fetched)
@@ -190,7 +197,8 @@ class ForYouPoolService private constructor(
             // A failed LATEST fetch names nothing and keeps
             // the last LATEST snapshot: the feed simply stays
             // as it was for this round.
-            if (container.extensionService.mediaKindOf(handle) ==
+            if (handle.source.supportsLatest &&
+                container.extensionService.mediaKindOf(handle) ==
                 app.xreader.data.extension.MediaKind.TEXT &&
                 store.isStale(snapshotFor(handle, "LATEST"), now)
             ) {
@@ -391,8 +399,8 @@ class ForYouPoolService private constructor(
     }
 
     companion object {
-        const val POPULAR_TIMEOUT_MS = 60_000L
-        const val DETAILS_TIMEOUT_MS = 20_000L
+        const val POPULAR_TIMEOUT_MS = 12_000L
+        const val DETAILS_TIMEOUT_MS = 8_000L
 
         /** Details() calls per source per round — the tag
          * evidence budget. Popular pages run 20–30 books; the

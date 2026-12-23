@@ -1012,8 +1012,7 @@ fun LibraryScreen(
                         onImport = { viewModel.importCandidate(it) },
                         onDismiss = { viewModel.dismissCandidate(it) },
                         onPassword = { cand, pw -> viewModel.importCandidate(cand, pw) },
-                        modifier = Modifier.animateItem(placementSpec = listPlacementSpec())
-                    )
+                                            )
                 }
             }
             if (visibleBooks.isNotEmpty()) {
@@ -1201,8 +1200,7 @@ fun LibraryScreen(
                         onLongPress = { onBookLongPress(shelfBook) },
                         compact = state.libraryPrefs.layout ==
                             app.xreader.data.library.LibraryLayout.COMPACT_LIST,
-                        modifier = Modifier.animateItem(placementSpec = listPlacementSpec())
-                    )
+                                            )
                 }
             }
         }

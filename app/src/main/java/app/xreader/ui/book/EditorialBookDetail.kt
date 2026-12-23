@@ -1786,6 +1786,68 @@ private fun EditorialBookDetailContent(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        // 1.9.2 chapter range navigation:
+                        // 1-100 / 101-200 chips (parity
+                        // with the other face), plus
+                        // Latest and Continue jumps.
+                        if (displayChapters.size >
+                            app.xreader.ui.common
+                                .CHAPTER_RANGE_THRESHOLD
+                        ) {
+                            app.xreader.ui.common.ChapterRangeBar(
+                                totalCount = displayChapters.size,
+                                selectedRange = -1,
+                                onSelectRange = { range ->
+                                    val pos = range *
+                                        app.xreader.ui.common
+                                            .CHAPTER_RANGE_SIZE
+                                    if (pos >= chapterWindow) {
+                                        chapterWindow = pos + 100
+                                    }
+                                    pendingJumpPos = pos
+                                }
+                            )
+                            Row(
+                                horizontalArrangement =
+                                    Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        val pos = if (newestFirst) {
+                                            0
+                                        } else {
+                                            displayChapters
+                                                .lastIndex
+                                        }
+                                        if (pos >= chapterWindow) {
+                                            chapterWindow = pos + 1
+                                        }
+                                        pendingJumpPos = pos
+                                    },
+                                    label = { Text("Latest") }
+                                )
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        val pos = displayChapters
+                                            .indexOfFirst {
+                                                it.index ==
+                                                    state
+                                                        .continueChapterIndex
+                                            }
+                                        if (pos >= 0) {
+                                            if (pos >= chapterWindow) {
+                                                chapterWindow =
+                                                    pos + 1
+                                            }
+                                            pendingJumpPos = pos
+                                        }
+                                    },
+                                    label = { Text("Continue") }
+                                )
+                            }
+                        }
                         if (chapterQuery.isNotBlank() ||
                             chapterStateFilter !=
                             app.xreader.domain.reader
@@ -2864,6 +2926,14 @@ private fun EditorialBookDetailContent(
                     }
                 }
             }
+        }
+        // 1.9.2 drag scrollbar over the one Details list.
+        if (bookTab == BookPageTab.CHAPTERS) {
+            app.xreader.ui.common.ChapterDragScrollbar(
+                listState = chapterListState,
+                totalItems = displayChapters.size,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            )
         }
     }
 

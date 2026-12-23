@@ -283,8 +283,9 @@ object KnownSites {
             lang = "en",
             baseUrl = base,
             search = grid.copy(url = "$base/catalog/?search={query}&page={page}"),
-            popular = grid,
-            latest = null,
+            // 1.9.2: catalogue default order is newest.
+            popular = null,
+            latest = grid,
             details = DetailsSpec(
                 title = "h1",
                 author = null,

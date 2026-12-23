@@ -230,18 +230,12 @@ fun SourceStoreScreen(
                         onDismiss = {
                             viewModel.dismissChangedIndex(repo)
                         },
-                        modifier = Modifier.animateItem(
-                            placementSpec = listPlacementSpec()
-                        )
-                    )
+                                            )
                 }
                 item(key = "repo-builtin") {
                     GlassCard(
                         onClick = onOpenBuiltIn,
-                        modifier = Modifier.animateItem(
-                            placementSpec = listPlacementSpec()
-                        )
-                    ) {
+                                            ) {
                         Text(
                             "Built-in sources",
                             style = MaterialTheme.typography.titleMedium,
@@ -300,10 +294,7 @@ fun SourceStoreScreen(
                         },
                         onRefresh = { viewModel.refreshRepo(repo) },
                         onRemove = { pendingRepoRemoval = repo },
-                        modifier = Modifier.animateItem(
-                            placementSpec = listPlacementSpec()
-                        )
-                    )
+                                            )
                 }
                 item(
                     span = {
@@ -335,10 +326,7 @@ fun SourceStoreScreen(
                 key = { "changed-${it.id}" }
             ) { repo ->
                 GlassCard(
-                    Modifier.animateItem(
-                        placementSpec = listPlacementSpec()
-                    )
-                ) {
+                    Modifier                ) {
                     Text(
                         "“${repo.name}” changed its list",
                         style = MaterialTheme.typography.titleMedium
@@ -379,10 +367,7 @@ fun SourceStoreScreen(
             item(key = "repo-builtin") {
                 GlassCard(
                     onClick = onOpenBuiltIn,
-                    modifier = Modifier.animateItem(
-                        placementSpec = listPlacementSpec()
-                    )
-                ) {
+                                    ) {
                     Text(
                         "Built-in sources",
                         style = MaterialTheme.typography.titleMedium,
@@ -419,10 +404,7 @@ fun SourceStoreScreen(
                     repo.indexUrl == RepoManager.LINK_REPO_URL
                 GlassCard(
                     onClick = { onOpenRepo(repo.id) },
-                    modifier = Modifier.animateItem(
-                        placementSpec = listPlacementSpec()
-                    )
-                ) {
+                                    ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(

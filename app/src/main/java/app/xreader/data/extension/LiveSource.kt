@@ -236,7 +236,15 @@ class LiveSource(
         )
     }
 
-    override fun latest(page: Int): SourceBookPage = popular(page)
+    // 1.9.2: a link-added source has ONE list (the page
+    // the user pasted). No fake Latest twin of Popular.
+    override val supportsPopular: Boolean get() = true
+    override val supportsLatest: Boolean get() = false
+
+    override fun latest(page: Int): SourceBookPage =
+        throw app.xreader.extensionapi.SourceException(
+            "\u201c$name\u201d has no latest list"
+        )
 
     override fun search(query: String, page: Int): SourceBookPage {
         if (page > 1) return SourceBookPage(emptyList(), hasNextPage = false)
