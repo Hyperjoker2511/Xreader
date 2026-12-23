@@ -184,13 +184,8 @@ class Patch2SourcesLearnerTest {
                 "https://images.novellume.com/novel_150_223/empress.jpg"
             )
         )
-        // Declared WordPress size-suffix rewrite (MTL Novel).
-        assertEquals(
-            "https://mtl-novel.com/wp-content/uploads/cover.png",
-            source.resolveCoverUrl(
-                "https://mtl-novel.com/wp-content/uploads/cover-225x300.png"
-            )
-        )
+        // 1.9.1: MTL Novel retired; its declared WP
+        // size-suffix rewrite retired with it.
         // A cover with no thumbnail shape stands untouched.
         assertEquals(
             "https://example.com/covers/plain.jpg",

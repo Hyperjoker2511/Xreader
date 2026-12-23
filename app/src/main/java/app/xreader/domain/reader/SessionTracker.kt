@@ -115,6 +115,6 @@ class SessionTracker(
         // Real reading interacts (scroll/page) far more
         // often than every 45 s; a still page earns at
         // most this one short tail.
-        const val DEFAULT_IDLE_TIMEOUT_MS = 45_000L
+        const val DEFAULT_IDLE_TIMEOUT_MS = 60_000L
     }
 }

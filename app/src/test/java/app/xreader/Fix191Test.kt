@@ -251,8 +251,8 @@ class Fix191Test {
         val tracker = SessionTracker({ now })
         tracker.begin()
         now = 10 * 60_000L
-        // 45 s cap, not 10 minutes of false reading.
-        assertEquals(45_000L, tracker.activeMillis(now))
-        assertEquals(0, tracker.activeMinutes(now))
+        // 60 s cap, not 10 minutes of false reading.
+        assertEquals(60_000L, tracker.activeMillis(now))
+        assertEquals(1, tracker.activeMinutes(now))
     }
 }
