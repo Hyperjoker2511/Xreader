@@ -358,15 +358,17 @@ gradle.buildFinished {
         )
         // The Kotlin compiler's own error lines live in the
         // daemon log; surface them the same way.
-        val daemonDir = File(
-            System.getProperty("user.home"), ".kotlin/daemon"
-        )
-        val logs = daemonDir.listFiles()
-            ?.filter { it.name.endsWith(".log") }
-            ?.sortedByDescending { it.lastModified() }
-            .orEmpty()
+        val home = File(System.getProperty("user.home"))
+        val logs = listOf(
+            File(home, ".kotlin"), File(home, ".gradle")
+        ).filter { it.isDirectory }.flatMap { root ->
+            root.walkTopDown().maxDepth(4).filter {
+                it.isFile && it.name.endsWith(".log") &&
+                    it.length() < 20_000_000
+            }.toList()
+        }.sortedByDescending { it.lastModified() }
         var shown = 0
-        for (log in logs.take(2)) {
+        for (log in logs.take(6)) {
             for (line in log.readLines()) {
                 if (shown >= 15) break
                 if (line.contains("error:") &&
