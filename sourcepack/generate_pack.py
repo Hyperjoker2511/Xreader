@@ -50,7 +50,7 @@ SOURCES.append(source(
         "contentRating": "MIXED",
         "renderWaitSelector":
             "[data-reader-prose], article, main, h1, pre",
-        "renderBudgetMs": 60000,
+        "renderBudgetMs": 20000,
         "search": dict(listing, url=
             "https://noveldex.io/api/ai/search?q={query}"
             "&limit=20&nsfw=exclude", jsonPath="results"),
@@ -98,8 +98,8 @@ SOURCES.append(source(
         "needsRendering": True,
         "maintainerVerified": True,
         "renderWaitSelector":
-            "a.up-item, a[href*='/read/'], h1",
-        "renderBudgetMs": 60000,
+            "a.up-item, a[href*='/read/']",
+        "renderBudgetMs": 20000,
         "search": dict(latest, localFilter=True),
         "latest": latest,
         "details": {
@@ -131,7 +131,7 @@ SOURCES.append(source(
     "bundled-bunkobon", "Bunkobon", "https://bunkobon.moe", {
         "extraDomains": ["images.ranobedb.org"],
         "maintainerVerified": True,
-        "renderBudgetMs": 60000,
+        "renderBudgetMs": 20000,
         "search": dict(catalogue, localFilter=True),
         # 1.9.6: catalogue records carry date; Latest is
         # truly newest-first now (no Popular exists).
@@ -221,8 +221,8 @@ SOURCES.append(source(
         "needsRendering": True,
         "renderWaitSelector":
             "div.row div.col, .col_home, "
-            "div.chapter-content, a[href*='/novel/']",
-        "renderBudgetMs": 60000,
+            "div.chapter-content",
+        "renderBudgetMs": 20000,
         "popular": grid,
         "latest": spec(
             "https://www.empirenovel.com/?page={page}",
@@ -334,7 +334,7 @@ SOURCES.append(source(
             "div.main-head h1.novel-title, "
             "ul.chapter-list li a, "
             "div#content, div.chapter-content",
-        "renderBudgetMs": 60000,
+        "renderBudgetMs": 20000,
         "search": dict(fire_rank, url=
             "https://novelfire.net/search?keyword={query}"
             "&type=both&page={page}"),
@@ -374,9 +374,10 @@ SOURCES.append(source(
     "bundled-brightnovel", "BrightNovel",
     "https://supernovanovels.com", {
         "backupHosts": ["brightnovels.com"],
-        "needsRendering": True,  # 1.9.7 restore: dropping it stripped wall/session handling
+        # 1.9.8: plain road (data-page/API live plain all legs);
+        # zero-row plain escalates to render once in engine
         "renderWaitSelector": "div#app[data-page]",
-        "renderBudgetMs": 60000,
+        "renderBudgetMs": 20000,
         "search": spec(
             "https://supernovanovels.com/api/search"
             "?query={query}",
@@ -430,7 +431,7 @@ SOURCES.append(source(
             "li.card._story, .story__summary, "
             "a.chapter-group__list-item-link, "
             "section#chapter-content",
-        "renderBudgetMs": 60000,
+        "renderBudgetMs": 20000,
         "search": dict(asia, url=
             "https://www.asianovel.net/?s={query}"
             "&post_type=fcn_story"),
@@ -528,10 +529,11 @@ sh = spec("https://www.scribblehub.com/latest-series/",
 SOURCES.append(source(
     "bundled-scribblehub", "Scribble Hub",
     "https://www.scribblehub.com", {
+        "needsRendering": True,
         "renderWaitSelector":
             "div.search_main_box, .fic_title, li.toc_w, "
             "div#chp_raw",
-        "renderBudgetMs": 60000,
+        "renderBudgetMs": 20000,
         "extraDomains": ["cdn.scribblehub.com"],
         "coverDenyPatterns": ["noimagefound"],
         "search": dict(sh, url=
@@ -645,11 +647,57 @@ SOURCES.append(source(
         "chapter": {"content": "main"}}))
 
 
+# ── 1.9.8 NovelArchive override: Popular hung loading
+# (60s budget inflated plain road); Latest title selector
+# hit empty cover link first. Plain API live 2026-12-24:
+# Popular 24 rows, Search 24, home Latest 4 true rows.
+archive_listing = spec(
+    "https://novelarchive.st/api/novels?page={page}&limit=24",
+    "", "title", "id", cover="cover_url", author="author",
+    jsonPath="novels",
+    jsonLinkTemplate="https://novelarchive.st/api/novels/{value}")
+SOURCES.append(source(
+    "bundled-novelarchive", "NovelArchive",
+    "https://novelarchive.st", {
+        "backupHosts": ["novelarchive.cc"],
+        "renderBudgetMs": 20000,
+        "search": dict(archive_listing, url=
+            "https://novelarchive.st/api/novels"
+            "?search={query}&page={page}"),
+        "popular": archive_listing,
+        "latest": spec(
+            "https://novelarchive.st/",
+            "#home-latest-updates > article",
+            "a.font-bold@text", "a.font-bold@href",
+            cover="img@src",
+            linkRewritePattern=
+                ".*/novel\\?id=([A-Za-z0-9]+).*",
+            linkRewriteReplacement=
+                "https://novelarchive.st/api/novels/$1"),
+        "details": {
+            "jsonCover": "cover_url",
+            "chapters": {
+                "list": "a", "name": "@text", "link": "@href",
+                "jsonEndpointPath": "novel.chapter_names",
+                "jsonLinkTemplate":
+                    "https://novelarchive.st/api/novels/"
+                    "{bookSlug}/chapters/{index}"}},
+        "chapter": {
+            "content": "body",
+            "ajax": {
+                "urlTemplate":
+                    "https://novelarchive.st/api/novels/"
+                    "{seg-3}/chapters/{seg-1}",
+                "jsonContentPath": "chapter.content",
+                "plainTextField": True}}}))
+
+
 PACK = {
     "format": "xreader-provider-pack",
     "formatVersion": 2,
     "id": "xreader-sources",
-    "version": 2,
+    "version": 3,
+    "baseEpoch": 14,
     "date": "2026-12-24",
     "sources": SOURCES,
 }

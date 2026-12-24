@@ -183,18 +183,25 @@ class EscalatingPageFetcher(
         // read at all).
         val contentCapped =
             kotlinx.coroutines.currentCoroutineContext()[ContentFetchCap.Key] != null
-        // v1.5.8 (D1): the outer cap rises in step with a
-        // declared render budget (effective ceiling + 45 s),
-        // or it would silently re-impose the old limit over a
-        // budget the render itself was granted.
-        val declaredBudget = renderBudgetMs()
-        val effectiveBudgetMs = if (declaredBudget != null) {
-            maxOf(budgetMs(), declaredBudget + 45_000L)
+        val forceRenderOnce =
+            kotlinx.coroutines.currentCoroutineContext()[ForceRenderFetch.Key] != null
+        // 1.9.8: a declared render budget must NOT inflate
+        // the plain road (NovelArchive class: a hung plain
+        // API waited out renderBudget + 45 s before failing).
+        // The plain-first road keeps the ordinary fetch
+        // budget; a wall/render source (needsRendering) is
+        // capped near 20 s so its catalogue fails plainly
+        // with Retry/Unlock instead of spinning for minutes.
+        val effectiveBudgetMs = if (needsRendering()) {
+            minOf(budgetMs(), WALL_RENDER_BUDGET_CAP_MS)
         } else {
             budgetMs()
         }
         val budgeted = kotlinx.coroutines.withTimeoutOrNull(effectiveBudgetMs) {
-            getEscalated(url, headers, suppressed, contentCapped)
+            getEscalated(
+                url, headers, suppressed, contentCapped,
+                forceRenderOnce
+            )
         }
         return budgeted ?: AppResult.Err(
             AppError.ProviderDown(
@@ -209,7 +216,8 @@ class EscalatingPageFetcher(
         url: String,
         headers: Map<String, String>,
         suppressed: Boolean = false,
-        contentCapped: Boolean = false
+        contentCapped: Boolean = false,
+        forceRenderOnce: Boolean = false
     ): AppResult<HostResponse> {
         // v1.5.12 (Front 1, S1): the content road never
         // renders — see [getContentCapped]. This branch runs
@@ -221,6 +229,14 @@ class EscalatingPageFetcher(
         }
         val mode = RenderPolicy.mode(inputs(suppressed))
         if (forceRender && mode != RenderMode.STATIC_ONLY) {
+            return render(url)
+        }
+        // 1.9.8: the zero-row rescue — the caller already
+        // holds a plain answer with zero catalogue rows and
+        // asks for ONE rendered fetch of the same URL. The
+        // policy leashes still bind (master off / background
+        // / suppressed read as STATIC_ONLY above).
+        if (forceRenderOnce && mode != RenderMode.STATIC_ONLY) {
             return render(url)
         }
         if (RenderPolicy.rendersFirst(mode)) {
@@ -632,8 +648,17 @@ class EscalatingPageFetcher(
         rateLimiter.awaitTurn()
         // v1.5.8 (D1/F2): the declared budget reaches the
         // fetcher's timeout parameter on every render.
+        // 1.9.8: on the wall/render road it is capped with
+        // the outer budget, so the render itself also ends
+        // near 20 s instead of running on behind a timeout.
+        val declared = renderBudgetMs()
+        val budget = if (needsRendering() && declared != null) {
+            minOf(declared, WALL_RENDER_BUDGET_CAP_MS)
+        } else {
+            declared
+        }
         return renderedFetcher.fetchRendered(
-            url, sessionKey, permissions(), hint, renderBudgetMs()
+            url, sessionKey, permissions(), hint, budget
         )
     }
 
@@ -728,6 +753,56 @@ internal fun renderCarriesHintCheck(
  * reads the marker as background work for [RenderPolicy] —
  * static-only, the same leash background work already had.
  */
+/** 1.9.8: the wall/render fetch cap — a needsRendering
+ * source's whole escalation (and its declared render
+ * budget) ends near 20 s, so a walled catalogue fails
+ * plainly with Retry/Unlock instead of spinning minutes. */
+const val WALL_RENDER_BUDGET_CAP_MS: Long = 20_000L
+
+/**
+ * 1.9.8: a coroutine-context marker meaning "render this
+ * one fetch" — the zero-row catalogue rescue. The caller
+ * (DeclarativeSource.fetchListing) already holds a plain
+ * answer that extracted zero rows; it re-fetches the same
+ * URL once under [RenderOnceRoad], [HostHttpImpl] carries
+ * the mark across the blocking bridge as this element,
+ * and [EscalatingPageFetcher] renders that fetch (policy
+ * leashes still bind). Bounded by construction: one
+ * marked fetch, never a loop.
+ */
+object ForceRenderFetch : kotlin.coroutines.CoroutineContext.Element {
+    override val key: kotlin.coroutines.CoroutineContext.Key<ForceRenderFetch>
+        get() = Key
+
+    object Key : kotlin.coroutines.CoroutineContext.Key<ForceRenderFetch>
+}
+
+/** 1.9.8: the blocking seam of [ForceRenderFetch], the
+ * [ContentRoadCap] pattern: a thread-local scope the
+ * declarative listing road enters for its one rendered
+ * retry; [HostHttpImpl] reads it on the calling thread.
+ * Nested scopes restore the outer value. */
+object RenderOnceRoad {
+
+    private val active = ThreadLocal<Boolean>()
+
+    fun isActive(): Boolean = active.get() == true
+
+    fun <T> runOnce(block: () -> T): T {
+        val previous = active.get()
+        active.set(true)
+        try {
+            return block()
+        } finally {
+            if (previous == null) {
+                active.remove()
+            } else {
+                active.set(previous)
+            }
+        }
+    }
+}
+
 object RenderSuppression : kotlin.coroutines.CoroutineContext.Element {
     override val key: kotlin.coroutines.CoroutineContext.Key<RenderSuppression>
         get() = Key

@@ -25,8 +25,8 @@ class Fix192Test {
         BundledDefaults.configs().first { it.id == "bundled-$id" }
 
     @Test
-    fun `epoch 11 and no identical popular latest`() {
-        assertEquals(11, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+    fun `epoch 14 and no identical popular latest`() {
+        assertEquals(14, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
         for (c in BundledDefaults.configs()) {
             if (c.popular != null && c.latest != null) {
                 assertTrue(c.id, c.popular!!.url != c.latest!!.url)

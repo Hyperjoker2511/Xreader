@@ -637,10 +637,23 @@ class SourceCatalogViewModel(
             // rendered) so a load that somehow still wedges
             // settles into the honest error state — with its
             // Retry — instead of spinning forever.
-            val timeoutMs = if (cached != null) {
-                CatalogueListingCache.CACHED_REFRESH_TIMEOUT_MS
-            } else {
-                CATALOGUE_LOAD_TIMEOUT_MS
+            // 1.9.8: a wall/render source's catalogue ends
+            // near 20 s at the fetcher; this bound gives it
+            // small slack and then the plain failure with
+            // Retry — never minutes of spinner. A plain
+            // source declaring a render budget (the
+            // NovelArchive/Scribble class) gets the same
+            // bound. Other sources keep the long backstop:
+            // slow-but-working plain catalogues are not cut.
+            val renderRoad = container.extensionService
+                .declarativeConfigOf(current)
+                ?.let { it.needsRendering || it.renderBudgetMs != null }
+                ?: false
+            val timeoutMs = when {
+                cached != null ->
+                    CatalogueListingCache.CACHED_REFRESH_TIMEOUT_MS
+                renderRoad -> CATALOGUE_RENDER_TIMEOUT_MS
+                else -> CATALOGUE_LOAD_TIMEOUT_MS
             }
             val result = withTimeoutOrNull(timeoutMs) {
                 withContext(Dispatchers.IO) {
@@ -904,6 +917,11 @@ class SourceCatalogViewModel(
          * standard / 105 s rendered), so it fires only when
          * every layer below has already had its full chance. */
         const val CATALOGUE_LOAD_TIMEOUT_MS = 150_000L
+
+        /** 1.9.8: catalogue bound for wall/render sources
+         * (and plain sources declaring a render budget) —
+         * the fetcher caps near 20 s; this is its slack. */
+        const val CATALOGUE_RENDER_TIMEOUT_MS = 25_000L
 
         fun factory(
             container: AppContainer,

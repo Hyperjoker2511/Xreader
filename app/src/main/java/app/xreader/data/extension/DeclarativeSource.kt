@@ -425,7 +425,43 @@ class DeclarativeSource(
         } else {
             fetchDoc(url)
         }
-        val listing = readListingRows(doc, spec, url)
+        var listing = readListingRows(doc, spec, url)
+        // 1.9.8 (Scribble class): a plain answer with ZERO
+        // catalogue rows from a source that declares a
+        // render road escalates to ONE rendered fetch of
+        // the same URL. A bot-variant plain page (200, no
+        // rows, not a shell, not a challenge) used to end
+        // as shape-miss/empty with no render retry, because
+        // escalation triggers were shell/block only.
+        // Bounded: first catalogue page only, never search
+        // (a no-hit search is legitimately empty), never a
+        // JSON listing (zero is data there), never a
+        // needsRendering source (already rendered), never
+        // a POST/prefetched document. If the render also
+        // yields zero rows or fails, the plain answer's
+        // verdict below stands exactly as before.
+        if (listing.books.isEmpty() &&
+            query.isBlank() && page == 1 &&
+            spec.jsonPath == null &&
+            !spec.method.equals("POST", ignoreCase = true) &&
+            prefetched == null &&
+            !config.needsRendering &&
+            config.renderWaitSelector != null &&
+            !LinkInference.isJsShell(doc) &&
+            !SiteCheck.hasChallengeMarkers(doc)
+        ) {
+            val renderedListing = runCatching {
+                val renderedDoc = RenderOnceRoad.runOnce {
+                    fetchDoc(url)
+                }
+                readListingRows(renderedDoc, spec, url)
+            }.getOrNull()
+            if (renderedListing != null &&
+                renderedListing.books.isNotEmpty()
+            ) {
+                listing = renderedListing
+            }
+        }
         // v1.0.9.1: an empty listing read from a page that is
         // still a JavaScript shell is not an empty catalogue —
         // the page never built itself (the browser view was

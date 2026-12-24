@@ -535,6 +535,15 @@ fun SourcePacksCardM3(viewModel: ProviderPackViewModel) {
                             .onSurfaceVariant
                     )
                 }
+                if (info.outdated) {
+                    Text(
+                        "Pack outdated — inbuilt sources are " +
+                            "in use. Install a newer pack to " +
+                            "update them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Row(
                     horizontalArrangement =
                         Arrangement.spacedBy(10.dp),

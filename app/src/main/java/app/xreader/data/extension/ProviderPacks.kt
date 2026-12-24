@@ -59,6 +59,12 @@ data class ProviderPack(
     val version: Int,
     /** ISO calendar date (yyyy-MM-dd) the pack was published. */
     val date: String,
+    /** 1.9.8: the inbuilt definitions epoch this pack was
+     * written against. Its inbuilt overrides apply only
+     * while this is at least the shipped epoch; an older
+     * pack is outdated and the inbuilt definitions win.
+     * Packs written before this field existed read as 0. */
+    val baseEpoch: Int = 0,
     val sources: List<PackSource> = emptyList()
 )
 
@@ -141,6 +147,16 @@ object ProviderPackCodec {
         if (!versionShapeOk("formatVersion") ||
             !versionShapeOk("version")
         ) {
+            return reject("that pack's version is misshapen")
+        }
+        // 1.9.8: baseEpoch, when present, is a bare
+        // non-negative integer token like the versions.
+        if (root?.containsKey("baseEpoch") == true &&
+            !versionShapeOk("baseEpoch")
+        ) {
+            return reject("that pack's version is misshapen")
+        }
+        if (pack.baseEpoch < 0) {
             return reject("that pack's version is misshapen")
         }
 
@@ -298,7 +314,11 @@ data class PackApplyReport(
     val added: List<String>,
     val updated: List<String>,
     val removed: List<String>,
-    val skipped: List<String> = emptyList()
+    val skipped: List<String> = emptyList(),
+    /** 1.9.8: inbuilt sources this pack meant to override
+     * but did not because the pack is outdated — the
+     * inbuilt definitions are in use for these. */
+    val outdatedOverrides: List<String> = emptyList()
 )
 
 /** The pack channel's user-facing state (the pack row). */
@@ -312,7 +332,12 @@ data class PackInfo(
     /** 1.9.6: display names of the applied sources, in
      * pack order — the details list reads these, not ids. */
     val sourceNames: List<String> = emptyList(),
-    val origin: String = "repo"
+    val origin: String = "repo",
+    /** 1.9.8: the pack was written against an older
+     * inbuilt epoch — its inbuilt overrides no longer
+     * apply and the inbuilt definitions are in use.
+     * Sources the pack itself added keep working. */
+    val outdated: Boolean = false
 )
 
 sealed interface PackCheckOutcome {
@@ -349,7 +374,8 @@ class ProviderPackManager(
      * overrides; an override pack then refuses plainly. */
     private val applyBundledOverlay: (suspend (
         pack: DeclarativeConfig,
-        previousPack: DeclarativeConfig?
+        previousPack: DeclarativeConfig?,
+        baseEpoch: Int
     ) -> Boolean)? = null,
     /** 1.9.6: restore one inbuilt source's shipped
      * definition (pack uninstall / dropped override) —
@@ -359,15 +385,29 @@ class ProviderPackManager(
     ) -> Boolean)? = null
 ) {
 
+    /** 1.9.8: is this pack outdated for the shipped
+     * inbuilt definitions? Only a pack that overrides
+     * inbuilt sources can be — a pack that only adds its
+     * own sources has nothing to be outdated against. */
+    private fun isOutdated(pack: ProviderPack): Boolean =
+        pack.baseEpoch <
+            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH &&
+            pack.sources.any { overrideConfigId(it.id) != null }
+
     /** One pack's live state, for its pack row. */
     fun info(packId: String = PACK_ID): PackInfo? {
         val state = stateStore.load(packId)
         val raw = state.activeRaw ?: return null
-        val names = when (val parsed = ProviderPackCodec.parse(raw)) {
+        val parsed = ProviderPackCodec.parse(raw)
+        val names = when (parsed) {
             is AppResult.Ok -> parsed.value.sources
                 .filter { it.id in state.activeSourceIds }
                 .map { it.name }
             is AppResult.Err -> emptyList()
+        }
+        val outdated = when (parsed) {
+            is AppResult.Ok -> isOutdated(parsed.value)
+            is AppResult.Err -> false
         }
         return PackInfo(
             packId = state.packId,
@@ -377,7 +417,8 @@ class ProviderPackManager(
             canRollback = state.previousRaw != null,
             previousVersion = state.previousVersion,
             sourceNames = names,
-            origin = state.origin
+            origin = state.origin,
+            outdated = outdated
         )
     }
 
@@ -394,9 +435,27 @@ class ProviderPackManager(
     fun badgeFor(sourceId: String): String? {
         for (packId in stateStore.knownPackIds()) {
             val state = stateStore.load(packId)
-            if (state.activeRaw == null) continue
+            val raw = state.activeRaw ?: continue
             if (sourceId in state.activeSourceIds) {
+                val parsed = ProviderPackCodec.parse(raw)
+                if (parsed is AppResult.Ok &&
+                    isOutdated(parsed.value) &&
+                    overrideConfigId(sourceId) != null
+                ) {
+                    return "Pack outdated · inbuilt in use"
+                }
                 return "Updated by pack · ${state.activeDate}"
+            }
+            // An outdated pack's overrides are no longer in
+            // activeSourceIds (they were not applied), but
+            // the source still carries the plain state.
+            val parsed = ProviderPackCodec.parse(raw)
+            if (parsed is AppResult.Ok &&
+                isOutdated(parsed.value) &&
+                parsed.value.sources.any { it.id == sourceId } &&
+                overrideConfigId(sourceId) != null
+            ) {
+                return "Pack outdated · inbuilt in use"
             }
         }
         return null
@@ -515,6 +574,20 @@ class ProviderPackManager(
                 AppError.ParseFailed(
                     "provider pack",
                     "that file isn't an Xreader source pack"
+                )
+            )
+        }
+        // 1.9.8: an outdated pack's inbuilt overrides must
+        // never overlay the shipped definitions. Refuse it
+        // plainly; the inbuilt sources stay in use and a
+        // newer pack is the way forward.
+        if (isOutdated(pack)) {
+            return AppResult.Err(
+                AppError.ParseFailed(
+                    "provider pack",
+                    "that source pack is outdated for this " +
+                        "Xreader — your inbuilt sources stay " +
+                        "in use. Install a newer pack."
                 )
             )
         }
@@ -793,12 +866,66 @@ class ProviderPackManager(
         val updated = mutableListOf<String>()
         val removed = mutableListOf<String>()
         val skipped = mutableListOf<String>()
+        val outdatedOverrides = mutableListOf<String>()
         val appliedIds = mutableListOf<String>()
+        val packOutdated = isOutdated(pack)
+        val previousPackSources = state.activeRaw?.let { raw ->
+            when (val parsed = ProviderPackCodec.parse(raw)) {
+                is AppResult.Ok -> parsed.value.sources
+                    .associateBy { it.id }
+                is AppResult.Err -> emptyMap()
+            }
+        } ?: emptyMap()
 
         for (source in pack.sources) {
             val config = source.config
             MirrorHosts.register(config.baseUrl, config.backupHosts)
             val overrideId = overrideConfigId(config.id)
+            if (overrideId != null && packOutdated) {
+                // 1.9.8: an outdated pack never overlays an
+                // inbuilt source (rollback to an old pack
+                // lands here; a fresh outdated install is
+                // refused earlier). If a pack definition —
+                // this pack's or the previous pack's — is
+                // still stored, the inbuilt definition wins
+                // back. A user-changed definition stands.
+                val bundledName = BundledDefaults.SPECS
+                    .first { it.configId == overrideId }.name
+                fun effectiveFingerprint(
+                    c: DeclarativeConfig
+                ): String = DeclarativeFingerprints.of(
+                    listOf(
+                        c.copy(
+                            id = config.id,
+                            name = bundledName,
+                            maintainerVerified = true
+                        )
+                    )
+                )
+                val storedText = store.readText(
+                    store.definitionFile("bundled.${config.id}")
+                )
+                val storedFingerprint = storedText?.let { text ->
+                    runCatching {
+                        DeclarativeFingerprints.of(
+                            DeclarativeFingerprints.decode(text)
+                        )
+                    }.getOrNull()
+                }
+                val packManaged = storedFingerprint != null &&
+                    (storedFingerprint ==
+                        effectiveFingerprint(config) ||
+                        previousPackSources[config.id]?.let {
+                            storedFingerprint ==
+                                effectiveFingerprint(it.config)
+                        } == true)
+                if (packManaged) {
+                    restoreBundled?.invoke(overrideId)
+                }
+                store.deleteSourcePackFile(overrideId)
+                outdatedOverrides += config.id
+                continue
+            }
             if (overrideId != null) {
                 // 1.9.6: override the inbuilt source in place
                 // through the existing overlay seam. The
@@ -811,10 +938,12 @@ class ProviderPackManager(
                     store.sourcePackFile(overrideId)
                 )
                 val previousOverlay = previousRawOverlay?.let {
-                    SourcePackCodec.parseAndValidate(it, overrideId)
+                    SourcePackCodec.parseDocument(it, overrideId)
+                        ?.config
                 }
                 val moved = applyBundledOverlay?.invoke(
-                    overlayConfig, previousOverlay
+                    overlayConfig, previousOverlay,
+                    pack.baseEpoch
                 ) ?: false
                 // Already exactly this pack's rules also reads
                 // as not-moved; tell the two apart by the
@@ -839,21 +968,16 @@ class ProviderPackManager(
                     }.getOrDefault(false)
                 if (moved || alreadyEffective) {
                     // Persist the overlay document so the
-                    // launch re-apply pass heals an epoch bump
-                    // that displaced it (SourcePackLoader's
-                    // own road). Written only after the apply.
-                    // Single-object document: both readers
-                    // (previous-overlay parse here and the
-                    // launch re-apply in RepoManager) decode
-                    // ONE DeclarativeConfig, not a list.
+                    // launch re-apply pass can restore it —
+                    // but only while its base epoch is still
+                    // current (1.9.8: the wrapper carries the
+                    // epoch; an outdated document is dropped
+                    // at launch and the inbuilt wins).
+                    // Written only after the apply.
                     store.writeText(
                         store.sourcePackFile(overrideId),
-                        Json {
-                            ignoreUnknownKeys = true
-                            encodeDefaults = true
-                        }.encodeToString(
-                            DeclarativeConfig.serializer(),
-                            overlayConfig
+                        SourcePackCodec.encodeDocument(
+                            overlayConfig, pack.baseEpoch
                         )
                     )
                     appliedIds += config.id
@@ -984,7 +1108,8 @@ class ProviderPackManager(
                 added = added,
                 updated = updated,
                 removed = removed,
-                skipped = skipped
+                skipped = skipped,
+                outdatedOverrides = outdatedOverrides
             )
         )
     }

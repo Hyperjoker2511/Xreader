@@ -2,7 +2,8 @@
  "format": "xreader-provider-pack",
  "formatVersion": 2,
  "id": "xreader-sources",
- "version": 2,
+ "version": 3,
+ "baseEpoch": 14,
  "date": "2026-12-24",
  "sources": [
   {
@@ -17,7 +18,7 @@
     "maintainerVerified": true,
     "contentRating": "MIXED",
     "renderWaitSelector": "[data-reader-prose], article, main, h1, pre",
-    "renderBudgetMs": 60000,
+    "renderBudgetMs": 20000,
     "search": {
      "url": "https://noveldex.io/api/ai/search?q={query}&limit=20&nsfw=exclude",
      "results": "",
@@ -90,8 +91,8 @@
     "contentRating": "MIXED",
     "needsRendering": true,
     "maintainerVerified": true,
-    "renderWaitSelector": "a.up-item, a[href*='/read/'], h1",
-    "renderBudgetMs": 60000,
+    "renderWaitSelector": "a.up-item, a[href*='/read/']",
+    "renderBudgetMs": 20000,
     "search": {
      "url": "https://cyrisia.com/updates",
      "results": "a.up-item",
@@ -144,7 +145,7 @@
      "images.ranobedb.org"
     ],
     "maintainerVerified": true,
-    "renderBudgetMs": 60000,
+    "renderBudgetMs": 20000,
     "search": {
      "url": "https://bunkobon.moe/data/catalog.json",
      "results": "",
@@ -269,8 +270,8 @@
    "baseUrl": "https://www.empirenovel.com",
    "config": {
     "needsRendering": true,
-    "renderWaitSelector": "div.row div.col, .col_home, div.chapter-content, a[href*='/novel/']",
-    "renderBudgetMs": 60000,
+    "renderWaitSelector": "div.row div.col, .col_home, div.chapter-content",
+    "renderBudgetMs": 20000,
     "popular": {
      "url": "https://www.empirenovel.com/novels-list?page={page}",
      "results": ".novellist_item, div.row div.col",
@@ -426,7 +427,7 @@
    "config": {
     "needsRendering": true,
     "renderWaitSelector": "ul.novel-list li.novel-item, .rank-list li, div.main-head h1.novel-title, ul.chapter-list li a, div#content, div.chapter-content",
-    "renderBudgetMs": 60000,
+    "renderBudgetMs": 20000,
     "search": {
      "url": "https://novelfire.net/search?keyword={query}&type=both&page={page}",
      "results": "ul.novel-list li.novel-item, .rank-list li, li.novel-item, .novel-list .novel-item",
@@ -480,9 +481,8 @@
     "backupHosts": [
      "brightnovels.com"
     ],
-    "needsRendering": true,
     "renderWaitSelector": "div#app[data-page]",
-    "renderBudgetMs": 60000,
+    "renderBudgetMs": 20000,
     "search": {
      "url": "https://supernovanovels.com/api/search?query={query}",
      "results": "",
@@ -551,7 +551,7 @@
    "config": {
     "needsRendering": true,
     "renderWaitSelector": "li.card._story, .story__summary, a.chapter-group__list-item-link, section#chapter-content",
-    "renderBudgetMs": 60000,
+    "renderBudgetMs": 20000,
     "search": {
      "url": "https://www.asianovel.net/?s={query}&post_type=fcn_story",
      "results": "li.card._story",
@@ -715,8 +715,9 @@
    "lang": "en",
    "baseUrl": "https://www.scribblehub.com",
    "config": {
+    "needsRendering": true,
     "renderWaitSelector": "div.search_main_box, .fic_title, li.toc_w, div#chp_raw",
-    "renderBudgetMs": 60000,
+    "renderBudgetMs": 20000,
     "extraDomains": [
      "cdn.scribblehub.com"
     ],
@@ -926,6 +927,68 @@
     "id": "bundled-woopread",
     "name": "WoopRead",
     "baseUrl": "https://woopread.com"
+   }
+  },
+  {
+   "id": "bundled-novelarchive",
+   "name": "NovelArchive",
+   "lang": "en",
+   "baseUrl": "https://novelarchive.st",
+   "config": {
+    "backupHosts": [
+     "novelarchive.cc"
+    ],
+    "renderBudgetMs": 20000,
+    "search": {
+     "url": "https://novelarchive.st/api/novels?search={query}&page={page}",
+     "results": "",
+     "title": "title",
+     "link": "id",
+     "cover": "cover_url",
+     "author": "author",
+     "jsonPath": "novels",
+     "jsonLinkTemplate": "https://novelarchive.st/api/novels/{value}"
+    },
+    "popular": {
+     "url": "https://novelarchive.st/api/novels?page={page}&limit=24",
+     "results": "",
+     "title": "title",
+     "link": "id",
+     "cover": "cover_url",
+     "author": "author",
+     "jsonPath": "novels",
+     "jsonLinkTemplate": "https://novelarchive.st/api/novels/{value}"
+    },
+    "latest": {
+     "url": "https://novelarchive.st/",
+     "results": "#home-latest-updates > article",
+     "title": "a.font-bold@text",
+     "link": "a.font-bold@href",
+     "cover": "img@src",
+     "linkRewritePattern": ".*/novel\\?id=([A-Za-z0-9]+).*",
+     "linkRewriteReplacement": "https://novelarchive.st/api/novels/$1"
+    },
+    "details": {
+     "jsonCover": "cover_url",
+     "chapters": {
+      "list": "a",
+      "name": "@text",
+      "link": "@href",
+      "jsonEndpointPath": "novel.chapter_names",
+      "jsonLinkTemplate": "https://novelarchive.st/api/novels/{bookSlug}/chapters/{index}"
+     }
+    },
+    "chapter": {
+     "content": "body",
+     "ajax": {
+      "urlTemplate": "https://novelarchive.st/api/novels/{seg-3}/chapters/{seg-1}",
+      "jsonContentPath": "chapter.content",
+      "plainTextField": true
+     }
+    },
+    "id": "bundled-novelarchive",
+    "name": "NovelArchive",
+    "baseUrl": "https://novelarchive.st"
    }
   }
  ]

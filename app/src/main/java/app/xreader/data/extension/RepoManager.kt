@@ -1513,9 +1513,10 @@ class RepoManager(
      */
     suspend fun applySourcePackOverlay(
         pack: DeclarativeConfig,
-        previousPack: DeclarativeConfig?
+        previousPack: DeclarativeConfig?,
+        baseEpoch: Int = 0
     ): Boolean = withContext(Dispatchers.IO) {
-        applySourcePackOverlayOnIo(pack, previousPack)
+        applySourcePackOverlayOnIo(pack, previousPack, baseEpoch)
     }
 
     /**
@@ -1533,10 +1534,40 @@ class RepoManager(
                     val raw = store.readText(
                         store.sourcePackFile(spec.configId)
                     ) ?: continue
-                    val pack = SourcePackCodec.parseAndValidate(
+                    val document = SourcePackCodec.parseDocument(
                         raw, spec.configId
                     ) ?: continue
-                    if (applySourcePackOverlayOnIo(pack, null)) {
+                    if (document.baseEpoch <
+                        BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+                    ) {
+                        // 1.9.8: an outdated pack never
+                        // overlays the shipped inbuilt
+                        // definition. If its definition is
+                        // still the stored one, the inbuilt
+                        // definition wins back; a definition
+                        // the user changed themselves stands.
+                        // The outdated document is dropped so
+                        // it cannot re-apply on a later launch.
+                        restoreOutdatedOverlay(
+                            spec.configId, document.config
+                        )
+                        store.deleteSourcePackFile(spec.configId)
+                        DiagnosticLog.record(
+                            "source-pack",
+                            "outdated pack overlay dropped for " +
+                                "${spec.configId} (base epoch " +
+                                "${document.baseEpoch} < shipped " +
+                                "${BundledDefaults.BUNDLED_DEFINITIONS_EPOCH}); " +
+                                "inbuilt definition in use",
+                            spec.configId
+                        )
+                        continue
+                    }
+                    if (applySourcePackOverlayOnIo(
+                            document.config, null,
+                            document.baseEpoch
+                        )
+                    ) {
                         replaced++
                     }
                 } catch (e: CancellationException) {
@@ -1554,13 +1585,64 @@ class RepoManager(
             replaced
         }
 
+    /** 1.9.8: an outdated overlay's definition, if it is
+     * still the stored one, returns to the shipped inbuilt
+     * definition. A stored definition that is neither the
+     * overlay nor the shipped one is the user's own change
+     * and stands untouched. */
+    private suspend fun restoreOutdatedOverlay(
+        configId: String,
+        pack: DeclarativeConfig
+    ) {
+        val bundled = BundledDefaults.configs()
+            .firstOrNull { it.id == "bundled-$configId" }
+            ?: return
+        val packageId = "bundled.${bundled.id}"
+        val storedText = store.readText(
+            store.definitionFile(packageId)
+        ) ?: return
+        val stored = DeclarativeFingerprints.decode(storedText)
+        if (stored.size != 1) return
+        val storedFingerprint =
+            DeclarativeFingerprints.of(stored)
+        val effectiveFingerprint = DeclarativeFingerprints.of(
+            listOf(
+                pack.copy(
+                    id = bundled.id,
+                    name = bundled.name,
+                    maintainerVerified = true
+                )
+            )
+        )
+        if (storedFingerprint == effectiveFingerprint) {
+            restoreBundledDefinition(configId)
+        }
+    }
+
     /** The overlay itself — always entered through
      * [applySourcePackOverlay] / [reapplyStoredSourcePacks],
      * which put it on [Dispatchers.IO]. */
     private suspend fun applySourcePackOverlayOnIo(
         pack: DeclarativeConfig,
-        previousPack: DeclarativeConfig?
+        previousPack: DeclarativeConfig?,
+        baseEpoch: Int = 0
     ): Boolean {
+        // 1.9.8: the precedence gate itself — a pack written
+        // against an older inbuilt epoch never moves a
+        // definition, whatever road it arrived by.
+        if (baseEpoch <
+            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+        ) {
+            DiagnosticLog.record(
+                "source-pack",
+                "pack overlay refused for ${pack.id}: pack " +
+                    "outdated (base epoch $baseEpoch < shipped " +
+                    "${BundledDefaults.BUNDLED_DEFINITIONS_EPOCH}); " +
+                    "inbuilt definition in use",
+                pack.id
+            )
+            return false
+        }
         val bundled = BundledDefaults.configs()
             .firstOrNull { it.id == "bundled-${pack.id}" }
             ?: return false

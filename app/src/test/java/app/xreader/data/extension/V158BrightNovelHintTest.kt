@@ -62,7 +62,7 @@ class V158BrightNovelHintTest {
         )
         assertEquals(
             "the definitions epoch must have moved so installed rows receive the floor",
-            11, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+            14, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
         )
     }
 

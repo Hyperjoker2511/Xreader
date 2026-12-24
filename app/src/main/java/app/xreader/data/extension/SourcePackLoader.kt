@@ -9,8 +9,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 
 /**
  * Patch A (code 131): the SOURCE-PACK loader — the quiet
@@ -65,7 +69,8 @@ class SourcePackLoader(
      * RepoManager.applySourcePackOverlay in production. */
     private val applyPack: suspend (
         pack: DeclarativeConfig,
-        previousPack: DeclarativeConfig?
+        previousPack: DeclarativeConfig?,
+        baseEpoch: Int
     ) -> Unit,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val zone: ZoneId = ZoneId.systemDefault()
@@ -121,18 +126,29 @@ class SourcePackLoader(
      * live definition — untouched. */
     private suspend fun fetchOnePack(configId: String) {
         val raw = http.getText(packUrl(configId)) ?: return
-        val pack = SourcePackCodec.parseAndValidate(raw, configId)
+        val document = SourcePackCodec.parseDocument(raw, configId)
             ?: return
+        // 1.9.8: a pack written against an older inbuilt
+        // definitions epoch never overlays a newer inbuilt
+        // definition (the sticky-overlay regression). It is
+        // not stored either, so it cannot re-apply on a
+        // later launch; the inbuilt definition stands.
+        if (document.baseEpoch <
+            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+        ) {
+            return
+        }
+        val pack = document.config
         val file = store.sourcePackFile(configId)
         val previousRaw = store.readText(file)
         val previous = previousRaw?.let {
-            SourcePackCodec.parseAndValidate(it, configId)
+            SourcePackCodec.parseDocument(it, configId)?.config
         }
         // Apply BEFORE the stored file moves: if the apply
         // fails, the stored pack and the live definition are
         // still the same (previous) generation, and a later
         // pass retries from a consistent state.
-        applyPack(pack, previous)
+        applyPack(pack, previous, document.baseEpoch)
         if (previousRaw != raw) {
             // ExtensionStore.writeText writes a temp file and
             // renames it over the target, so a torn write can
@@ -197,6 +213,59 @@ object SourcePackCodec {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
+    }
+
+    /** One overlay document: the definition plus the inbuilt
+     * definitions epoch it was written against (1.9.8).
+     * A legacy bare-config document carries no epoch and
+     * reads as baseEpoch 0 — outdated against any shipped
+     * epoch, so it can never overlay a newer inbuilt
+     * definition again. */
+    data class Document(
+        val baseEpoch: Int,
+        val config: DeclarativeConfig
+    )
+
+    /** Serialise an overlay document in the wrapper shape
+     * [parseDocument] reads: {"baseEpoch":N,"config":{…}}. */
+    fun encodeDocument(
+        config: DeclarativeConfig,
+        baseEpoch: Int
+    ): String = buildJsonObject {
+        put("baseEpoch", baseEpoch)
+        put(
+            "config",
+            json.encodeToJsonElement(
+                DeclarativeConfig.serializer(), config
+            )
+        )
+    }.toString()
+
+    fun parseDocument(
+        raw: String,
+        expectedId: String
+    ): Document? {
+        val root = runCatching {
+            json.parseToJsonElement(raw).jsonObject
+        }.getOrNull() ?: return null
+        val wrapped = root["config"] as? JsonObject
+        val baseEpoch: Int
+        val configRaw: String
+        if (wrapped != null) {
+            val prim = root["baseEpoch"] as? JsonPrimitive
+                ?: return null
+            if (prim.isString) return null
+            baseEpoch = prim.content.toIntOrNull()
+                ?.takeIf { it >= 0 } ?: return null
+            configRaw = wrapped.toString()
+        } else {
+            // Legacy bare config: no epoch was ever recorded.
+            baseEpoch = 0
+            configRaw = raw
+        }
+        val config = parseAndValidate(configRaw, expectedId)
+            ?: return null
+        return Document(baseEpoch, config)
     }
 
     fun parseAndValidate(

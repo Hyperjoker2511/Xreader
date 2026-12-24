@@ -1323,9 +1323,9 @@ class AppContainer(
             // source in place and uninstall back to the
             // shipped definition — both roads are the
             // RepoManager's own overlay/restore seams.
-            applyBundledOverlay = { pack, previousPack ->
+            applyBundledOverlay = { pack, previousPack, baseEpoch ->
                 repoManager.applySourcePackOverlay(
-                    pack, previousPack
+                    pack, previousPack, baseEpoch
                 )
             },
             restoreBundled = { configId ->
@@ -2757,8 +2757,10 @@ class AppContainer(
             prefs = updatePrefs,
             store = extensionStore,
             scope = appScope,
-            applyPack = { pack, previousPack ->
-                repoManager.applySourcePackOverlay(pack, previousPack)
+            applyPack = { pack, previousPack, baseEpoch ->
+                repoManager.applySourcePackOverlay(
+                    pack, previousPack, baseEpoch
+                )
                 Unit
             }
         )

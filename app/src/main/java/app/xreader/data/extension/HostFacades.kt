@@ -60,12 +60,18 @@ class HostHttpImpl(
      * the fetch bridge. Every other fetch (catalogue, book,
      * chapter list) runs with an empty context, exactly as
      * before. */
-    private fun capContext(): kotlin.coroutines.CoroutineContext =
-        if (ContentRoadCap.isActive()) {
-            ContentFetchCap
-        } else {
+    private fun capContext(): kotlin.coroutines.CoroutineContext {
+        var context: kotlin.coroutines.CoroutineContext =
             kotlin.coroutines.EmptyCoroutineContext
+        if (ContentRoadCap.isActive()) {
+            context += ContentFetchCap
         }
+        // 1.9.8: the zero-row rescue's one rendered fetch.
+        if (RenderOnceRoad.isActive()) {
+            context += ForceRenderFetch
+        }
+        return context
+    }
 
     private fun unwrap(result: AppResult<HostResponse>): HostResponse =
         when (result) {
