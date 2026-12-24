@@ -84,8 +84,9 @@ fun SourceCatalogScreen(
     /** v1.3.2 (scope A2): the session hand-off door for a
      * failure that is a site check or a sign-in gate. */
     onSessionHandoff: (
-        app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = {},
+        app.xreader.data.extension.SessionNeed.Kind,
+        String?
+    ) -> Unit = { _, _ -> },
     /** Keiyoushi player (K5): open this source's own settings
      * (its extension preferences). Only wired for player
      * sources — the door itself renders only for them. */
@@ -302,10 +303,22 @@ fun SourceCatalogScreen(
                     classification
                 )
                 val need = state.sessionNeed
-                val sessionOffered = CatalogueCopy
-                    .offersSessionAction(classification, need)
+                // 1.9.9: the VM already gated the offer
+                // (never 429/DNS/switched-off); a proven
+                // session classification leads, everything
+                // else keeps Retry first with Unlock big
+                // beside it.
+                val sessionOffered = need != null
                 val primaryIsSession = !state.sourceOff &&
-                    honestWords == null && need != null
+                    need != null && (
+                        classification?.kind ==
+                            app.xreader.data.extension
+                                .FetchClassification.Kind
+                                .SESSION_CHECK ||
+                        classification?.kind ==
+                            app.xreader.data.extension
+                                .FetchClassification.Kind.SIGN_IN
+                    )
                 Column(Modifier.weight(1f)) {
                     KitEmptyState(
                         icon = Icons.Filled.CloudOff,
@@ -334,7 +347,9 @@ fun SourceCatalogScreen(
                         actionText = when {
                             state.sourceOff -> "Turn back on and try again"
                             primaryIsSession ->
-                                CatalogueCopy.sessionActionLabel(need)
+                                CatalogueCopy.unlockLabel(
+                                    state.hasSession
+                                )
                             else -> "Try again"
                         },
                         onAction = {
@@ -342,7 +357,7 @@ fun SourceCatalogScreen(
                                 state.sourceOff ->
                                     viewModel.turnBackOnAndRetry()
                                 primaryIsSession && need != null ->
-                                    onSessionHandoff(need)
+                                    onSessionHandoff(need, state.unlockTargetUrl)
                                 else -> viewModel.retry()
                             }
                         },
@@ -356,24 +371,37 @@ fun SourceCatalogScreen(
                             )
                         ) { Text("Try again without it") }
                     } else if (sessionOffered && need != null) {
-                        // The session action as a SECONDARY door
-                        // beside the honest Retry (e.g. DNS on a
-                        // gated source) — never instead of it.
-                        TextButton(
-                            onClick = { onSessionHandoff(need) },
-                            modifier = Modifier.align(
-                                androidx.compose.ui.Alignment.CenterHorizontally
-                            )
-                        ) {
-                            Text(
-                                CatalogueCopy.sessionActionLabel(need)
-                            )
-                        }
+                        // 1.9.9: a BIG visible door beside
+                        // Retry — never a buried text link.
+                        Spacer(Modifier.height(10.dp))
+                        PrimaryPill(
+                            text = CatalogueCopy.unlockLabel(
+                                state.hasSession
+                            ),
+                            onClick = {
+                                onSessionHandoff(
+                                    need, state.unlockTargetUrl
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "If this site is checking you or " +
+                                "needs sign-in, do it here — " +
+                                "then this list tries again " +
+                                "by itself.",
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
                     }
                 }
             }
             !state.loading && state.books.isEmpty() -> {
                 val emptyNeed = state.sessionNeed
+                Column(Modifier.weight(1f)) {
                 KitEmptyState(
                     icon = Icons.Filled.AutoStories,
                     // v1.3.4 (U4): on a gated source the empty
@@ -386,20 +414,25 @@ fun SourceCatalogScreen(
                         isSearch = state.mode == CatalogMode.SEARCH,
                         hasSession = state.hasSession
                     ),
-                    actionText = when (emptyNeed) {
-                        app.xreader.data.extension.SessionNeed
-                            .Kind.SITE_CHECK -> "Solve the check"
-                        app.xreader.data.extension.SessionNeed
-                            .Kind.SIGN_IN -> "Sign in"
-                        else -> null
-                    },
-                    onAction = if (emptyNeed != null) {
-                        { onSessionHandoff(emptyNeed) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.weight(1f)
+                    actionText = "Try again",
+                    onAction = { viewModel.retry() },
+                    modifier = Modifier.fillMaxWidth()
                 )
+                if (emptyNeed != null) {
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryPill(
+                        text = CatalogueCopy.unlockLabel(
+                            state.hasSession
+                        ),
+                        onClick = {
+                            onSessionHandoff(
+                                emptyNeed, state.unlockTargetUrl
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                }
             }
             else -> {
                 // v1.0.2 (R13/item 16): cover-first grammar — the
@@ -541,7 +574,9 @@ private fun M3SourceCatalogue(
     state: CatalogUiState,
     viewModel: SourceCatalogViewModel,
     onBack: () -> Unit,
-    onSessionHandoff: (app.xreader.data.extension.SessionNeed.Kind) -> Unit,
+    onSessionHandoff: (
+        app.xreader.data.extension.SessionNeed.Kind, String?
+    ) -> Unit,
     onOpenSourceSettings: () -> Unit,
     searchOpen: Boolean,
     onSearchOpenChange: (Boolean) -> Unit,
@@ -705,10 +740,18 @@ private fun M3SourceCatalogue(
                         classification
                     )
                     val need = state.sessionNeed
-                    val sessionOffered = CatalogueCopy
-                        .offersSessionAction(classification, need)
+                    val sessionOffered = need != null
                     val primaryIsSession = !state.sourceOff &&
-                        honestWords == null && need != null
+                        need != null && (
+                            classification?.kind ==
+                                app.xreader.data.extension
+                                    .FetchClassification.Kind
+                                    .SESSION_CHECK ||
+                            classification?.kind ==
+                                app.xreader.data.extension
+                                    .FetchClassification.Kind
+                                    .SIGN_IN
+                        )
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -750,7 +793,7 @@ private fun M3SourceCatalogue(
                                     state.sourceOff ->
                                         viewModel.turnBackOnAndRetry()
                                     primaryIsSession && need != null ->
-                                        onSessionHandoff(need)
+                                        onSessionHandoff(need, state.unlockTargetUrl)
                                     else -> viewModel.retry()
                                 }
                             }
@@ -760,7 +803,9 @@ private fun M3SourceCatalogue(
                                     state.sourceOff ->
                                         "Turn back on and try again"
                                     primaryIsSession ->
-                                        CatalogueCopy.sessionActionLabel(need)
+                                        CatalogueCopy.unlockLabel(
+                                            state.hasSession
+                                        )
                                     else -> "Try again"
                                 }
                             )
@@ -770,13 +815,33 @@ private fun M3SourceCatalogue(
                                 onClick = { viewModel.retry() }
                             ) { Text("Try again without it") }
                         } else if (sessionOffered && need != null) {
-                            TextButton(
-                                onClick = { onSessionHandoff(need) }
+                            // 1.9.9: big and visible, beside
+                            // Retry — never a buried link.
+                            FilledTonalButton(
+                                onClick = {
+                                    onSessionHandoff(
+                                        need,
+                                        state.unlockTargetUrl
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    CatalogueCopy.sessionActionLabel(need)
+                                    CatalogueCopy.unlockLabel(
+                                        state.hasSession
+                                    )
                                 )
                             }
+                            Text(
+                                "If this site is checking you " +
+                                    "or needs sign-in, do it " +
+                                    "here — then this list " +
+                                    "tries again by itself.",
+                                style = MaterialTheme.typography
+                                    .bodySmall,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -798,16 +863,26 @@ private fun M3SourceCatalogue(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        when (emptyNeed) {
-                            app.xreader.data.extension.SessionNeed
-                                .Kind.SITE_CHECK -> Button(
-                                onClick = { onSessionHandoff(emptyNeed) }
-                            ) { Text("Solve the check") }
-                            app.xreader.data.extension.SessionNeed
-                                .Kind.SIGN_IN -> Button(
-                                onClick = { onSessionHandoff(emptyNeed) }
-                            ) { Text("Sign in") }
-                            else -> Unit
+                        Button(
+                            onClick = { viewModel.retry() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Try again") }
+                        if (emptyNeed != null) {
+                            FilledTonalButton(
+                                onClick = {
+                                    onSessionHandoff(
+                                        emptyNeed,
+                                        state.unlockTargetUrl
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    CatalogueCopy.unlockLabel(
+                                        state.hasSession
+                                    )
+                                )
+                            }
                         }
                     }
                 }

@@ -430,8 +430,21 @@ class ExtensionHttpClient(
                     requestHeaders["Cookie"] = cookie
                 }
             }
-            session?.userAgent?.let { ua ->
-                if (requestHeaders.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            // 1.9.9: when session cookies ride this request,
+            // the UA they were minted under wins over any
+            // caller/config UA — a clearance cookie presented
+            // under a different UA is a different visitor to
+            // the wall, which is how a saved sign-in could
+            // still fail on the plain road.
+            val sessionCookiesRide = session?.cookieHeaderFor(host) != null
+            session?.userAgent?.takeIf { it.isNotBlank() }?.let { ua ->
+                val callerHasUa = requestHeaders.keys.any {
+                    it.equals("User-Agent", ignoreCase = true)
+                }
+                if (!callerHasUa || sessionCookiesRide) {
+                    requestHeaders.keys.removeAll {
+                        it.equals("User-Agent", ignoreCase = true)
+                    }
                     requestHeaders["User-Agent"] = ua
                 }
             }

@@ -30,6 +30,13 @@ data class ExtensionDetailUiState(
     val extension: InstalledExtension? = null,
     val pending: PendingUpdate? = null,
     val sessionSaved: Boolean = false,
+    /** 1.9.9: the source's declarative config for the
+     * Sign in / Unlock section — for EVERY declarative
+     * source, not only editable-rules ones. Before this,
+     * bundled sources (AsiaNovel) had no linkConfig, so
+     * the M3 sign-in row never showed at all. */
+    val sessionConfig:
+        app.xreader.data.extension.DeclarativeConfig? = null,
     /** v1.0.1: the saved rules when this is a link-added source. */
     val linkConfig: app.xreader.data.extension.DeclarativeConfig? = null,
     val cleanerRules: List<CleanerRuleData> = emptyList(),
@@ -111,6 +118,8 @@ class ExtensionDetailViewModel(
     private val _rules = MutableStateFlow<List<CleanerRuleData>>(emptyList())
     private val _test = MutableStateFlow<Pair<String?, List<String>>>(null to emptyList())
     private val _linkConfig =
+        MutableStateFlow<app.xreader.data.extension.DeclarativeConfig?>(null)
+    private val _sessionConfig =
         MutableStateFlow<app.xreader.data.extension.DeclarativeConfig?>(null)
 
     /** v1.1.0 (Fix 5): the row's rebuildability + (for a Live
@@ -219,7 +228,7 @@ class ExtensionDetailViewModel(
         container.database.installedExtensionDao().observeById(extensionId),
         _sessionSaved, _rules, _test, _linkConfig, _health, _bring, _parser,
         container.sourcePrefs.browserViewNeededIds, _rowShape,
-        _instances, _currentInstanceId
+        _instances, _currentInstanceId, _sessionConfig
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val ext = values[0] as InstalledExtension?
@@ -271,7 +280,9 @@ class ExtensionDetailViewModel(
                         .sessionKeyFor(extensionId)
                 )?.summary(),
             instances = values[10] as List<SourceInstanceInfo>,
-            currentInstanceId = values[11] as String?
+            currentInstanceId = values[11] as String?,
+            sessionConfig = values[12] as
+                app.xreader.data.extension.DeclarativeConfig?
         )
     }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000),
@@ -320,6 +331,9 @@ class ExtensionDetailViewModel(
                 ) {
                     _linkConfig.value = instanceConfigs.firstOrNull()
                 }
+                // 1.9.9: the unlock section's config, whatever
+                // the rebuild kind — bundled sources included.
+                _sessionConfig.value = instanceConfigs.firstOrNull()
                 _rules.value = container.cleanerRuleStore.extensionRules(ext.packageId)
                 _sessionSaved.value = container.sessionStore.has(
                     container.repoManagerSessionKey(extensionId)

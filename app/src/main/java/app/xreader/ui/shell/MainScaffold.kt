@@ -1357,7 +1357,10 @@ internal fun XreaderNavHost(
             if (ext != null && firstHost != null) {
                 sourcesViewModel.startLogin(
                     sessionKey = sourcesViewModel.sessionKeyFor(extId),
-                    url = "https://$firstHost",
+                    // 1.9.9: open the exact failing page when
+                    // the caller named one; the site root is
+                    // only the fallback.
+                    url = targetUrl ?: "https://$firstHost",
                     title = ext.displayName,
                     mode = when (kind) {
                         app.xreader.data.extension
@@ -1882,8 +1885,10 @@ internal fun XreaderNavHost(
                 onBack = { navController.popBackStack() },
                 onOpenBook = { bookId -> navigateContent("book/$bookId") },
                 // v1.3.2 (scope A2): the catalogue's hand-off.
-                onSessionHandoff = { kind ->
-                    openSessionHandoff(extId, kind, null)
+                // 1.9.9: the EXACT failing list page rides
+                // along — never the homepage.
+                onSessionHandoff = { kind, targetUrl ->
+                    openSessionHandoff(extId, kind, targetUrl)
                 },
                 // Keiyoushi player (K5): the source's own
                 // settings (its extension preferences).
@@ -1955,7 +1960,14 @@ internal fun XreaderNavHost(
                     if (ext != null) {
                         val firstHost = app.xreader.data.extension.ExtensionPermissions
                             .parse(ext.permissionsJson).domains.firstOrNull()
-                        if (firstHost != null) {
+                        // 1.9.9: the source's own base page
+                        // (www host included) beats the first
+                        // declared domain, which could be the
+                        // bare domain the lists never use.
+                        val detailBase = viewModel.state.value
+                            .sessionConfig?.baseUrl
+                            ?.takeIf { it.isNotBlank() }
+                        if (firstHost != null || detailBase != null) {
                             // v1.0.6 (W4.3): a browser-view source
                             // whose health says NEEDS_SETUP almost
                             // always wants the site's human check,
@@ -1963,17 +1975,27 @@ internal fun XreaderNavHost(
                             val detailState = viewModel.state.value
                             sourcesViewModel.startLogin(
                                 sessionKey = sourcesViewModel.sessionKeyFor(extId),
-                                url = "https://$firstHost",
+                                url = detailBase
+                                    ?: "https://$firstHost",
                                 title = ext.displayName,
                                 mode = if (
-                                    detailState.linkConfig?.needsRendering == true &&
+                                    detailState.sessionConfig
+                                        ?.signInNeeded == true
+                                ) {
+                                    app.xreader.ui.sources.LoginMode.SIGN_IN
+                                } else if (
+                                    detailState.sessionConfig
+                                        ?.needsRendering == true ||
                                     detailState.health?.state ==
-                                    app.xreader.data.extension.SourceHealthState.NEEDS_SETUP
+                                    app.xreader.data.extension.SourceHealthState.NEEDS_SETUP ||
+                                    detailState.health?.state ==
+                                    app.xreader.data.extension.SourceHealthState.BROKEN
                                 ) {
                                     app.xreader.ui.sources.LoginMode.SITE_CHECK
                                 } else {
                                     app.xreader.ui.sources.LoginMode.SIGN_IN
-                                }
+                                },
+                                targetUrl = detailBase
                             )
                             navController.navigate("login")
                         } else {

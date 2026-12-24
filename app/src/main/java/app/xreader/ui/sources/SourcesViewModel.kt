@@ -2416,17 +2416,39 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             _sessionSaved.tryEmit(sessionKey)
+            val capturedAny = cookiesByHost.values
+                .any { it.isNotEmpty() }
             // v1.3.3 (scope S4): the waiting surfaces (the
             // catalogue, book page or reader that sent the
             // user here) retry their blocked action off the
             // container's bus.
             container.notifySessionSaved(sessionKey)
-            say("Sign-in saved for this source")
+            // 1.9.9: honest words — a zero-cookie capture is
+            // not a saved sign-in. The waiting list still
+            // retries (that retry is the proof either way);
+            // if it fails, the unlock door is offered again.
+            say(
+                if (capturedAny) {
+                    "Session saved — trying this source again"
+                } else {
+                    "No session cookie was saved — " +
+                        "trying this source again anyway"
+                }
+            )
         }
     }
 
     suspend fun hasSession(sessionKey: String): Boolean =
         container.sessionStore.has(sessionKey)
+
+    /** 1.9.9: the saved session for the unlock screen to
+     * present (cookies + the UA they were minted under),
+     * so re-opening it continues the same visitor instead
+     * of starting as a stranger. */
+    suspend fun loadSession(
+        sessionKey: String
+    ): app.xreader.data.extension.SessionData? =
+        container.sessionStore.load(sessionKey)
 
     /** v1.5.2 fix (FIX-10, §8.5): the one-time update-pass summary
      * for Explore — real counts from the completed deferred phase. */

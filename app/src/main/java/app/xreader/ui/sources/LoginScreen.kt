@@ -185,11 +185,94 @@ fun LoginScreen(
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-            loadUrl(effectiveUrl)
+            // 1.9.9: load is deferred to the effect below,
+            // which first seeds the saved session (cookies +
+            // their UA) so this screen is the same visitor
+            // the source's fetches are.
+        }
+    }
+    var unlockStarted by remember(request.sessionKey, effectiveUrl) {
+        mutableStateOf(false)
+    }
+    var stillCheckingNote by remember(request.sessionKey) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(request.sessionKey, effectiveUrl) {
+        if (unlockStarted) return@LaunchedEffect
+        unlockStarted = true
+        val session = runCatching {
+            viewModel.loadSession(request.sessionKey)
+        }.getOrNull()
+        val manager = CookieManager.getInstance()
+        session?.cookies?.forEach { (domain, cookies) ->
+            val host = domain.trim().trimStart('.')
+                .substringBefore('/').lowercase()
+            if (host.isNotBlank()) {
+                cookies.forEach { (name, value) ->
+                    manager.setCookie(
+                        "https://$host/",
+                        "$name=$value; Domain=$host; Path=/"
+                    )
+                }
+            }
+        }
+        manager.flush()
+        val ua = session?.userAgent?.takeIf { it.isNotBlank() }
+            ?: app.xreader.data.extension.PinnedUserAgent.current()
+        ua?.let { webView.settings.userAgentString = it }
+        webView.loadUrl(effectiveUrl)
+    }
+    // 1.9.9: the Done tap's true-pass guard — if the page
+    // still shows the check, say so and stay here instead
+    // of saving a session that earned nothing. The user
+    // can still cancel, and a second Done tap after the
+    // note saves anyway (their call, eyes open).
+    val confirmDone: (() -> Unit) -> Unit = { save ->
+        if (stillCheckingNote) {
+            save()
+        } else {
+            webView.evaluateJavascript(
+                "(document.title||'')+' '+" +
+                    "(document.body?document.body.innerText" +
+                    ".slice(0,4000):'')"
+            ) { raw ->
+                val text = raw?.trim('"')
+                    ?.replace("\\u003C", "<")
+                if (pageStillChecking(text)) {
+                    stillCheckingNote = true
+                } else {
+                    save()
+                }
+            }
         }
     }
     DisposableEffect(webView) {
         onDispose { webView.destroy() }
+    }
+
+    // 1.9.9: ONE save path for both faces — flush, harvest
+    // per origin, hand to the view model.
+    val saveSessionNow: () -> Unit = {
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.flush()
+        val currentUrl = webView.url ?: effectiveUrl
+        val fallbackHost = CookieParsing.hostOf(currentUrl)
+            ?: CookieParsing.hostOf(request.url) ?: ""
+        val cookiesByHost = loginCookiesByOrigin(
+            currentUrl = currentUrl,
+            originalUrl = effectiveUrl,
+            cookieHeaderFor = { candidate ->
+                cookieManager.getCookie(candidate)
+            },
+            configuredHosts = configuredHostsNow
+        )
+        viewModel.saveLoginSession(
+            sessionKey = request.sessionKey,
+            cookiesByHost = cookiesByHost,
+            fallbackHost = fallbackHost,
+            userAgent = webView.settings.userAgentString
+        )
+        onDone()
     }
 
     // ── Code 121 (W4, scratch R23): the sanctioned web-view ──
@@ -207,31 +290,6 @@ fun LoginScreen(
                 pageLoading = webView.progress < 100
                 delay(300)
             }
-        }
-        // The one save path, in this branch's dress: flush,
-        // harvest per origin, hand to the view model — the same
-        // steps the shipped confirm bar takes below.
-        val saveSession: () -> Unit = {
-            val cookieManager = CookieManager.getInstance()
-            cookieManager.flush()
-            val currentUrl = webView.url ?: effectiveUrl
-            val fallbackHost = CookieParsing.hostOf(currentUrl)
-                ?: CookieParsing.hostOf(request.url) ?: ""
-            val cookiesByHost = loginCookiesByOrigin(
-                currentUrl = currentUrl,
-                originalUrl = effectiveUrl,
-                cookieHeaderFor = { candidate ->
-                    cookieManager.getCookie(candidate)
-                },
-                configuredHosts = configuredHostsNow
-            )
-            viewModel.saveLoginSession(
-                sessionKey = request.sessionKey,
-                cookiesByHost = cookiesByHost,
-                fallbackHost = fallbackHost,
-                userAgent = webView.settings.userAgentString
-            )
-            onDone()
         }
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
@@ -303,9 +361,19 @@ fun LoginScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (stillCheckingNote) {
+                    Text(
+                        "The check still looks unfinished on " +
+                            "this page. Finish it here first — " +
+                            "or tap Done again to save anyway " +
+                            "and let the list retry.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Button(
-                    onClick = saveSession,
+                    onClick = { confirmDone(saveSessionNow) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -409,6 +477,16 @@ fun LoginScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (stillCheckingNote) {
+            Text(
+                "The check still looks unfinished on this " +
+                    "page. Finish it here first — or tap " +
+                    "Done again to save anyway and let the " +
+                    "list retry.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
         Spacer(Modifier.height(8.dp))
         // §5.9 chrome only: the bottom confirm bar is a PrimaryPill,
         // lifted clear of the screen's bottom edge by the spacer
@@ -419,38 +497,7 @@ fun LoginScreen(
             } else {
                 "I'm signed in — save my session"
             },
-            onClick = {
-                val cookieManager = CookieManager.getInstance()
-                // v1.5.0 (steer A4): flush before reading —
-                // the jar's newest cookies (the solve's own)
-                // must be durable before they are harvested
-                // into the session store.
-                cookieManager.flush()
-                val currentUrl = webView.url ?: effectiveUrl
-                val fallbackHost = CookieParsing.hostOf(currentUrl)
-                    ?: CookieParsing.hostOf(request.url) ?: ""
-                // v1.3.5 (P0): capture PER ORIGIN — the cookies
-                // the jar returns for each candidate are saved
-                // under THAT candidate's host, never merged into
-                // one map under a single host (a sign-in that
-                // crossed origins used to smear every origin's
-                // cookies onto the final page's host).
-                val cookiesByHost = loginCookiesByOrigin(
-                    currentUrl = currentUrl,
-                    originalUrl = effectiveUrl,
-                    cookieHeaderFor = { candidate ->
-                        cookieManager.getCookie(candidate)
-                    },
-                    configuredHosts = configuredHostsNow
-                )
-                viewModel.saveLoginSession(
-                    sessionKey = request.sessionKey,
-                    cookiesByHost = cookiesByHost,
-                    fallbackHost = fallbackHost,
-                    userAgent = webView.settings.userAgentString
-                )
-                onDone()
-            },
+            onClick = { confirmDone(saveSessionNow) },
             modifier = Modifier.fillMaxWidth()
         )
         GhostPill(
@@ -464,6 +511,23 @@ fun LoginScreen(
         // scroll above it).
         Spacer(Modifier.height(76.dp))
     }
+}
+
+/** 1.9.9: does this page still look like an unfinished
+ * human check? Pure over the page's own text/title — the
+ * Done tap checks it so "saved" never quietly certifies a
+ * check that is still on screen. Markers are the wall's
+ * own words, matched loosely. */
+internal fun pageStillChecking(pageText: String?): Boolean {
+    val text = pageText?.lowercase().orEmpty()
+    if (text.isBlank()) return false
+    return listOf(
+        "just a moment",
+        "checking your browser",
+        "verify you are human",
+        "attention required",
+        "please wait while we verify"
+    ).any { it in text }
 }
 
 /** URLs to ask the cookie jar about: the page itself, its origin, and

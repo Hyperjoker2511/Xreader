@@ -551,13 +551,79 @@ fun ExtensionDetailScreen(
                         }
                     )
                 }
+                // 1.9.9: Sign in / Unlock near the top,
+                // never buried under Advanced — and shown
+                // for every declarative source (bundled
+                // included), with its plain session state.
+                if (state.sessionConfig != null ||
+                    state.sessionSaved
+                ) {
+                    item(key = "m3ext-signin-head") {
+                        M3GroupHeader(
+                            "Sign in / Unlock",
+                            Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                    item(key = "m3ext-signin") {
+                        Column(
+                            Modifier.padding(horizontal = 16.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                app.xreader.data.extension
+                                    .SessionNeed.sessionStateWord(
+                                        state.sessionConfig,
+                                        state.sessionSaved,
+                                        state.health?.state ==
+                                            app.xreader.data
+                                                .extension
+                                                .SourceHealthState
+                                                .NEEDS_SETUP ||
+                                        state.health?.state ==
+                                            app.xreader.data
+                                                .extension
+                                                .SourceHealthState
+                                                .BROKEN
+                                    ),
+                                style = MaterialTheme.typography
+                                    .bodyMedium,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                            Button(
+                                onClick = onLogin,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    if (state.sessionSaved) {
+                                        "Sign in / Unlock again"
+                                    } else {
+                                        "Sign in / Unlock"
+                                    }
+                                )
+                            }
+                            if (state.sessionSaved) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel.forgetSession()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                ) {
+                                    Text("Forget session / sign out")
+                                }
+                            }
+                        }
+                    }
+                }
                 item(key = "m3ext-advanced-toggle") {
                     ListItem(
                         headlineContent = { Text("Advanced") },
                         supportingContent = {
                             Text(
                                 "Fingerprint, repair, permissions, " +
-                                    "sign-in, parser rules and more"
+                                    "parser rules and more"
                             )
                         },
                         trailingContent = {
@@ -886,64 +952,6 @@ fun ExtensionDetailScreen(
                                 )
                             }
                         )
-                    }
-                }
-                if (state.linkConfig?.signInNeeded == true ||
-                    state.linkConfig?.needsRendering == true ||
-                    state.sessionSaved
-                ) {
-                    item(key = "m3ext-signin-head") {
-                        M3GroupHeader(
-                            "Sign in",
-                            Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                    item(key = "m3ext-signin") {
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    when {
-                                        state.sessionSaved ->
-                                            "Sign in again"
-                                        state.linkConfig
-                                            ?.signInNeeded == true ->
-                                            "Sign in"
-                                        else -> "Solve the site check"
-                                    }
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    if (state.sessionSaved) {
-                                        "Session saved for this source"
-                                    } else {
-                                        "On the site's own page — " +
-                                            "Xreader keeps only the " +
-                                            "session, never your password"
-                                    }
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            },
-                            modifier = Modifier.clickable {
-                                onLogin()
-                            }
-                        )
-                    }
-                    if (state.sessionSaved) {
-                        item(key = "m3ext-forget") {
-                            TextButton(
-                                onClick = { viewModel.forgetSession() },
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                            ) { Text("Forget session") }
-                        }
                     }
                 }
                 if (state.linkConfig != null) {
@@ -1944,6 +1952,58 @@ fun ExtensionDetailScreen(
                 }
             }
 
+            // 1.9.9: Sign in / Unlock near the top, never
+            // buried under Advanced, with its plain state.
+            if (state.sessionConfig != null ||
+                state.sessionSaved
+            ) {
+                GlassCard {
+                    Column(
+                        verticalArrangement =
+                            Arrangement.spacedBy(6.dp)
+                    ) {
+                        SectionHeader(title = "Sign in / Unlock")
+                        Text(
+                            app.xreader.data.extension.SessionNeed
+                                .sessionStateWord(
+                                    state.sessionConfig,
+                                    state.sessionSaved,
+                                    state.health?.state ==
+                                        app.xreader.data.extension
+                                            .SourceHealthState
+                                            .NEEDS_SETUP ||
+                                    state.health?.state ==
+                                        app.xreader.data.extension
+                                            .SourceHealthState
+                                            .BROKEN
+                                ),
+                            style = MaterialTheme.typography
+                                .bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                        PrimaryPill(
+                            text = if (state.sessionSaved) {
+                                "Sign in / Unlock again"
+                            } else {
+                                "Sign in / Unlock"
+                            },
+                            onClick = onLogin,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (state.sessionSaved) {
+                            TextButton(
+                                onClick = {
+                                    viewModel.forgetSession()
+                                }
+                            ) {
+                                Text("Forget session / sign out")
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1.9.5: the Advanced door (both faces). The
             // sections below — parser, bring-my-library,
             // permissions/notifications, sign-in, cleaners,
@@ -1962,7 +2022,7 @@ fun ExtensionDetailScreen(
                         )
                         Text(
                             "Fingerprint, repair, permissions, " +
-                                "sign-in, parser rules and more",
+                                "parser rules and more",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme
                                 .onSurfaceVariant
@@ -2294,73 +2354,6 @@ fun ExtensionDetailScreen(
                         )
                     }
                 }
-            }
-
-            // ── session ─────────────────────────────────────────────
-            GlassCard {
-                SectionHeader(title = "Sign-in & site check")
-                // v1.3.2 (R1 + LOGIN RULE): the state in plain
-                // words, before any reading is attempted.
-                if (state.linkConfig?.signInNeeded == true &&
-                    !state.sessionSaved
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    ) {
-                        StatusPill(
-                            text = "Sign in needed to read",
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-                if (state.linkConfig?.needsRendering == true) {
-                    Text(
-                        "This site loads through the browser view " +
-                            "and sometimes shows a human check. If " +
-                            "reading stops, solve the check here — " +
-                            "once is usually enough.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                }
-                if (state.sessionSaved) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StatusPill(
-                            text = "Signed in",
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        TextButton(onClick = { viewModel.forgetSession() }) {
-                            Text("Forget sign-in")
-                        }
-                    }
-                }
-                Text(
-                    "Sign in inside Xreader's browser — you type your password and " +
-                        "pass any checks yourself. Xreader saves only this source's " +
-                        "session cookies, encrypted on this device, and never sees " +
-                        "your password.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(6.dp))
-                PrimaryPill(
-                    text = when {
-                        state.sessionSaved -> "Sign in again"
-                        state.linkConfig?.signInNeeded == true ->
-                            "Sign in"
-                        state.linkConfig?.needsRendering == true ->
-                            "Solve the check"
-                        else -> "Log in"
-                    },
-                    onClick = onLogin,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
 
             // ── cleaner rules ───────────────────────────────────────

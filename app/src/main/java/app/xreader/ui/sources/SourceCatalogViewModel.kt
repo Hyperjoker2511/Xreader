@@ -84,6 +84,13 @@ data class CatalogUiState(
      * (signed-in-but-still-empty) than without (never a
      * re-ask for a passed check either way). */
     val hasSession: Boolean = false,
+    /** 1.9.9: the EXACT list page that just failed (same
+     * Popular/Latest/search leg, same page/query) — the
+     * Sign in / Unlock screen opens THIS page, never the
+     * homepage, so a check solved there is solved for the
+     * page that was actually blocked. Null when the source
+     * has no declarative list page to name. */
+    val unlockTargetUrl: String? = null,
     /** v1.3.2 (item 77): the failure is simply "this source is
      * switched off" — the card offers to turn it back on and
      * retry in one tap. */
@@ -253,6 +260,117 @@ object CatalogueCopy {
         app.xreader.data.extension.FetchClassification
             .Kind.TEMPORARILY_UNAVAILABLE -> false
         else -> sessionNeed != null
+    }
+
+    /** 1.9.9 (owner: "if source not loading it should give
+     * option to sign in"): the unlock offer for a catalogue
+     * failure or timeout. The old rule offered it only on
+     * positive challenge evidence, so a wall source that
+     * simply timed out (AsiaNovel's 20 s render cap) showed
+     * Retry alone and the sign-in door stayed buried. The
+     * offer is an OPTION beside Retry with honest words —
+     * it never claims the site demanded a sign-in.
+     * Never offered for: a switched-off source, a 429
+     * (rate-limited — unlocking is hammering), or a DNS
+     * failure (signing in cannot fix an address). */
+    fun unlockOfferForFailure(
+        config: app.xreader.data.extension.DeclarativeConfig?,
+        classification:
+            app.xreader.data.extension.FetchClassification.Result?,
+        classifiedNeed:
+            app.xreader.data.extension.SessionNeed.Kind?,
+        sourceOff: Boolean,
+        timedOut: Boolean
+    ): app.xreader.data.extension.SessionNeed.Kind? {
+        if (sourceOff) return null
+        if (classification?.rateLimited == true) return null
+        if (classification?.kind ==
+            app.xreader.data.extension.FetchClassification
+                .Kind.DNS_FAILURE
+        ) return null
+        if (classifiedNeed != null) return classifiedNeed
+        // A locked-content verdict is not a sign-in problem.
+        if (classification?.kind ==
+            app.xreader.data.extension.FetchClassification
+                .Kind.LOCKED
+        ) return null
+        if (config == null) return null
+        return if (config.signInNeeded) {
+            app.xreader.data.extension.SessionNeed.Kind.SIGN_IN
+        } else {
+            app.xreader.data.extension.SessionNeed.Kind.SITE_CHECK
+        }
+    }
+
+    /** 1.9.9: the unlock offer for an EMPTY list. A saved
+     * session that still returns empty is re-offered (the
+     * session may have expired — the old rule never
+     * re-asked, leaving no door at all). A search with no
+     * matches is ordinary and gets no offer unless there
+     * is wall/session evidence. */
+    fun unlockOfferForEmpty(
+        config: app.xreader.data.extension.DeclarativeConfig?,
+        isSearch: Boolean,
+        hasSession: Boolean,
+        challengeSeen: Boolean
+    ): app.xreader.data.extension.SessionNeed.Kind? {
+        if (config == null) return null
+        val evidence = challengeSeen || hasSession ||
+            config.needsRendering || config.signInNeeded
+        if (isSearch && !evidence) return null
+        return if (config.signInNeeded) {
+            app.xreader.data.extension.SessionNeed.Kind.SIGN_IN
+        } else {
+            app.xreader.data.extension.SessionNeed.Kind.SITE_CHECK
+        }
+    }
+
+    /** 1.9.9: the one plain label, both faces. */
+    fun unlockLabel(hasSession: Boolean): String =
+        if (hasSession) "Sign in / Unlock again"
+        else "Sign in / Unlock"
+
+    /** 1.9.9: the exact failing list page for the unlock
+     * screen — the mode's own list URL with page/query
+     * filled in, resolved against the source base. A POST
+     * list cannot be opened as a page, so its unlock page
+     * is the source's own base page (the check/sign-in
+     * lives on the site, and the retried POST leg is the
+     * proof). Null when the source declares no such list. */
+    fun catalogueUnlockUrl(
+        config: app.xreader.data.extension.DeclarativeConfig?,
+        mode: CatalogMode,
+        query: String,
+        page: Int
+    ): String? {
+        if (config == null) return null
+        val spec = when (mode) {
+            CatalogMode.POPULAR -> config.popular
+            CatalogMode.LATEST -> config.latest
+            CatalogMode.SEARCH -> config.search
+        } ?: return config.baseUrl.takeIf { it.isNotBlank() }
+        if (spec.method.equals("POST", ignoreCase = true)) {
+            return config.baseUrl.takeIf { it.isNotBlank() }
+        }
+        val filled = spec.url
+            .replace(
+                "{query}",
+                java.net.URLEncoder.encode(query, "UTF-8")
+            )
+            .replace("{page}", page.toString())
+            .replace(
+                "{page0}",
+                (page - 1).coerceAtLeast(0).toString()
+            )
+        return if (
+            filled.startsWith("http://") ||
+            filled.startsWith("https://")
+        ) {
+            filled
+        } else {
+            config.baseUrl.trimEnd('/') + "/" +
+                filled.trimStart('/')
+        }
     }
 
     fun sessionActionLabel(
@@ -673,6 +791,23 @@ class SourceCatalogViewModel(
                 // fallback. Only a truly empty screen
                 // earns the timeout words.
                 val keepCached = _state.value.books.isNotEmpty()
+                // 1.9.9: a timeout is exactly the wall-source
+                // failure that used to show Retry alone. It
+                // now carries the Sign in / Unlock offer for
+                // the exact leg that timed out.
+                val timeoutConfig = container.extensionService
+                    .declarativeConfigOf(current)
+                val timeoutHasSession = if (reset && !keepCached) {
+                    withContext(Dispatchers.IO) {
+                        container.sessionStore.has(
+                            app.xreader.data.extension
+                                .ExtensionHttpClient
+                                .sessionKeyFor(extensionId)
+                        )
+                    }
+                } else {
+                    _state.value.hasSession
+                }
                 _state.value = _state.value.copy(
                     loading = false,
                     errorMessage = if (reset && !keepCached) {
@@ -685,17 +820,49 @@ class SourceCatalogViewModel(
                     } else {
                         _state.value.fetchClassification
                     },
-                    sessionNeed = if (reset) {
+                    hasSession = timeoutHasSession,
+                    sessionNeed = if (reset && !keepCached) {
+                        CatalogueCopy.unlockOfferForFailure(
+                            config = timeoutConfig,
+                            classification = null,
+                            classifiedNeed = null,
+                            sourceOff = false,
+                            timedOut = true
+                        )
+                    } else if (reset) {
                         null
                     } else {
                         _state.value.sessionNeed
+                    },
+                    unlockTargetUrl = if (reset && !keepCached) {
+                        CatalogueCopy.catalogueUnlockUrl(
+                            timeoutConfig, snapshot.mode,
+                            snapshot.query, page
+                        )
+                    } else {
+                        _state.value.unlockTargetUrl
                     }
                 )
                 return@launch
             }
+            // 1.9.9: whether real session cookies exist —
+            // the failure card's unlock label ("again" when a
+            // saved session just failed) reads this.
+            val failureHasSession = if (reset) {
+                withContext(Dispatchers.IO) {
+                    container.sessionStore.has(
+                        app.xreader.data.extension
+                            .ExtensionHttpClient
+                            .sessionKeyFor(extensionId)
+                    )
+                }
+            } else {
+                _state.value.hasSession
+            }
             _state.value = when (result) {
                 is AppResult.Err -> _state.value.copy(
                     loading = false,
+                    hasSession = failureHasSession,
                     // v1.5.3 (item 6): a shape-miss failure gets
                     // its own plain words — never the generic
                     // display text with its raw marker detail.
@@ -727,14 +894,39 @@ class SourceCatalogViewModel(
                     // v1.3.2 (scope A2): classify the failure
                     // against this source's config — bundled
                     // and user-added sources alike.
+                    // 1.9.9: classified need first; otherwise
+                    // the plain unlock OPTION (never for
+                    // 429/DNS/switched-off — see CatalogueCopy).
                     sessionNeed = if (reset) {
-                        app.xreader.data.extension.SessionNeed.classify(
-                            container.extensionService
-                                .declarativeConfigOf(current),
-                            result.error
+                        val config = container.extensionService
+                            .declarativeConfigOf(current)
+                        CatalogueCopy.unlockOfferForFailure(
+                            config = config,
+                            classification =
+                                app.xreader.data.extension
+                                    .FetchClassification.classify(
+                                        config, result.error
+                                    ),
+                            classifiedNeed =
+                                app.xreader.data.extension
+                                    .SessionNeed.classify(
+                                        config, result.error
+                                    ),
+                            sourceOff = result.error.detail
+                                ?.contains("switched off") == true,
+                            timedOut = false
                         )
                     } else {
                         _state.value.sessionNeed
+                    },
+                    unlockTargetUrl = if (reset) {
+                        CatalogueCopy.catalogueUnlockUrl(
+                            container.extensionService
+                                .declarativeConfigOf(current),
+                            snapshot.mode, snapshot.query, page
+                        )
+                    } else {
+                        _state.value.unlockTargetUrl
                     },
                     // v1.3.2 (item 77): a switched-off source is
                     // its own plain state, with its own one-tap
@@ -795,8 +987,7 @@ class SourceCatalogViewModel(
                         // state then states the distinct
                         // signed-in-but-empty truth, A7ii).
                         hasSession = if (
-                            reset && merged.isEmpty() &&
-                            snapshot.mode != CatalogMode.SEARCH
+                            reset && merged.isEmpty()
                         ) {
                             withContext(Dispatchers.IO) {
                                 container.sessionStore.has(
@@ -809,8 +1000,7 @@ class SourceCatalogViewModel(
                             _state.value.hasSession
                         },
                         sessionNeed = if (
-                            reset && merged.isEmpty() &&
-                            snapshot.mode != CatalogMode.SEARCH
+                            reset && merged.isEmpty()
                         ) {
                             val config = container.extensionService
                                 .declarativeConfigOf(current)
@@ -829,12 +1019,38 @@ class SourceCatalogViewModel(
                                     shape?.markers.orEmpty(),
                                     _state.value.errorMessage
                                 )
+                            // 1.9.9: evidence-based need first,
+                            // then the plain unlock option —
+                            // including re-offering when a
+                            // saved session still returns
+                            // empty (it may have expired).
                             app.xreader.data.extension.SessionNeed
                                 .forEmptyCatalogue(
                                     config, hasSession, challengeSeen
+                                ) ?: CatalogueCopy.unlockOfferForEmpty(
+                                    config = config,
+                                    isSearch = snapshot.mode ==
+                                        CatalogMode.SEARCH,
+                                    hasSession = hasSession,
+                                    challengeSeen = challengeSeen
                                 )
+                        } else if (reset) {
+                            null
                         } else {
                             _state.value.sessionNeed
+                        },
+                        unlockTargetUrl = if (
+                            reset && merged.isEmpty()
+                        ) {
+                            CatalogueCopy.catalogueUnlockUrl(
+                                container.extensionService
+                                    .declarativeConfigOf(current),
+                                snapshot.mode, snapshot.query, page
+                            )
+                        } else if (reset) {
+                            null
+                        } else {
+                            _state.value.unlockTargetUrl
                         }
                     )
                 }

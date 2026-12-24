@@ -144,6 +144,26 @@ object SessionNeed {
     ): Boolean =
         markers.isNotEmpty() || SiteCheck.isChallengeDetail(lastErrorDetail)
 
+    /** 1.9.9: the Source-details session line, plain words.
+     * [hasSession] means REAL cookies are saved (zero-cookie
+     * records no longer count); [healthBroken] is the last
+     * health verdict being NEEDS_SETUP/BROKEN, so a saved
+     * session that is not working says so instead of
+     * claiming "Signed in". */
+    fun sessionStateWord(
+        config: DeclarativeConfig?,
+        hasSession: Boolean,
+        healthBroken: Boolean
+    ): String = when {
+        hasSession && healthBroken ->
+            "Session saved, but not working — sign in / unlock again"
+        hasSession -> "Session saved"
+        config?.signInNeeded == true -> "Not signed in"
+        config?.needsRendering == true ->
+            "No session saved yet"
+        else -> "No session saved — only needed if the site asks"
+    }
+
     /** The plain-words state of a session-road source
      * (recommendation R1): shown on its row and its page so
      * the reader knows BEFORE tapping into a book. Null for

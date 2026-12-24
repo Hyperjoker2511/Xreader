@@ -52,6 +52,14 @@ data class SessionData(
         return pairs.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
+    /** 1.9.9: a session is real only when it holds at least
+     * one cookie. A record carrying only a user-agent (a
+     * zero-cookie save) is NOT a sign-in and must never read
+     * as one — that fake "signed in" state suppressed the
+     * unlock offer after a check that earned nothing. */
+    val hasRealCookies: Boolean
+        get() = cookies.values.any { it.isNotEmpty() }
+
     fun withCookies(host: String, newCookies: Map<String, String>): SessionData {
         if (newCookies.isEmpty()) return this
         val h = host.normaliseHost()
@@ -79,8 +87,10 @@ class SessionStore(private val vault: KeyVault) {
         )
     }
 
+    /** 1.9.9: true only for a session holding real cookies
+     * (see [SessionData.hasRealCookies]). */
     suspend fun has(sessionKey: String): Boolean =
-        vault.get(KeyVault.sessionCookies(sessionKey)) != null
+        load(sessionKey)?.hasRealCookies == true
 
     suspend fun clear(sessionKey: String) {
         vault.remove(KeyVault.sessionCookies(sessionKey))
@@ -101,10 +111,15 @@ class SessionStore(private val vault: KeyVault) {
         cookies: Map<String, String>,
         userAgent: String? = null
     ) {
-        val current = load(sessionKey) ?: SessionData()
+        val current = load(sessionKey)
+        // 1.9.9: an empty capture with nothing already saved
+        // creates NO record — zero cookies is not a session.
+        // (A zero-cookie clearance is proven by the retried
+        // list itself loading, never by a stored record.)
+        if (cookies.isEmpty() && current == null) return
         save(
             sessionKey,
-            current.withCookies(host, cookies)
+            (current ?: SessionData()).withCookies(host, cookies)
                 .let { if (userAgent != null) it.copy(userAgent = userAgent) else it }
         )
     }
