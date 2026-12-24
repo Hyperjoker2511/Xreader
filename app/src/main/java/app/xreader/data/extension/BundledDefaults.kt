@@ -160,7 +160,17 @@ object BundledDefaults {
      * definitions of sources that were working are
      * unchanged (re-stamped only).
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 11
+    /**
+     * 1.9.5: epoch 12 — isolated broken-source fixes
+     * (ScribbleHub covers, LNT poster size, ReadHive /
+     * WoopRead Latest) and three NEW candidate sources
+     * (NovelDex, Cyrisia, Bunkobon — candidate-labelled
+     * in BundledSingles, phone proof decides). Working
+     * sources' definitions are unchanged (re-stamped
+     * only); AsiaNovel/NovelFire keep their 1.9.4 render
+     * candidates as-is.
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 12
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

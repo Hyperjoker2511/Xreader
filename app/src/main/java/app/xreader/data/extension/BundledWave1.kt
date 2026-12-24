@@ -349,6 +349,18 @@ object BundledWave1 {
         },
         BundledDefaults.Spec("empirenovel", "Empire Novel") { id, name ->
             BundledSingles.empireNovel(id, name)
+        },
+        // 1.9.5: three NEW candidate sources, owner-added
+        // — candidate-labelled in BundledSingles; phone
+        // proof decides whether each stays.
+        BundledDefaults.Spec("noveldex", "NovelDex") { id, name ->
+            BundledSingles.novelDex(id, name)
+        },
+        BundledDefaults.Spec("cyrisia", "Cyrisia") { id, name ->
+            BundledSingles.cyrisia(id, name)
+        },
+        BundledDefaults.Spec("bunkobon", "Bunkobon") { id, name ->
+            BundledSingles.bunkobon(id, name)
         }
     )
 }

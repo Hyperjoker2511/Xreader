@@ -563,6 +563,11 @@ internal object BundledSingles {
             renderWaitSelector = "div.search_main_box, " +
                 ".fic_title, li.toc_w, div#chp_raw",
             renderBudgetMs = 60_000,
+            // 1.9.5 candidate: covers serve from the CDN
+            // host (whitelist refused them); the site's
+            // no-image placeholder is not a cover.
+            extraDomains = listOf("cdn.scribblehub.com"),
+            coverDenyPatterns = listOf("noimagefound"),
             search = cards.copy(
                 url = "https://www.scribblehub.com/series-finder/?sf=1&sh={query}"
             ),
@@ -576,6 +581,10 @@ internal object BundledSingles {
                 title = ".fic_title",
                 author = ".auth_name_fic",
                 description = ".wi_fic_desc",
+                // 1.9.5 candidate: the book page's own
+                // cover image (property=image), so stored
+                // books heal from their own page.
+                cover = "img[property=image]@src",
                 chapters = ChapterListSpec(
                     list = "li.toc_w",
                     name = "a.toc_a",
@@ -589,11 +598,10 @@ internal object BundledSingles {
                     )
                 )
             ),
-            chapter = ChapterSpec(content = "div#chp_raw"),
-            // 1.9.2 poster: mid_ is the thumbnail prefix.
-            coverUrlRewrites = listOf(
-                CoverRewrite("""/mid_""", "/")
-            )
+            chapter = ChapterSpec(content = "div#chp_raw")
+            // 1.9.5: the 1.9.2 mid_ cover rewrite is
+            // REMOVED — stripping it broke the CDN cover
+            // address; the served cover stands as-is.
         )
     }
 
@@ -864,17 +872,27 @@ internal object BundledSingles {
                 jsonPath = "data",
                 jsonCoverTemplate = "https://readhive.org{value}"
             ),
-            // 1.9.3: home order is newest additions.
-            latest = ListSpec(
+            // 1.9.5 candidate: the home swiper is the
+            // Popular shelf; Latest is the home page's
+            // newest-chapter rows (title anchor per book,
+            // cover img in the row). Phone proof decides —
+            // the two lists must differ on device. Same
+            // page, two lists: the Latest URL carries a
+            // fragment so it is not the Popular URL —
+            // identical URLs read as one list and the
+            // Latest tab never shows (supportsLatest).
+            popular = ListSpec(
                 url = "https://readhive.org/",
                 results = "div.swiper-slide.w-32",
                 title = "h6", link = "a@href", cover = "img@src"
             ),
-            // 1.9.4: ?sort=popular served the same home
-            // list on phone; no proven popular route
-            // (site unreachable from build side) — honest
-            // Latest only, candidate to revisit live.
-            popular = null,
+            latest = ListSpec(
+                url = "https://readhive.org/#latest",
+                results = "div.flex.flex-col.px-2.mb-4",
+                title = "a.text-lg",
+                link = "a.text-lg@href",
+                cover = "img@src"
+            ),
             details = DetailsSpec(
                 title = "h1",
                 description = "h2 + div",
@@ -1052,16 +1070,17 @@ internal object BundledSingles {
             jsonLinkTemplate = "https://woopread.com/series/{value}",
             jsonSortField = "views"
         ),
-        // 1.9.4 candidate: API has no date field and
-        // ignores sort (proven live); home page sections
-        // (New Ongoing / Recently Added) are the newest
-        // road — aria-label carries the title. Phone
-        // proof decides; Popular above untouched.
+        // 1.9.5 candidate: the site's own /updates page
+        // is the Latest road (the 1.9.4 home-sections
+        // guess is retired). Each update row is an
+        // li.group; the series anchor (not its aria-hidden
+        // twin) carries title/link, the row img the cover.
+        // Phone proof decides; Popular above untouched.
         latest = ListSpec(
-            url = "https://woopread.com/",
-            results = "a[aria-label][href^='/series/']",
-            title = "@aria-label",
-            link = "@href",
+            url = "https://woopread.com/updates?page={page}",
+            results = "li.group",
+            title = "a[href^='/series/']:not([aria-hidden])",
+            link = "a[href^='/series/']:not([aria-hidden])@href",
             cover = "img@src",
             linkPattern = "/series/[^/]+$"
         ),
@@ -1762,7 +1781,13 @@ internal object BundledSingles {
                         "a[href*='tab=table_contents'][href*='lnt_volume=']"
                 )
             ),
-            chapter = ChapterSpec(content = "div.text_story")
+            chapter = ChapterSpec(content = "div.text_story"),
+            // 1.9.5 candidate: listing covers carry a
+            // WordPress -NNNxNNN size suffix; stripping it
+            // reaches the full cover. Phone proof decides.
+            coverUrlRewrites = listOf(
+                CoverRewrite("""-\d+x\d+(?=\.)""", "")
+            )
         )
     }
 
@@ -1977,6 +2002,215 @@ internal object BundledSingles {
             chapter = ChapterSpec(
                 content = "div.chapter-content || div.reading-content || #chapter-content || div.text-content || div.content || div.show_chapter || div.entry-content || #textToRead || .text-left",
                 remove = listOf("script", "style", "ins", "iframe")
+            )
+        )
+    }
+
+    /** NovelDex (noveldex.io) — 1.9.5 NEW CANDIDATE,
+     * owner-added, NOT phone-proven. Catalogue/search ride
+     * the site's public read-only JSON API (/api/ai/series
+     * sorted popular/latest, /api/ai/search; records carry
+     * slug/title/author/cover_image, covers on
+     * media.noveldex.io); details ride the series API
+     * document (cover_image heals the stored cover, title
+     * rides the catalogue row); chapters page the API's
+     * chapters endpoint (100/page, order=asc) with paid
+     * rows locked via the inverse !is_free flag. Chapter
+     * TEXT is the unproven leg: the reader page is
+     * JS-built, so the config renders and reads the
+     * article prose container — a selector GUESS
+     * (article [data-reader-prose], falling back to
+     * article/main/body) that phone proof must confirm or
+     * replace. MIXED: the catalogue carries adult series
+     * (lists ask nsfw=exclude; the rating label stays
+     * honest). */
+    fun novelDex(id: String, name: String): DeclarativeConfig {
+        val listing = ListSpec(
+            url = "https://noveldex.io/api/ai/series" +
+                "?page={page}&limit=20&sort=popular" +
+                "&type=novel&nsfw=exclude",
+            results = "",
+            title = "title",
+            link = "slug",
+            cover = "cover_image",
+            author = "author",
+            jsonPath = "data",
+            jsonLinkTemplate =
+                "https://noveldex.io/api/ai/series/{value}" +
+                    "?chapters=none"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://noveldex.io",
+            extraDomains = listOf("media.noveldex.io"),
+            contentRating = ContentRating.MIXED,
+            // Candidate: chapter text only exists in the
+            // rendered reader page (see above).
+            needsRendering = true,
+            // The hint rides EVERY leg: catalogue/search/
+            // details/chapters are JSON API answers (the
+            // rendered page is one <pre>), only the chapter
+            // text leg is a reader page — a prose-only hint
+            // would fail every API leg as "never finished
+            // building itself" after two renders.
+            renderWaitSelector =
+                "[data-reader-prose], article, main, h1, pre",
+            renderBudgetMs = 60_000,
+            search = listing.copy(
+                url = "https://noveldex.io/api/ai/search" +
+                    "?q={query}&limit=20&nsfw=exclude",
+                jsonPath = "results"
+            ),
+            popular = listing,
+            latest = listing.copy(
+                url = "https://noveldex.io/api/ai/series" +
+                    "?page={page}&limit=20&sort=latest" +
+                    "&type=novel&nsfw=exclude"
+            ),
+            details = DetailsSpec(
+                jsonCover = "cover_image",
+                chapters = ChapterListSpec(
+                    list = "a",
+                    name = "@text",
+                    link = "@href",
+                    reverse = false,
+                    pagination = ChapterListPagination(
+                        urlTemplate = "https://noveldex.io" +
+                            "/api/ai/series/{bookSlug}" +
+                            "/chapters?page={page}" +
+                            "&limit=100&order=asc",
+                        bookIdPattern = "",
+                        jsonArrayPath = "chapters",
+                        pageSize = 100
+                    ),
+                    jsonNameField = "title",
+                    jsonLinkField = "url",
+                    jsonDateField = "published_at",
+                    jsonLockedField = "!is_free"
+                )
+            ),
+            chapter = ChapterSpec(
+                content = "article [data-reader-prose] || " +
+                    "article || main || body",
+                remove = listOf(
+                    "script", "style", "nav", "header", "footer"
+                )
+            )
+        )
+    }
+
+    /** Cyrisia (cyrisia.com) — 1.9.5 NEW CANDIDATE,
+     * owner-added, NOT phone-proven. Rendered Latest only
+     * (the site's /updates page; no proven Popular route,
+     * so no fake Popular tab) with local-filter search
+     * over that same updates list — search therefore only
+     * covers recently-updated series until a site search
+     * is proven, and says so by its results. Details read
+     * the series page (h1 + og: cover/description) and its
+     * /read/ chapter anchors; chapter text is the
+     * rendered body with site chrome stripped — all
+     * selector candidates for phone proof. MIXED: the
+     * catalogue carries adult series. */
+    fun cyrisia(id: String, name: String): DeclarativeConfig {
+        val latest = ListSpec(
+            url = "https://cyrisia.com/updates",
+            results = "a[href*='/series/']",
+            title = "@text",
+            link = "@href",
+            cover = "img@src",
+            linkPattern = "/series/.+"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://cyrisia.com",
+            contentRating = ContentRating.MIXED,
+            needsRendering = true,
+            renderWaitSelector =
+                "a[href*='/series/'], a[href*='/read/'], h1",
+            renderBudgetMs = 60_000,
+            search = latest.copy(localFilter = true),
+            popular = null,
+            latest = latest,
+            details = DetailsSpec(
+                title = "h1",
+                description =
+                    "meta[property='og:description']@content",
+                cover = "meta[property='og:image']@content",
+                chapters = ChapterListSpec(
+                    list = "a[href*='/read/']",
+                    name = "@text",
+                    link = "@href",
+                    reverse = false
+                )
+            ),
+            chapter = ChapterSpec(
+                content = "body",
+                remove = listOf(
+                    "script", "style", "nav", "header", "footer"
+                )
+            )
+        )
+    }
+
+    /** Bunkobon (bunkobon.moe) — 1.9.5 NEW CANDIDATE,
+     * owner-added, NOT phone-proven (held since the
+     * 2026-11-25 research: metadata proven, volume text
+     * never observed — this candidate is how the phone
+     * proof finally answers it). Latest/search ride the
+     * whole-catalogue JSON file (catalog.json; search is
+     * the site's own client-side filter, hence
+     * localFilter); a book is the series JSON record
+     * (data/series/<ranobedbId>.json), its cover the
+     * first volume's RanobeDB image, its chapter list
+     * the volumes (books[]) linking book.html?id=…;
+     * volume text is the rendered body — the unproven
+     * leg, candidate-labelled. No Popular: the catalogue
+     * file carries no popularity order. */
+    fun bunkobon(id: String, name: String): DeclarativeConfig {
+        val catalogue = ListSpec(
+            url = "https://bunkobon.moe/data/catalog.json",
+            results = "",
+            title = "title",
+            link = "ranobedbId",
+            jsonPath = "",
+            jsonLinkTemplate =
+                "https://bunkobon.moe/data/series/{value}.json"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://bunkobon.moe",
+            extraDomains = listOf("images.ranobedb.org"),
+            // Candidate: volume text only exists in the
+            // rendered book page (see above).
+            needsRendering = true,
+            renderBudgetMs = 60_000,
+            search = catalogue.copy(localFilter = true),
+            popular = null,
+            latest = catalogue,
+            details = DetailsSpec(
+                jsonCover = "books.0.image.filename",
+                jsonCoverTemplate =
+                    "https://images.ranobedb.org/{value}",
+                chapters = ChapterListSpec(
+                    list = "a",
+                    name = "@text",
+                    link = "@href",
+                    reverse = false,
+                    jsonEndpointPath = "books",
+                    jsonNameField = "title",
+                    jsonLinkField = "id",
+                    jsonLinkTemplate =
+                        "https://bunkobon.moe/book.html?id={value}"
+                )
+            ),
+            chapter = ChapterSpec(
+                content = "body",
+                remove = listOf(
+                    "script", "style", "nav", "header", "footer"
+                )
             )
         )
     }

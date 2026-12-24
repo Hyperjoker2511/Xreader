@@ -15,7 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +66,6 @@ import app.xreader.ui.theme.bottomContentPadding
 import app.xreader.core.motion.listPlacementSpec
 import app.xreader.ui.common.GhostPill
 import app.xreader.ui.common.KitEmptyState
-import app.xreader.ui.common.LoadingState
 import app.xreader.ui.common.NocturneChip
 import app.xreader.ui.common.PrimaryPill
 import app.xreader.ui.common.SearchCapsule
@@ -261,29 +262,21 @@ fun SourceCatalogScreen(
             }
         }
         if (state.loading && state.books.isEmpty()) {
-            // v1.5.8 (J3/J15): the state kit, not a bare bar — a
-            // slow source (D1's budgets) shows what is happening
-            // and that it is STILL loading, never a verdict while
-            // its budget runs.
-            Spacer(Modifier.height(10.dp))
-            LoadingState(
-                whatIsHappening = "Loading books from this source… " +
-                    "some sources answer slowly — this is still loading, " +
-                    "not a failure."
-            )
+            // 1.9.5 (owner): loading is just the spinner,
+            // no words — both faces.
+            Box(
+                Modifier.fillMaxWidth().padding(top = 24.dp),
+                contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator() }
         }
         if (state.loading && state.books.isNotEmpty()) {
             // v1.5.10 (H3): the progressive rule — stored rows
             // are already on screen; the pending refresh rides
-            // ALONGSIDE them as a slim "Updating…" line, never
+            // ALONGSIDE them as a slim progress line, never
             // instead of them (catalogueSurfaceMode's
             // CONTENT_UPDATING arm).
             Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Updating…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(10.dp))
         // Hoisted before the null check (the #54 lesson): the
@@ -701,12 +694,10 @@ private fun M3SourceCatalogue(
             val errorMessage = state.errorMessage
             when {
                 state.loading && state.books.isEmpty() -> {
-                    LoadingState(
-                        whatIsHappening = "Loading books from this " +
-                            "source… some sources answer slowly — " +
-                            "this is still loading, not a failure.",
-                        modifier = Modifier.padding(top = 16.dp)
-                    )
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator() }
                 }
                 errorMessage != null && state.books.isEmpty() -> {
                     val classification = state.fetchClassification
@@ -822,12 +813,9 @@ private fun M3SourceCatalogue(
                 }
                 else -> {
                     if (state.loading) {
-                        Text(
-                            "Updating…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 6.dp)
+                        LinearProgressIndicator(
+                            Modifier.fillMaxWidth()
+                                .padding(vertical = 6.dp)
                         )
                     }
                     LazyVerticalGrid(

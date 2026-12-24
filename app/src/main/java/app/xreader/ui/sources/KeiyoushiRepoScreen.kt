@@ -1,35 +1,35 @@
 package app.xreader.ui.sources
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,59 +42,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.xreader.data.db.ExtensionRepo
+import app.xreader.data.extension.ContentVisibility
 import app.xreader.data.extension.KeiyoushiIndex
-import app.xreader.ui.common.GlassCard
-import app.xreader.ui.common.KitEmptyState
-import app.xreader.ui.common.NocturneChip
-import app.xreader.ui.common.PrimaryPill
-import app.xreader.ui.common.SearchCapsule
-// Code 121 (W4): the scratch-M3 (R27) branch's components.
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MediumTopAppBar
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import app.xreader.ui.theme.primaryTextColor
 import app.xreader.ui.theme.LocalUiMetrics
 import app.xreader.ui.theme.bottomContentPadding
 
 /**
- * The Keiyoushi shelf (manga programme M3; player K3;
- * donor-parity rebuild v1.4.3). ONE row per extension
- * PACKAGE — Komikku's unit — grouped the donor's way:
- * Updates pending (with Update all) · Installed · Available
- * by language. Search is name-first over the WHOLE shelf
- * ([KeiyoushiIndex.searchShelf]); a domain can only surface
- * a row after every name match.
+ * The Keiyoushi shelf — 1.9.5 compact layout B, mirroring
+ * [SourceStoreScreen]: ONE Material 3 layout for BOTH faces
+ * (coloured only by the active theme), a sticky header
+ * (title + visible 18+ chip + refresh, search, the
+ * All / Installed / Updates tabs and the language selector
+ * with All languages the default and display names, never
+ * raw codes) over compact rows — the store's own
+ * [StoreRow], so Install / Review / Update / Installed /
+ * Uninstall / busy-spinner + Cancel read identically here
+ * and in Install extensions. The All tab partitions
+ * Installed · All sources with no row repeated; search is
+ * still name-first over the whole shelf
+ * ([KeiyoushiIndex.searchShelf]).
  *
- * States are the player's truth: Ready only when the
- * extension is installed AND loaded; every other row shows
- * its real state — Install / Downloading / Needs your OK /
- * Update available / the failure's plain-words reason —
- * with the action that belongs to it. Installing runs the
- * consent sheet first (the honest DEX wording, the
- * fingerprint, the signer); nothing loads before the user
- * agrees to the exact bytes.
- *
- * v1.4.3: progress is PER ROW (spinner + Cancel on the busy
- * row only) — the pre-1.4.3 shelf disabled every row behind
- * one global busy flag, so a single stuck install faded
- * the whole list forever. Opening the shelf also runs the
- * player's update detection: an update is something the
- * app notices, not something the user must remember to
- * ask for. The 18+ chip at the top-right drives the same
- * ContentVisibility preference as Customise.
+ * States and actions are the player's truth, unchanged:
+ * installing runs the consent sheet first (the honest DEX
+ * wording, the fingerprint, the signer) and nothing loads
+ * before the user agrees to the exact bytes; progress is
+ * per row (spinner + Cancel on the busy row only); opening
+ * the shelf runs update detection; the 18+ chip drives the
+ * same ContentVisibility preference as Customise.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun KeiyoushiRepoScreen(
     viewModel: SourcesViewModel,
@@ -102,527 +78,425 @@ fun KeiyoushiRepoScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // Code 120 completion (M1): the M3 store-view knob — this
-    // shelf as a card grid under Material 3, group structure
-    // and per-row actions unchanged. Under Nocturne (and at
-    // the List view) the shipped column renders as before.
-    val designState = app.xreader.ui.theme.LocalDesignState.current
-    val isM3Shelf = designState.design !=
-        app.xreader.data.prefs.AppDesign.NOCTURNE
     var query by remember(repo.id) { mutableStateOf("") }
+    // null = All languages (the default: every source shows).
     var language by remember(repo.id) { mutableStateOf<String?>(null) }
+    var tab by remember(repo.id) { mutableStateOf(ShelfTab.ALL) }
 
     // Update detection on shelf open (by repo identity —
     // this screen only ever renders for the Keiyoushi repo).
     LaunchedEffect(repo.id) { viewModel.checkKeiyoushiUpdates() }
 
     val rows = state.keiyoushiRows
+    // Language selector options, from the shelf itself:
+    // All languages first (the default), then English and
+    // Hindi when present, then the rest by display name. A
+    // package declaring "all" (multi-language) matches
+    // every choice and is not itself a chip.
+    val languages = remember(rows) {
+        val present = rows.flatMap { it.langs }
+            .map { it.lowercase() }
+            .filter { it.isNotBlank() && it != "all" }
+            .distinct()
+        val head = listOf("en", "hi").filter { it in present }
+        head + (present - head.toSet())
+            .sortedBy { languageDisplayName(it) }
+    }
     val languageFiltered = remember(rows, language) {
         if (language == null) {
             rows
         } else {
             rows.filter { row ->
-                row.langs.any { it.equals(language, ignoreCase = true) }
+                row.langs.any {
+                    it.equals(language, ignoreCase = true) ||
+                        it.equals("all", ignoreCase = true)
+                }
             }
         }
     }
-    val searching = query.isNotBlank()
-    val searchResults = remember(languageFiltered, query) {
-        if (searching) {
-            KeiyoushiIndex.searchShelf(languageFiltered, query)
+    // Search stays name-first over the whole (language-
+    // scoped) shelf; the tab then partitions its results
+    // without reordering them.
+    val searched = remember(languageFiltered, query) {
+        if (query.isBlank()) {
+            languageFiltered
         } else {
-            emptyList()
+            KeiyoushiIndex.searchShelf(languageFiltered, query)
         }
     }
-    val updates = remember(languageFiltered) {
-        languageFiltered.filter {
-            KeiyoushiIndex.shelfGroupOf(it) ==
-                KeiyoushiIndex.ShelfGroup.UPDATES
+    fun groupOf(row: KeiyoushiIndex.PackageRow) =
+        KeiyoushiIndex.shelfGroupOf(row)
+    val installedRows = remember(searched) {
+        searched.filter {
+            groupOf(it) == KeiyoushiIndex.ShelfGroup.INSTALLED
         }
     }
-    val installed = remember(languageFiltered) {
-        languageFiltered.filter {
-            KeiyoushiIndex.shelfGroupOf(it) ==
-                KeiyoushiIndex.ShelfGroup.INSTALLED
+    val updateRows = remember(searched) {
+        searched.filter {
+            groupOf(it) == KeiyoushiIndex.ShelfGroup.UPDATES
         }
     }
-    val availableByLang = remember(languageFiltered) {
-        languageFiltered
-            .filter {
-                KeiyoushiIndex.shelfGroupOf(it) ==
-                    KeiyoushiIndex.ShelfGroup.AVAILABLE
-            }
-            .groupBy { it.primaryLang }
-            .toSortedMap()
+    val availableRows = remember(searched) {
+        searched.filter {
+            groupOf(it) == KeiyoushiIndex.ShelfGroup.AVAILABLE
+        }
+    }
+    // Tab counts read the language scope, so searching
+    // never renumbers the tabs (the store's rule).
+    val installedCount = remember(languageFiltered) {
+        languageFiltered.count {
+            groupOf(it) != KeiyoushiIndex.ShelfGroup.AVAILABLE
+        }
+    }
+    val updatesCount = remember(languageFiltered) {
+        languageFiltered.count {
+            groupOf(it) == KeiyoushiIndex.ShelfGroup.UPDATES
+        }
     }
     val readyCount = remember(rows) {
         rows.count { it.state == KeiyoushiIndex.State.READY }
     }
-    val allLangs = remember(rows) {
-        rows.flatMap { it.langs }.distinct().sorted()
+
+    fun entryOf(row: KeiyoushiIndex.PackageRow): StoreEntry {
+        val signer = state.keiyoushiInstalledSigners[row.packageName]
+        return StoreEntry(
+            key = "keiyoushi-${row.packageName}",
+            name = row.name,
+            langs = row.langs
+                .map { it.lowercase() }
+                .filter { it.isNotBlank() }
+                .distinct(),
+            meta = listOfNotNull(
+                // The failure's plain-words reason leads —
+                // it is the one meta fact that must not be
+                // truncated away behind host/count noise.
+                row.detail,
+                row.domains.firstOrNull()
+                    ?.takeIf { it.isNotBlank() },
+                if (row.sourceCount > 1) {
+                    "${row.sourceCount} sources"
+                } else {
+                    null
+                },
+                row.badge,
+                if (row.state ==
+                    KeiyoushiIndex.State.UPDATE_AVAILABLE
+                ) {
+                    if (signer != null) {
+                        "Signed by the Keiyoushi key " +
+                            signer.take(16) + "…"
+                    } else {
+                        "Signed by the Keiyoushi key"
+                    }
+                } else {
+                    null
+                }
+            ).joinToString(" · "),
+            // Installed truth: the player's Ready/Update
+            // states (shelf groups Installed/Updates).
+            // Downloading / awaiting-consent / failed rows
+            // file under Installed too (the donor grouping)
+            // but are not installed yet, so their state
+            // words — not an "Installed" label — show.
+            installed = row.action ==
+                KeiyoushiIndex.RowAction.REMOVE ||
+                row.action == KeiyoushiIndex.RowAction.UPDATE,
+            rating = row.rating,
+            keiyoushiPackage = row.packageName,
+            keiyoushiAction = row.action,
+            keiyoushiStateLabel = row.state.label
+        )
     }
 
-    // ── Code 121 (W4, scratch R27): the Keiyoushi shelf in ──
-    // Material 3 — the R17 store grid scoped to this repository:
-    // repo header with Refresh, a search field filtering the
-    // shelf, language filter chips, the shelf's own sections
-    // (Updates pending · Installed · Available by language) as
-    // outlined cards with Install/Installed toggles. The install
-    // consent dialog is the shipped one, unchanged. Under
-    // Nocturne the shipped shelf below renders byte-identically.
-    if (isM3Shelf) {
-        // Patch 1 (ghosting): opaque page root, both faces.
-        Column(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            MediumTopAppBar(
-                title = {
+    @Composable
+    fun ShelfRow(row: KeiyoushiIndex.PackageRow) {
+        val busy = row.packageName in state.keiyoushiBusyPackages
+        StoreRow(
+            entry = entryOf(row),
+            busy = busy,
+            onAction = {
+                when (row.action) {
+                    KeiyoushiIndex.RowAction.INSTALL,
+                    KeiyoushiIndex.RowAction.UPDATE ->
+                        viewModel.installKeiyoushi(row.packageName)
+                    KeiyoushiIndex.RowAction.REVIEW ->
+                        viewModel.reviewKeiyoushiConsent(
+                            row.packageName
+                        )
+                    else -> Unit
+                }
+            },
+            onUninstall = if (
+                row.action == KeiyoushiIndex.RowAction.REMOVE
+            ) {
+                { viewModel.uninstallKeiyoushi(row.packageName) }
+            } else {
+                null
+            },
+            onCancel = if (busy) {
+                { viewModel.cancelKeiyoushiInstall(row.packageName) }
+            } else {
+                null
+            }
+        )
+    }
+
+    // Patch 1 (ghosting): opaque page root, both faces.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // ── Sticky header ───────────────────────────────────
+        TopAppBar(
+            title = {
+                Column {
                     Text(
                         repo.name,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { viewModel.refreshRepo(repo) },
-                        enabled = !state.busy
-                    ) {
-                        Icon(
-                            Icons.Filled.Refresh,
-                            contentDescription = "Refresh"
-                        )
-                    }
-                    IconButton(
-                        onClick = { viewModel.toggleAdultVisibility() }
-                    ) {
-                        Icon(
-                            Icons.Filled.Visibility,
-                            contentDescription = "Adult content: " +
-                                state.contentVisibility.label
-                        )
-                    }
-                }
-            )
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-            ) {
-                Text(
-                    if (rows.isEmpty()) {
-                        "The manga catalogue"
-                    } else {
-                        "${rows.size} manga sources · $readyCount ready"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (state.busy) {
-                    LinearWavyProgressIndicator(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                    Text(
+                        if (rows.isEmpty()) {
+                            "The manga catalogue"
+                        } else {
+                            "${rows.size} manga sources · " +
+                                "$readyCount ready"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text("Search this catalogue") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                )
-                if (allLangs.size > 1) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = language == null,
-                            onClick = { language = null },
-                            label = { Text("All languages") }
-                        )
-                        allLangs.forEach { lang ->
-                            FilterChip(
-                                selected = language == lang,
-                                onClick = { language = lang },
-                                label = {
-                                    Text(
-                                        if (lang == "all") {
-                                            "All languages (multi)"
-                                        } else {
-                                            lang.uppercase()
-                                        }
-                                    )
-                                }
-                            )
-                        }
-                    }
+            },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back"
+                    )
                 }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+            },
+            actions = {
+                // The 18+ control, visible — the same
+                // one-step toggle (and preference) as the
+                // store and Customise; selected means
+                // everything is shown.
+                FilterChip(
+                    selected = state.contentVisibility ==
+                        ContentVisibility.SHOW_ALL,
+                    onClick = { viewModel.toggleAdultVisibility() },
+                    label = { Text("18+") }
+                )
+                IconButton(
+                    onClick = { viewModel.refreshRepo(repo) },
+                    enabled = !state.busy
                 ) {
-                    if (rows.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(
-                                verticalArrangement =
-                                    Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    "No source list is loaded for " +
-                                        "this repository yet — check " +
-                                        "for updates and its sources " +
-                                        "will appear here.",
-                                    style = MaterialTheme
-                                        .typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                                Button(
-                                    onClick = {
-                                        viewModel.refreshRepo(repo)
-                                    }
-                                ) { Text("Check for updates") }
-                            }
-                        }
-                    } else if (searching) {
-                        if (searchResults.isEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Text(
-                                    "Nothing in this catalogue matches " +
-                                        "that search.",
-                                    style = MaterialTheme
-                                        .typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant
-                                )
-                            }
-                        } else {
-                            items(
-                                searchResults,
-                                key = { "m3-keiyoushi-${it.packageName}" }
-                            ) { row ->
-                                M3KeiyoushiCard(row, viewModel, state)
-                            }
-                        }
-                    } else {
-                        if (updates.isNotEmpty()) {
-                            item(
-                                key = "m3-shelf-updates-head",
-                                span = { GridItemSpan(maxLineSpan) }
-                            ) {
-                                Row(
-                                    verticalAlignment =
-                                        Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    M3GroupHeader(
-                                        "Updates pending",
-                                        Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        onClick = {
-                                            viewModel.updateAllKeiyoushi()
-                                        }
-                                    ) { Text("Update all") }
-                                }
-                            }
-                            items(
-                                updates,
-                                key = { "m3-keiyoushi-${it.packageName}" }
-                            ) { row ->
-                                M3KeiyoushiCard(row, viewModel, state)
-                            }
-                        }
-                        if (installed.isNotEmpty()) {
-                            item(
-                                key = "m3-shelf-installed-head",
-                                span = { GridItemSpan(maxLineSpan) }
-                            ) {
-                                M3GroupHeader("Installed")
-                            }
-                            items(
-                                installed,
-                                key = { "m3-keiyoushi-${it.packageName}" }
-                            ) { row ->
-                                M3KeiyoushiCard(row, viewModel, state)
-                            }
-                        }
-                        availableByLang.forEach { (lang, langRows) ->
-                            item(
-                                key = "m3-shelf-lang-$lang",
-                                span = { GridItemSpan(maxLineSpan) }
-                            ) {
-                                M3GroupHeader(
-                                    if (lang == "all") {
-                                        "All languages (multi)"
-                                    } else {
-                                        lang.uppercase()
-                                    }
-                                )
-                            }
-                            items(
-                                langRows,
-                                key = { "m3-keiyoushi-${it.packageName}" }
-                            ) { row ->
-                                M3KeiyoushiCard(row, viewModel, state)
-                            }
-                        }
-                    }
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = "Refresh"
+                    )
                 }
             }
-        }
-        // The K3 install consent sheet — the same dialog the
-        // shipped shelf shows (see below); nothing is loaded
-        // until it is confirmed.
-        state.keiyoushiConsent?.let { prompt ->
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { viewModel.dismissKeiyoushiConsent() },
-                title = { Text("Install “${prompt.displayName}”?") },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(prompt.summary)
-                        Text(
-                            "Version ${prompt.versionName}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                        Text(
-                            "Signed by the Keiyoushi key " +
-                                (prompt.signerSha256?.take(16) ?: "") +
-                                "…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                        Text(
-                            "File fingerprint: " +
-                                prompt.fingerprint.take(16) + "…",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search sources") },
+            leadingIcon = {
+                Icon(Icons.Filled.Search, contentDescription = null)
+            },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Clear search"
                         )
                     }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = { viewModel.confirmKeiyoushiConsent() }
-                    ) { Text("Install") }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = { viewModel.dismissKeiyoushiConsent() }
-                    ) { Text("Cancel") }
                 }
+            } else {
+                null
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+        )
+        PrimaryTabRow(
+            selectedTabIndex = tab.ordinal,
+            modifier = Modifier.padding(top = 8.dp)
+        ) {
+            Tab(
+                selected = tab == ShelfTab.ALL,
+                onClick = { tab = ShelfTab.ALL },
+                text = { Text("All") }
+            )
+            Tab(
+                selected = tab == ShelfTab.INSTALLED,
+                onClick = { tab = ShelfTab.INSTALLED },
+                text = { Text("Installed · $installedCount") }
+            )
+            Tab(
+                selected = tab == ShelfTab.UPDATES,
+                onClick = { tab = ShelfTab.UPDATES },
+                text = { Text("Updates · $updatesCount") }
             )
         }
-        return
-    }
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = LocalUiMetrics.current.topGap, bottom = 16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back"
+        if (languages.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = language == null,
+                    onClick = { language = null },
+                    label = { Text("All languages") }
                 )
+                languages.forEach { code ->
+                    FilterChip(
+                        selected = language == code,
+                        onClick = { language = code },
+                        label = { Text(languageDisplayName(code)) }
+                    )
+                }
             }
-            Text(
-                repo.name,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f)
-            )
-            AdultVisibilityToggle(
-                visibility = state.contentVisibility,
-                onToggle = { viewModel.toggleAdultVisibility() }
-            )
         }
         if (state.busy) {
-            LinearProgressIndicator(
-                Modifier.fillMaxWidth().padding(top = 8.dp)
-            )
+            LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (rows.isEmpty()) {
-                "The manga catalogue"
-            } else {
-                "${rows.size} manga sources · $readyCount ready"
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(10.dp))
-        if (isM3Shelf &&
-            designState.exploreStoreView ==
-                app.xreader.data.prefs.M3ListView.CARD_GRID
-        ) {
-            // The card-grid form: search spans the top, the
-            // shelf's groups keep their headers (full span),
-            // rows stand two to a row as compact cards with
-            // the same states and actions.
-            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                columns = androidx.compose.foundation.lazy.grid
-                    .GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(
-                    bottom = bottomContentPadding(
-                        LocalUiMetrics.current, dockVisible = false
-                    )
+
+        // ── The list ────────────────────────────────────────
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                bottom = bottomContentPadding(
+                    LocalUiMetrics.current, dockVisible = false
                 )
-            ) {
-                item(
-                    span = {
-                        androidx.compose.foundation.lazy.grid
-                            .GridItemSpan(maxLineSpan)
+            )
+        ) {
+            if (rows.isEmpty()) {
+                item(key = "shelf-empty") {
+                    Column(
+                        Modifier.padding(
+                            horizontal = 16.dp, vertical = 24.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            "No source list is loaded for this " +
+                                "repository yet — check for " +
+                                "updates and its sources will " +
+                                "appear here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                        Button(
+                            onClick = { viewModel.refreshRepo(repo) },
+                            enabled = !state.busy
+                        ) { Text("Check for updates") }
                     }
-                ) {
-                    SearchCapsule(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = "Search this catalogue…",
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (allLangs.size > 1) {
-                        Spacer(Modifier.height(8.dp))
-                        var gridLanguageMenuOpen by remember {
-                            mutableStateOf(false)
+                }
+            } else when (tab) {
+                ShelfTab.ALL -> {
+                    // Installed first (updates ride with
+                    // them, wearing their Update button),
+                    // then everything else — no row twice.
+                    val installedSection = installedRows + updateRows
+                    if (installedSection.isNotEmpty()) {
+                        item(key = "head-installed") {
+                            ShelfSectionHeader(
+                                "Installed",
+                                "${installedSection.size} sources"
+                            )
                         }
-                        Box {
-                            NocturneChip(
-                                label = "Language: " +
-                                    (language?.uppercase()
-                                        ?: "All") + " ▾",
-                                selected = language != null,
-                                onClick = {
-                                    gridLanguageMenuOpen = true
+                        items(
+                            installedSection,
+                            key = { "all-installed-${it.packageName}" }
+                        ) { row -> ShelfRow(row) }
+                    }
+                    if (availableRows.isNotEmpty()) {
+                        item(key = "head-all") {
+                            ShelfSectionHeader(
+                                "All sources",
+                                "${availableRows.size} sources"
+                            )
+                        }
+                        items(
+                            availableRows,
+                            key = { "all-${it.packageName}" }
+                        ) { row -> ShelfRow(row) }
+                    }
+                    if (searched.isEmpty()) {
+                        item(key = "all-empty") {
+                            ShelfEmptyLine(
+                                if (query.isNotBlank()) {
+                                    "Nothing in this catalogue " +
+                                        "matches that search."
+                                } else {
+                                    "No sources in this language " +
+                                        "yet — try All languages."
                                 }
                             )
-                            DropdownMenu(
-                                expanded = gridLanguageMenuOpen,
-                                onDismissRequest = {
-                                    gridLanguageMenuOpen = false
-                                }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("All languages") },
-                                    onClick = {
-                                        language = null
-                                        gridLanguageMenuOpen = false
-                                    }
-                                )
-                                allLangs.forEach { lang ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                if (lang == "all") {
-                                                    "All languages (multi)"
-                                                } else {
-                                                    lang.uppercase()
-                                                }
-                                            )
-                                        },
-                                        onClick = {
-                                            language = lang
-                                            gridLanguageMenuOpen = false
-                                        }
-                                    )
-                                }
-                            }
                         }
                     }
                 }
-                if (rows.isEmpty()) {
-                    item(
-                        span = {
-                            androidx.compose.foundation.lazy.grid
-                                .GridItemSpan(maxLineSpan)
+                ShelfTab.INSTALLED -> {
+                    val all = installedRows + updateRows
+                    if (all.isEmpty()) {
+                        item(key = "installed-empty") {
+                            ShelfEmptyLine(
+                                if (query.isNotBlank()) {
+                                    "No installed source matches " +
+                                        "that search."
+                                } else {
+                                    "Nothing installed yet — " +
+                                        "the All tab has every " +
+                                        "source."
+                                }
+                            )
                         }
-                    ) {
-                        KitEmptyState(
-                            icon = Icons.Filled.Storefront,
-                            message = "No source list is loaded " +
-                                "for this repository yet — check " +
-                                "for updates and its sources will " +
-                                "appear here.",
-                            actionText = "Check for updates",
-                            onAction = { viewModel.refreshRepo(repo) }
-                        )
                     }
-                } else if (searching) {
-                    if (searchResults.isEmpty()) {
-                        item(
-                            span = {
-                                androidx.compose.foundation.lazy.grid
-                                    .GridItemSpan(maxLineSpan)
-                            }
-                        ) {
-                            KitEmptyState(
-                                icon = Icons.Filled.Storefront,
-                                message = "Nothing in this catalogue " +
-                                    "matches that search."
+                    items(
+                        all,
+                        key = { "tab-installed-${it.packageName}" }
+                    ) { row -> ShelfRow(row) }
+                }
+                ShelfTab.UPDATES -> {
+                    if (updateRows.isEmpty()) {
+                        item(key = "updates-empty") {
+                            ShelfEmptyLine(
+                                if (query.isNotBlank()) {
+                                    "No update matches that search."
+                                } else {
+                                    "Everything is up to date."
+                                }
                             )
                         }
                     } else {
-                        items(
-                            searchResults,
-                            key = { "keiyoushi-pkg-${it.packageName}" }
-                        ) { row ->
-                            KeiyoushiShelfGridCard(row, viewModel, state)
-                        }
-                    }
-                } else {
-                    if (updates.isNotEmpty()) {
-                        item(
-                            key = "shelf-updates-head",
-                            span = {
-                                androidx.compose.foundation.lazy.grid
-                                    .GridItemSpan(maxLineSpan)
-                            }
-                        ) {
+                        item(key = "updates-head") {
                             Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = 16.dp, end = 16.dp,
+                                        top = 12.dp
+                                    ),
                                 verticalAlignment =
-                                    Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
+                                    Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Updates pending",
+                                    "${updateRows.size} update(s) " +
+                                        "waiting",
                                     style = MaterialTheme.typography
-                                        .titleSmall,
-                                    color = MaterialTheme.colorScheme
-                                        .onSurfaceVariant,
+                                        .titleMedium,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(
@@ -633,257 +507,12 @@ fun KeiyoushiRepoScreen(
                             }
                         }
                         items(
-                            updates,
-                            key = { "keiyoushi-pkg-${it.packageName}" }
-                        ) { row ->
-                            KeiyoushiShelfGridCard(row, viewModel, state)
-                        }
-                    }
-                    if (installed.isNotEmpty()) {
-                        item(
-                            key = "shelf-installed-head",
-                            span = {
-                                androidx.compose.foundation.lazy.grid
-                                    .GridItemSpan(maxLineSpan)
-                            }
-                        ) {
-                            Text(
-                                "Installed",
-                                style = MaterialTheme.typography
-                                    .titleSmall,
-                                color = MaterialTheme.colorScheme
-                                    .onSurfaceVariant
-                            )
-                        }
-                        items(
-                            installed,
-                            key = { "keiyoushi-pkg-${it.packageName}" }
-                        ) { row ->
-                            KeiyoushiShelfGridCard(row, viewModel, state)
-                        }
-                    }
-                    for ((lang, langRows) in availableByLang) {
-                        item(
-                            key = "shelf-avail-head-$lang",
-                            span = {
-                                androidx.compose.foundation.lazy.grid
-                                    .GridItemSpan(maxLineSpan)
-                            }
-                        ) {
-                            Text(
-                                if (lang.isBlank()) {
-                                    "Available"
-                                } else if (lang == "all") {
-                                    "Available · All languages"
-                                } else {
-                                    "Available · ${lang.uppercase()}"
-                                },
-                                style = MaterialTheme.typography
-                                    .titleSmall,
-                                color = MaterialTheme.colorScheme
-                                    .onSurfaceVariant
-                            )
-                        }
-                        items(
-                            langRows,
-                            key = { "keiyoushi-pkg-${it.packageName}" }
-                        ) { row ->
-                            KeiyoushiShelfGridCard(row, viewModel, state)
-                        }
-                    }
-                    if (languageFiltered.isEmpty()) {
-                        item(
-                            span = {
-                                androidx.compose.foundation.lazy.grid
-                                    .GridItemSpan(maxLineSpan)
-                            }
-                        ) {
-                            KitEmptyState(
-                                icon = Icons.Filled.Storefront,
-                                message = "Nothing in this catalogue " +
-                                    "matches that filter."
-                            )
-                        }
+                            updateRows,
+                            key = { "tab-updates-${it.packageName}" }
+                        ) { row -> ShelfRow(row) }
                     }
                 }
             }
-        } else {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = bottomContentPadding(LocalUiMetrics.current, dockVisible = false))
-        ) {
-            item {
-                SearchCapsule(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = "Search this catalogue…",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (allLangs.size > 1) {
-                    Spacer(Modifier.height(8.dp))
-                    var languageMenuOpen by remember {
-                        mutableStateOf(false)
-                    }
-                    Box {
-                        NocturneChip(
-                            label = "Language: " +
-                                (language?.uppercase() ?: "All") + " ▾",
-                            selected = language != null,
-                            onClick = { languageMenuOpen = true }
-                        )
-                        // Code 128 (audit E2): the menu wears
-                        // the face's menu dress — the
-                        // SelectionBar menu's Nocturne form
-                        // (16dp capsule shape,
-                        // surfaceContainerHigh, 1dp
-                        // outlineVariant border), not the bare
-                        // stock menu.
-                        DropdownMenu(
-                            expanded = languageMenuOpen,
-                            onDismissRequest = { languageMenuOpen = false },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme
-                                .surfaceContainerHigh,
-                            border = androidx.compose.foundation
-                                .BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme
-                                        .outlineVariant
-                                )
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("All languages") },
-                                onClick = {
-                                    language = null
-                                    languageMenuOpen = false
-                                }
-                            )
-                            allLangs.forEach { lang ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (lang == "all") {
-                                                "All languages (multi)"
-                                            } else {
-                                                lang.uppercase()
-                                            }
-                                        )
-                                    },
-                                    onClick = {
-                                        language = lang
-                                        languageMenuOpen = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            if (rows.isEmpty()) {
-                item {
-                    KitEmptyState(
-                        icon = Icons.Filled.Storefront,
-                        message = "No source list is loaded for this " +
-                            "repository yet — check for updates " +
-                            "and its sources will appear here.",
-                        actionText = "Check for updates",
-                        onAction = { viewModel.refreshRepo(repo) }
-                    )
-                }
-            } else if (searching) {
-                if (searchResults.isEmpty()) {
-                    item {
-                        KitEmptyState(
-                            icon = Icons.Filled.Storefront,
-                            message = "Nothing in this catalogue " +
-                                "matches that search."
-                        )
-                    }
-                } else {
-                    items(
-                        searchResults,
-                        key = { "keiyoushi-pkg-${it.packageName}" }
-                    ) { row ->
-                        KeiyoushiShelfRow(row, viewModel, state)
-                    }
-                }
-            } else {
-                if (updates.isNotEmpty()) {
-                    item(key = "shelf-updates-head") {
-                        Row(
-                            verticalAlignment =
-                                Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                "Updates pending",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme
-                                    .onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                onClick = { viewModel.updateAllKeiyoushi() }
-                            ) { Text("Update all") }
-                        }
-                    }
-                    items(
-                        updates,
-                        key = { "keiyoushi-pkg-${it.packageName}" }
-                    ) { row ->
-                        KeiyoushiShelfRow(row, viewModel, state)
-                    }
-                }
-                if (installed.isNotEmpty()) {
-                    item(key = "shelf-installed-head") {
-                        Text(
-                            "Installed",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                    }
-                    items(
-                        installed,
-                        key = { "keiyoushi-pkg-${it.packageName}" }
-                    ) { row ->
-                        KeiyoushiShelfRow(row, viewModel, state)
-                    }
-                }
-                for ((lang, langRows) in availableByLang) {
-                    item(key = "shelf-avail-head-$lang") {
-                        Text(
-                            if (lang.isBlank()) {
-                                "Available"
-                            } else if (lang == "all") {
-                                "Available · All languages"
-                            } else {
-                                "Available · ${lang.uppercase()}"
-                            },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                    }
-                    items(
-                        langRows,
-                        key = { "keiyoushi-pkg-${it.packageName}" }
-                    ) { row ->
-                        KeiyoushiShelfRow(row, viewModel, state)
-                    }
-                }
-                if (languageFiltered.isEmpty()) {
-                    item {
-                        KitEmptyState(
-                            icon = Icons.Filled.Storefront,
-                            message = "Nothing in this catalogue " +
-                                "matches that filter."
-                        )
-                    }
-                }
-            }
-        }
         }
     }
 
@@ -894,13 +523,12 @@ fun KeiyoushiRepoScreen(
     // once per install/update — never silently, and the
     // manager loads nothing until it is confirmed.
     state.keiyoushiConsent?.let { prompt ->
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { viewModel.dismissKeiyoushiConsent() },
             title = { Text("Install “${prompt.displayName}”?") },
             text = {
                 Column(
-                    verticalArrangement =
-                        Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(prompt.summary)
                     Text(
@@ -911,8 +539,8 @@ fun KeiyoushiRepoScreen(
                     )
                     Text(
                         "Signed by the Keiyoushi key " +
-                            (prompt.signerSha256
-                                ?.take(16) ?: "") + "…",
+                            (prompt.signerSha256?.take(16) ?: "") +
+                            "…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme
                             .onSurfaceVariant
@@ -927,12 +555,12 @@ fun KeiyoushiRepoScreen(
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { viewModel.confirmKeiyoushiConsent() }
                 ) { Text("Install") }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(
+                TextButton(
                     onClick = { viewModel.dismissKeiyoushiConsent() }
                 ) { Text("Cancel") }
             }
@@ -940,538 +568,34 @@ fun KeiyoushiRepoScreen(
     }
 }
 
-/**
- * Code 120 completion: one shelf package as a card-grid cell
- * — the shelf row's facts stacked (letter tile + name, the
- * meta line, the failure's reason, the update signer line)
- * with the state's label and its own action on the bottom
- * row. Busy still means this row's spinner + Cancel only.
- */
+private enum class ShelfTab { ALL, INSTALLED, UPDATES }
+
 @Composable
-private fun KeiyoushiShelfGridCard(
-    row: KeiyoushiIndex.PackageRow,
-    viewModel: SourcesViewModel,
-    state: SourcesUiState
-) {
-    val busy = row.packageName in state.keiyoushiBusyPackages
-    GlassCard(
-        contentPadding = PaddingValues(
-            horizontal = 12.dp, vertical = 10.dp
+private fun ShelfSectionHeader(title: String, line: String) {
+    Column(
+        Modifier.padding(
+            start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp
         )
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primary
-                    .copy(alpha = 0.18f),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment =
-                        Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        row.name.firstOrNull()?.uppercase() ?: "?",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = primaryTextColor()
-                    )
-                }
-            }
-            Text(
-                row.name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
         Text(
-            listOfNotNull(
-                row.langs
-                    .joinToString(", ") { it.uppercase() }
-                    .takeIf { it.isNotBlank() },
-                row.domains.firstOrNull(),
-                if (row.sourceCount > 1) {
-                    "${row.sourceCount} sources"
-                } else {
-                    null
-                },
-                row.badge
-            ).joinToString(" · "),
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            line,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        if (row.detail != null) {
-            Text(
-                row.detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (row.state == KeiyoushiIndex.State.UPDATE_AVAILABLE) {
-            val signer =
-                state.keiyoushiInstalledSigners[row.packageName]
-            Text(
-                if (signer != null) {
-                    "Signed by the Keiyoushi key " +
-                        signer.take(16) + "…"
-                } else {
-                    "Signed by the Keiyoushi key"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-        ) {
-            if (busy) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                    TextButton(
-                        onClick = {
-                            viewModel.cancelKeiyoushiInstall(
-                                row.packageName
-                            )
-                        }
-                    ) { Text("Cancel") }
-                }
-            } else {
-                val showLabel =
-                    row.action == KeiyoushiIndex.RowAction.NONE ||
-                        row.state == KeiyoushiIndex.State.READY ||
-                        row.state ==
-                        KeiyoushiIndex.State.UPDATE_AVAILABLE
-                if (showLabel) {
-                    Text(
-                        row.state.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (
-                            row.state == KeiyoushiIndex.State.READY
-                        ) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                when (row.action) {
-                    KeiyoushiIndex.RowAction.INSTALL ->
-                        PrimaryPill(
-                            text = "Install",
-                            onClick = {
-                                viewModel.installKeiyoushi(
-                                    row.packageName
-                                )
-                            }
-                        )
-                    KeiyoushiIndex.RowAction.REVIEW ->
-                        PrimaryPill(
-                            text = "Review",
-                            onClick = {
-                                viewModel.reviewKeiyoushiConsent(
-                                    row.packageName
-                                )
-                            }
-                        )
-                    KeiyoushiIndex.RowAction.UPDATE ->
-                        PrimaryPill(
-                            text = "Update",
-                            onClick = {
-                                viewModel.installKeiyoushi(
-                                    row.packageName
-                                )
-                            }
-                        )
-                    KeiyoushiIndex.RowAction.REMOVE ->
-                        TextButton(
-                            onClick = {
-                                viewModel.uninstallKeiyoushi(
-                                    row.packageName
-                                )
-                            }
-                        ) { Text("Remove") }
-                    KeiyoushiIndex.RowAction.NONE -> Unit
-                }
-            }
-        }
     }
 }
 
-/**
- * One shelf row: letter tile, name, the quiet meta line
- * (language(s) · first host · source count · rating badge),
- * the failure's plain-words reason when the state carries
- * one, and the state's own action. A busy row shows its
- * spinner + Cancel; no other row is ever disabled by it.
- * The one verb for a not-installed row is "Install".
- */
 @Composable
-private fun KeiyoushiShelfRow(
-    row: KeiyoushiIndex.PackageRow,
-    viewModel: SourcesViewModel,
-    state: SourcesUiState
-) {
-    val busy = row.packageName in state.keiyoushiBusyPackages
-    GlassCard(
-        contentPadding = PaddingValues(
-            horizontal = 14.dp, vertical = 10.dp
-        )
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primary
-                    .copy(alpha = 0.18f),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment =
-                        Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        row.name.firstOrNull()?.uppercase() ?: "?",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = primaryTextColor()
-                    )
-                }
-            }
-            Column(
-                Modifier.weight(1f).padding(horizontal = 10.dp)
-            ) {
-                Text(
-                    row.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    listOfNotNull(
-                        row.langs
-                            .joinToString(", ") { it.uppercase() }
-                            .takeIf { it.isNotBlank() },
-                        row.domains.firstOrNull(),
-                        if (row.sourceCount > 1) {
-                            "${row.sourceCount} sources"
-                        } else {
-                            null
-                        },
-                        row.badge
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (row.detail != null) {
-                    Text(
-                        row.detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                // v1.5.39 (item 4): the quiet signer line on
-                // an update row — the key that signed the
-                // copy already installed, shown BEFORE the
-                // tap, in the consent sheet's own words. The
-                // staged update is still verified against the
-                // catalogue key in the player; an update
-                // whose signer differs from this one falls
-                // back to the full consent sheet (the two-tap
-                // apply lives in SourcesViewModel
-                // .installKeiyoushi).
-                if (row.state ==
-                    KeiyoushiIndex.State.UPDATE_AVAILABLE
-                ) {
-                    val signer =
-                        state.keiyoushiInstalledSigners[
-                            row.packageName
-                        ]
-                    Text(
-                        if (signer != null) {
-                            "Signed by the Keiyoushi key " +
-                                signer.take(16) + "…"
-                        } else {
-                            "Signed by the Keiyoushi key"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier.padding(start = 8.dp)
-            ) {
-                if (busy) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        TextButton(
-                            onClick = {
-                                viewModel.cancelKeiyoushiInstall(
-                                    row.packageName
-                                )
-                            }
-                        ) { Text("Cancel") }
-                    }
-                } else {
-                    val showLabel =
-                        row.action == KeiyoushiIndex.RowAction.NONE ||
-                            row.state == KeiyoushiIndex.State.READY ||
-                            row.state ==
-                            KeiyoushiIndex.State.UPDATE_AVAILABLE
-                    if (showLabel) {
-                        Text(
-                            row.state.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (
-                                row.state == KeiyoushiIndex.State.READY
-                            ) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme
-                                    .onSurfaceVariant
-                            },
-                            maxLines = 2
-                        )
-                    }
-                    when (row.action) {
-                        KeiyoushiIndex.RowAction.INSTALL ->
-                            PrimaryPill(
-                                text = "Install",
-                                onClick = {
-                                    viewModel.installKeiyoushi(
-                                        row.packageName
-                                    )
-                                }
-                            )
-                        KeiyoushiIndex.RowAction.REVIEW ->
-                            PrimaryPill(
-                                text = "Review",
-                                onClick = {
-                                    viewModel.reviewKeiyoushiConsent(
-                                        row.packageName
-                                    )
-                                }
-                            )
-                        KeiyoushiIndex.RowAction.UPDATE ->
-                            PrimaryPill(
-                                text = "Update",
-                                onClick = {
-                                    viewModel.installKeiyoushi(
-                                        row.packageName
-                                    )
-                                }
-                            )
-                        KeiyoushiIndex.RowAction.REMOVE ->
-                            TextButton(
-                                onClick = {
-                                    viewModel.uninstallKeiyoushi(
-                                        row.packageName
-                                    )
-                                }
-                            ) { Text("Remove") }
-                        KeiyoushiIndex.RowAction.NONE -> Unit
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Code 121 (W4, scratch R27): one Keiyoushi package as an
- * outlined store card — the shelf row's facts (initial avatar,
- * name, language · domain · count line, the failure's reason,
- * the update signer line) with the state's label and its own
- * action: the Install/Installed toggle family of R17. Busy
- * still means this row's spinner + Cancel only.
- */
-@Composable
-private fun M3KeiyoushiCard(
-    row: KeiyoushiIndex.PackageRow,
-    viewModel: SourcesViewModel,
-    state: SourcesUiState
-) {
-    val busy = row.packageName in state.keiyoushiBusyPackages
-    OutlinedCard(
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            M3InitialAvatar(row.name)
-            Text(
-                row.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-            Text(
-                listOfNotNull(
-                    row.langs
-                        .joinToString(", ") { it.uppercase() }
-                        .takeIf { it.isNotBlank() },
-                    row.domains.firstOrNull(),
-                    if (row.sourceCount > 1) {
-                        "${row.sourceCount} sources"
-                    } else {
-                        null
-                    },
-                    row.badge
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (row.detail != null) {
-                Text(
-                    row.detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (row.state == KeiyoushiIndex.State.UPDATE_AVAILABLE) {
-                val signer = state.keiyoushiInstalledSigners[row.packageName]
-                Text(
-                    if (signer != null) {
-                        "Signed by the Keiyoushi key " +
-                            signer.take(16) + "…"
-                    } else {
-                        "Signed by the Keiyoushi key"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            if (busy) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp
-                    )
-                    TextButton(
-                        onClick = {
-                            viewModel.cancelKeiyoushiInstall(row.packageName)
-                        }
-                    ) { Text("Cancel") }
-                }
-            } else {
-                val showLabel =
-                    row.action == KeiyoushiIndex.RowAction.NONE ||
-                        row.state == KeiyoushiIndex.State.READY ||
-                        row.state == KeiyoushiIndex.State.UPDATE_AVAILABLE
-                if (showLabel) {
-                    Text(
-                        row.state.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (
-                            row.state == KeiyoushiIndex.State.READY
-                        ) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 2
-                    )
-                }
-                when (row.action) {
-                    KeiyoushiIndex.RowAction.INSTALL ->
-                        Button(
-                            onClick = {
-                                viewModel.installKeiyoushi(row.packageName)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Install") }
-                    KeiyoushiIndex.RowAction.REVIEW ->
-                        Button(
-                            onClick = {
-                                viewModel.reviewKeiyoushiConsent(
-                                    row.packageName
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Review") }
-                    KeiyoushiIndex.RowAction.UPDATE ->
-                        Button(
-                            onClick = {
-                                viewModel.installKeiyoushi(row.packageName)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Update") }
-                    KeiyoushiIndex.RowAction.REMOVE -> {
-                        FilledTonalButton(
-                            onClick = {},
-                            enabled = false,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                "Installed",
-                                modifier = Modifier.padding(start = 6.dp)
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                viewModel.uninstallKeiyoushi(
-                                    row.packageName
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Remove") }
-                    }
-                    KeiyoushiIndex.RowAction.NONE -> Unit
-                }
-            }
-        }
-    }
+private fun ShelfEmptyLine(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
+    )
 }

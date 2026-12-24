@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,13 @@ fun ExtensionDetailScreen(
     var newPattern by remember { mutableStateOf("") }
     var newReplacement by remember { mutableStateOf("") }
     var testSample by remember { mutableStateOf("") }
+    // 1.9.5: Advanced starts collapsed on BOTH faces —
+    // the simple page is header / open / enabled / health
+    // one line + check / uninstall / alerts; fingerprint,
+    // kind, repair, permissions, notifications, sign-in,
+    // parser, search setup, bring-my-library and cleaners
+    // live behind this one door.
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshSession() }
     LaunchedEffect(viewModel) {
@@ -219,29 +227,6 @@ fun ExtensionDetailScreen(
                             )
                         }
                     }
-                }
-                // Patch B (gap 42): the Kind + Fingerprint value
-                // rows Nocturne's identity card carries.
-                item(key = "m3ext-kind") {
-                    ListItem(
-                        headlineContent = { Text("Kind") },
-                        supportingContent = {
-                            Text(kind?.label ?: ext.kind.name)
-                        }
-                    )
-                }
-                item(key = "m3ext-fingerprint") {
-                    ListItem(
-                        headlineContent = { Text("Fingerprint") },
-                        supportingContent = {
-                            Text(
-                                ext.sha256,
-                                style = MaterialTheme
-                                    .typography.bodySmall,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    )
                 }
                 item(key = "m3ext-enabled") {
                     ListItem(
@@ -425,8 +410,25 @@ fun ExtensionDetailScreen(
                             )
                         },
                         supportingContent = {
-                            Column {
-                                state.healthResults.forEach { result ->
+                            if (!advancedOpen) {
+                                // Simple page: health in one
+                                // line; the evidence rides
+                                // under Advanced below.
+                                Text(
+                                    state.health?.summaryLine()
+                                        ?: "Not checked yet",
+                                    style = MaterialTheme
+                                        .typography.bodySmall,
+                                    color = MaterialTheme.colorScheme
+                                        .onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui
+                                        .text.style.TextOverflow
+                                        .Ellipsis
+                                )
+                            } else Column {
+                                if (advancedOpen) state.healthResults
+                        .forEach { result ->
                                     Text(
                                         (when (result.capability) {
                                             app.xreader.data.extension
@@ -546,6 +548,53 @@ fun ExtensionDetailScreen(
                                     }
                                 )
                             }
+                        }
+                    )
+                }
+                item(key = "m3ext-advanced-toggle") {
+                    ListItem(
+                        headlineContent = { Text("Advanced") },
+                        supportingContent = {
+                            Text(
+                                "Fingerprint, repair, permissions, " +
+                                    "sign-in, parser rules and more"
+                            )
+                        },
+                        trailingContent = {
+                            Text(
+                                if (advancedOpen) "Hide" else "Show",
+                                style = MaterialTheme
+                                    .typography.labelLarge,
+                                color = MaterialTheme.colorScheme
+                                    .primary
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            advancedOpen = !advancedOpen
+                        }
+                    )
+                }
+                if (advancedOpen) {
+                // Patch B (gap 42): the Kind + Fingerprint value
+                // rows Nocturne's identity card carries.
+                item(key = "m3ext-kind") {
+                    ListItem(
+                        headlineContent = { Text("Kind") },
+                        supportingContent = {
+                            Text(kind?.label ?: ext.kind.name)
+                        }
+                    )
+                }
+                item(key = "m3ext-fingerprint") {
+                    ListItem(
+                        headlineContent = { Text("Fingerprint") },
+                        supportingContent = {
+                            Text(
+                                ext.sha256,
+                                style = MaterialTheme
+                                    .typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
                         }
                     )
                 }
@@ -1229,6 +1278,7 @@ fun ExtensionDetailScreen(
                         }
                     }
                 }
+                }
             }
         }
         if (repairConfirm) {
@@ -1477,23 +1527,28 @@ fun ExtensionDetailScreen(
 
             // ── what it is ──────────────────────────────────────────
             GlassCard {
-                InfoRow("Kind", kind?.label ?: ext.kind.name)
+                if (advancedOpen) {
+                    InfoRow("Kind", kind?.label ?: ext.kind.name)
+                }
                 InfoRow("Version", "v${ext.versionName}")
                 InfoRow(
                     "Languages",
                     ext.languages.split(",").filter { it.isNotBlank() }
                         .joinToString(", ") { it.uppercase() }.ifBlank { "—" }
                 )
-                Text(
-                    "Fingerprint",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    ext.sha256,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace
-                )
+                if (advancedOpen) {
+                    Text(
+                        "Fingerprint",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
+                    )
+                    Text(
+                        ext.sha256,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 val sourceIds = ext.sourceIds.split(",").map { it.trim() }.filter { it.isNotBlank() }
                 if (sourceIds.size == 1 && ext.trustState == TrustState.TRUSTED) {
@@ -1628,9 +1683,17 @@ fun ExtensionDetailScreen(
                     } else {
                         Text(
                             health.summaryLine(),
-                            style = MaterialTheme.typography.bodyLarge
+                            style = MaterialTheme.typography.bodyLarge,
+                            // Simple page: health in one line.
+                            maxLines = if (advancedOpen) {
+                                Int.MAX_VALUE
+                            } else {
+                                1
+                            },
+                            overflow = androidx.compose.ui.text
+                                .style.TextOverflow.Ellipsis
                         )
-                        NocturneChip(
+                        if (advancedOpen) NocturneChip(
                             label = health.shortStateWord(),
                             dotColor = when (
                                 health.state.healthDot()
@@ -1646,7 +1709,8 @@ fun ExtensionDetailScreen(
                                         .onSurfaceVariant
                             }
                         )
-                        if (health.proofBookTitle.isNotBlank()) {
+                        if (advancedOpen &&
+                            health.proofBookTitle.isNotBlank()) {
                             Text(
                                 "Proof: opened “${health.proofBookTitle}”" +
                                     if (health.proofChapterTitle.isNotBlank()) {
@@ -1658,7 +1722,8 @@ fun ExtensionDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (health.proofFirstLine.isNotBlank()) {
+                        if (advancedOpen &&
+                            health.proofFirstLine.isNotBlank()) {
                             Text(
                                 "“${health.proofFirstLine}”",
                                 style = MaterialTheme.typography.bodySmall,
@@ -1668,7 +1733,7 @@ fun ExtensionDetailScreen(
                         // v1.0.5 (E2): "Last checked" in the
                         // reader's terms — the same record the
                         // Browse health dot reads.
-                        Text(
+                        if (advancedOpen) Text(
                             app.xreader.data.extension.lastCheckedLine(
                                 health.checkedAtMillis,
                                 System.currentTimeMillis()
@@ -1730,13 +1795,13 @@ fun ExtensionDetailScreen(
                             onClick = { viewModel.runTestDrive() },
                             enabled = !state.testing && ext.enabled
                         )
-                        GhostPill(
+                        if (advancedOpen) GhostPill(
                             text = if (state.repairing) "Repairing…" else "Repair",
                             onClick = { repairConfirm = true },
                             enabled = !state.repairing
                         )
                     }
-                    Text(
+                    if (advancedOpen) Text(
                         // v1.1.0 (Fix 5): the true per-kind
                         // Repair behaviour (§6.4), one helper.
                         app.xreader.data.extension.SourceRebuildability
@@ -1748,7 +1813,7 @@ fun ExtensionDetailScreen(
                     // failing verdict becomes a compact plain-text
                     // summary on the clipboard (site, failing step,
                     // reason, app version), ready to paste anywhere.
-                    if (health != null && (
+                    if (advancedOpen && health != null && (
                             health.state ==
                                 app.xreader.data.extension.SourceHealthState.NEEDS_SETUP ||
                                 health.state ==
@@ -1828,7 +1893,7 @@ fun ExtensionDetailScreen(
                     // it stays here and rides along in Copy
                     // details.
                     val lastRepair = state.lastRepair
-                    if (lastRepair != null) {
+                    if (advancedOpen && lastRepair != null) {
                         Text(
                             "Last repair",
                             style = MaterialTheme.typography.titleSmall
@@ -1867,7 +1932,8 @@ fun ExtensionDetailScreen(
                     // by construction. This is the evidence a
                     // wall, a mirror answer or a DNS death
                     // leaves behind.
-                    state.pageShapeSummary?.let { summary ->
+                    if (advancedOpen) state.pageShapeSummary
+                        ?.let { summary ->
                         Text(
                             summary,
                             style = MaterialTheme.typography.bodySmall,
@@ -1878,6 +1944,38 @@ fun ExtensionDetailScreen(
                 }
             }
 
+            // 1.9.5: the Advanced door (both faces). The
+            // sections below — parser, bring-my-library,
+            // permissions/notifications, sign-in, cleaners,
+            // search setup — show only once it is opened;
+            // kind/fingerprint/health evidence above expand
+            // in place with it.
+            GlassCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Advanced",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "Fingerprint, repair, permissions, " +
+                                "sign-in, parser rules and more",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                    }
+                    TextButton(
+                        onClick = { advancedOpen = !advancedOpen }
+                    ) {
+                        Text(if (advancedOpen) "Hide" else "Show")
+                    }
+                }
+            }
+            if (advancedOpen) {
             // ── v1.0.4 (D14): parser rules — the escape hatch when
             // a site changes its layout. Editable for link/AI-built
             // sources (their rules live on this device); repo
@@ -2396,6 +2494,7 @@ fun ExtensionDetailScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
+            }
             // v1.1.0: 88dp bottom clearance — clears the
             // floating dock AND the phone's dead bottom strip.
             Spacer(Modifier.height(bottomContentPadding(LocalUiMetrics.current, dockVisible = false)))

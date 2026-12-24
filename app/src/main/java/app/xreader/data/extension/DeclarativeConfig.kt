@@ -627,8 +627,10 @@ data class ChapterListSpec(
      * WTR `locked`). A true value appends the 🔒 marker to
      * the row name, so the list shows the lock honestly and
      * the test-drives skip the row instead of sampling its
-     * preview stub as prose. Null = no lock field declared,
-     * exactly as before. */
+     * preview stub as prose. A "!field" value names the
+     * inverse flag (NovelDex `!is_free`): locked exactly
+     * when that field is explicitly false. Null = no lock
+     * field declared, exactly as before. */
     val jsonLockedField: String? = null
 ) {
 

@@ -1777,6 +1777,13 @@ internal fun XreaderNavHost(
             )
         }
         composable("sourceStore") {
+            // 1.9.5: same SettingsM3Theme dress as
+            // manageSources, so the store/repo screens
+            // match on both faces.
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.sources.SourceStoreScreen(
                 viewModel = sourcesViewModel,
                 packViewModel = packViewModel,
@@ -1787,6 +1794,7 @@ internal fun XreaderNavHost(
                 onOpenBuiltIn = { navController.navigate("repoBuiltIn") },
                 onAddRepo = { navController.navigate("addSource") }
             )
+            }
         }
         // v1.3.2 (scope E): one repository's own screen — its
         // full source list, searchable, novels-led.
@@ -1802,6 +1810,13 @@ internal fun XreaderNavHost(
             val repoState by sourcesViewModel.state
                 .collectAsStateWithLifecycle()
             val repo = repoState.repos.firstOrNull { it.id == repoId }
+            // 1.9.5: same SettingsM3Theme dress as
+            // manageSources, so the store/repo screens
+            // match on both faces.
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.sources.RepoSourcesScreen(
                 viewModel = sourcesViewModel,
                 repo = repo,
@@ -1810,8 +1825,16 @@ internal fun XreaderNavHost(
                     navController.navigate("extensions/$extId")
                 }
             )
+            }
         }
         composable("repoBuiltIn") {
+            // 1.9.5: same SettingsM3Theme dress as
+            // manageSources, so the store/repo screens
+            // match on both faces.
+            SettingsM3Theme(
+                design = LocalDesignState.current,
+                reduceMotion = effectiveReduceMotion
+            ) {
             app.xreader.ui.sources.RepoSourcesScreen(
                 viewModel = sourcesViewModel,
                 repo = null,
@@ -1821,6 +1844,7 @@ internal fun XreaderNavHost(
                 },
                 builtIn = true
             )
+            }
         }
         composable("opdsServers") {
             BrowseScreen(

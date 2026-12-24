@@ -362,7 +362,7 @@ fun SourceStoreScreen(
                 FilterChip(
                     selected = language == null,
                     onClick = { language = null },
-                    label = { Text("All") }
+                    label = { Text("All languages") }
                 )
                 languages.forEach { code ->
                     FilterChip(
@@ -1233,7 +1233,7 @@ private fun searchMatches(entry: StoreEntry, query: String): Boolean {
 /** "en" → "English", "hi" → "Hindi"; anything else reads
  * through the platform locale names, falling back to the
  * code itself — never a blank chip. */
-private fun languageDisplayName(code: String): String {
+internal fun languageDisplayName(code: String): String {
     val clean = code.trim().lowercase()
     if (clean == "all") return "All languages"
     val display = Locale.forLanguageTag(clean)
@@ -1289,7 +1289,7 @@ private fun BoxPad(content: @Composable () -> Unit) {
  * that belongs to its state, and — where a door exists —
  * Cancel or Uninstall under it. */
 @Composable
-private fun StoreRow(
+internal fun StoreRow(
     entry: StoreEntry,
     busy: Boolean,
     onAction: () -> Unit,
@@ -1405,8 +1405,17 @@ private fun StoreRow(
             // else Uninstall an installed source. Visible
             // words, never a hidden tap on "Installed".
             if (onCancel != null) {
-                TextButton(onClick = onCancel) {
-                    Text("Cancel")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (busy) {
+                        androidx.compose.material3
+                            .CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                    }
+                    TextButton(onClick = onCancel) {
+                        Text("Cancel")
+                    }
                 }
             } else if (onUninstall != null) {
                 TextButton(

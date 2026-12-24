@@ -2747,8 +2747,15 @@ class DeclarativeSource(
         spec: ChapterListSpec
     ): String {
         val field = spec.jsonLockedField ?: return ""
-        val locked = (EmbeddedJson.resolve(record, field)
-            as? JsonPrimitive)?.booleanOrNull == true
+        // 1.9.5: a "!field" declaration names the INVERSE
+        // flag (NovelDex records carry is_free, not a
+        // locked flag): locked exactly when the field is
+        // explicitly false — a missing field never locks.
+        val inverse = field.startsWith("!")
+        val value = (EmbeddedJson.resolve(
+            record, field.removePrefix("!")
+        ) as? JsonPrimitive)?.booleanOrNull
+        val locked = if (inverse) value == false else value == true
         return if (locked) " 🔒" else ""
     }
 
