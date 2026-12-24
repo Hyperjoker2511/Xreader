@@ -548,7 +548,7 @@ tasks.withType<Test>().configureEach {
 val copySourcePackApk = tasks.register<Copy>(
     "copySourcePackApk"
 ) {
-    dependsOn(":sourcepack:assembleRelease")
+    dependsOn(":sourcepack:assembleRelease", "packageRelease")
     from(
         project(":sourcepack").layout.buildDirectory
             .dir("outputs/apk/release")
