@@ -559,7 +559,9 @@ val copySourcePackApk = tasks.register<Copy>(
     into(layout.buildDirectory.dir("outputs/apk/release"))
 }
 tasks.configureEach {
-    if (name == "assembleRelease") {
-        finalizedBy(copySourcePackApk)
+    if (name == "assembleRelease" ||
+        name == "createReleaseApkListingFileRedirect"
+    ) {
+        dependsOn(copySourcePackApk)
     }
 }
