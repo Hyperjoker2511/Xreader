@@ -62,8 +62,9 @@ class ProviderPackTest {
         ) { FakeJsRuntime() }
         manager = ProviderPackManager(
             repoDao, extDao, store, transport, service,
-            FileProviderPackStateStore(store)
-        ) { now }
+            FileProviderPackStateStore(store),
+            nowMs = { now }
+        )
     }
 
     // ── codec ────────────────────────────────────────────────
@@ -262,8 +263,9 @@ class ProviderPackTest {
             val restarted = ProviderPackManager(
                 repoDao, extDao, store,
                 FakeTransport { AppResult.Ok(FakeTransport.response(404, "")) },
-                service, FileProviderPackStateStore(store)
-            ) { now }
+                service, FileProviderPackStateStore(store),
+                nowMs = { now }
+            )
             val info = restarted.info()
             assertNotNull(info)
             assertEquals(1, info!!.version)
