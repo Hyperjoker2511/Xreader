@@ -235,6 +235,9 @@ object NovelightSite {
             // v1.0.6.2 (F2): the lane's catalogue/search URLs now
             // carry {page} — page 1 is what the engine asks for.
             "$BASE/catalog/?page=1" to CATALOGUE_PAGE,
+            // 1.9.8 pin refresh: 1.9.4 ordering routes.
+            "$BASE/catalog/?ordering=popularity&page=1" to CATALOGUE_PAGE,
+            "$BASE/catalog/?ordering=-time_updated&page=1" to CATALOGUE_PAGE,
             "$BASE/catalog/?search=Talents" to SEARCH_PAGE,
             "$BASE/catalog/?search=Talents&page=1" to SEARCH_PAGE,
             // A nonsense word finds NOTHING on the real site.

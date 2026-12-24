@@ -237,7 +237,7 @@ class V153Ws3ConfigInstallTest {
         assertTrue(config.needsRendering)
         assertEquals("div#app[data-page]", config.renderWaitSelector)
         val popular = config.popular!!
-        assertEquals("https://supernovanovels.com/series", popular.url)
+        assertEquals("https://supernovanovels.com/series?page={page}", popular.url)
         assertEquals("props.seriesList.data", popular.jsonPath)
         assertEquals("title", popular.title)
         assertEquals("slug", popular.link)

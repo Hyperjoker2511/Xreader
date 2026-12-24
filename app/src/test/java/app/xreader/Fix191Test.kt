@@ -104,7 +104,7 @@ class Fix191Test {
         // 1.9.4: Latest is the home page's newest sections
         // (the API has no date field) — no longer absent.
         assertEquals(
-            "https://woopread.com/", config.latest?.url
+            "https://woopread.com/updates?page={page}", config.latest?.url
         )
     }
 

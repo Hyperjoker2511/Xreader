@@ -81,11 +81,15 @@ class Fix192Test {
 
     @Test
     fun `honest single tabs and ranovel retired`() {
-        // 1.9.4: no proven Popular signal — Latest only.
-        for (id in listOf("chikari", "mtlnovel", "faqwiki", "readhive")) {
-            assertNull("$id popular", config(id).popular)
+        // 1.9.8 pin refresh: Chikari/MTL/ReadHive gained
+        // real Popular routes in 1.9.5-1.9.7; FaqWiki has
+        // no book Popular on site — Latest only honest.
+        for (id in listOf("chikari", "mtlnovel", "readhive")) {
+            assertTrue("$id popular", config(id).popular != null)
             assertTrue("$id latest", config(id).latest != null)
         }
+        assertNull("faqwiki popular", config("faqwiki").popular)
+        assertTrue("faqwiki latest", config("faqwiki").latest != null)
         assertTrue(
             BundledDefaults.configs().none { it.id == "bundled-ranovel" }
         )
@@ -101,7 +105,7 @@ class Fix192Test {
         assertTrue(c.popular!!.url.contains("limit=100"))
         assertEquals("views", c.popular!!.jsonSortField)
         // 1.9.4 candidate Latest: home newest sections.
-        assertTrue(c.latest!!.url == "https://woopread.com/")
+        assertTrue(c.latest!!.url == "https://woopread.com/updates?page={page}")
     }
 
     @Test
@@ -168,8 +172,8 @@ class Fix192Test {
                 .any { it.pattern.contains("110x150") }
         )
         assertTrue(
-            config("scribblehub").coverUrlRewrites
-                .any { it.pattern.contains("mid_") }
+            config("scribblehub").coverDenyPatterns
+                .contains("noimagefound")
         )
         assertTrue(
             config("wuxiaclick").coverUrlRewrites

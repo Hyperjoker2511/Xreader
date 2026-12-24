@@ -52,7 +52,7 @@ class V154EnvelopeToleranceTest {
     private companion object {
         const val PACKAGE_ID = "bundled.bundled-brightnovel"
         const val SOURCE_ID = "bundled-brightnovel"
-        const val SERIES_URL = "https://supernovanovels.com/series"
+        const val SERIES_URL = "https://supernovanovels.com/series?page=1"
     }
 
     private fun resourceText(name: String): String =
