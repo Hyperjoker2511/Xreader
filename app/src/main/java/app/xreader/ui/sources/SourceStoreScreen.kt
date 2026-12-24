@@ -412,7 +412,7 @@ fun SourceStoreScreen(
                     if (packViewModel != null && query.isBlank()) {
                         item(key = "store-pack") {
                             BoxPad {
-                                ProviderPackCardM3(packViewModel)
+                                SourcePacksCardM3(packViewModel)
                             }
                         }
                     }

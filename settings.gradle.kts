@@ -19,3 +19,4 @@ rootProject.name = "Xreader"
 include(":app")
 include(":extension-api")
 include(":mihon-api")
+include(":sourcepack")

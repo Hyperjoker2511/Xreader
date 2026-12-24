@@ -1634,6 +1634,7 @@ internal fun XreaderNavHost(
             SourcesScreen(
                 viewModel = sourcesViewModel,
                 searchViewModel = globalSearchViewModel,
+                packViewModel = packViewModel,
                 onOpenSource = { extId, sourceId ->
                     navigateContent("source/$extId/${android.net.Uri.encode(sourceId)}")
                 },

@@ -204,6 +204,20 @@ class ExtensionStore(private val filesDir: File) {
             ?.map { it.name.removeSuffix(".json") }
             ?: emptyList()
 
+    /** 1.9.6: forget one pack's persisted state (pack
+     * uninstall). Absent file = already forgotten. */
+    fun deletePackState(packId: String) {
+        packStateFile(packId).delete()
+    }
+
+    /** 1.9.6: drop a stored source-pack overlay document
+     * (pack uninstall restores the inbuilt definition and
+     * the overlay file must go with it, or the launch
+     * re-apply pass would resurrect the pack's rules). */
+    fun deleteSourcePackFile(configId: String) {
+        sourcePackFile(configId).delete()
+    }
+
     /** Patch A (code 131): one downloaded SOURCE PACK's
      * stored document — the validated [DeclarativeConfig]
      * JSON for the bundled source whose config id is

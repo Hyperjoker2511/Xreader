@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Source pack: no code, no permissions, no components.
+     Xreader reads assets/xreader-pack.json after verifying
+     this APK is signed with the app's own key. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:label="Xreader Source Pack"
+        android:hasCode="false" />
+</manifest>

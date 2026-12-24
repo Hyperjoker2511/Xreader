@@ -1430,6 +1430,50 @@ class RepoManager(
         )
     }
 
+    /** 1.9.6: restore one inbuilt source's SHIPPED
+     * definition — the pack-uninstall fallback. Same write
+     * shape as the epoch REPLACE branch: definition file,
+     * re-derived permissions, row bookkeeping, epoch
+     * re-stamped. Enabled state, library books, history
+     * and downloaded chapters are untouched. False when
+     * the configId names no shipped source or its row is
+     * absent (nothing to restore). */
+    suspend fun restoreBundledDefinition(
+        configId: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        val bundled = BundledDefaults.configs()
+            .firstOrNull { it.id == "bundled-$configId" }
+            ?: return@withContext false
+        val packageId = "bundled.${bundled.id}"
+        val existing = extensionDao.getByPackageId(packageId)
+            ?: return@withContext false
+        store.writeText(
+            store.definitionFile(packageId),
+            DeclarativeFingerprints.encode(listOf(bundled))
+        )
+        val permissions = bundledPermissions(bundled)
+        extensionDao.update(
+            existing.copy(
+                displayName = bundled.name,
+                versionCode = existing.versionCode + 1,
+                sha256 = DeclarativeFingerprints.of(
+                    listOf(bundled)
+                ),
+                sourceIds = bundled.id,
+                permissionsJson = permissions.encode(),
+                updatedAt = nowMs()
+            )
+        )
+        stampBundledEpoch(packageId)
+        service.invalidate(existing.id)
+        DiagnosticLog.record(
+            "source-pack",
+            "inbuilt definition restored for $configId",
+            configId
+        )
+        true
+    }
+
     // ── Patch A (code 131): source-pack overlay ─────────────
     //
     // The application seam for downloaded source packs (see

@@ -60,8 +60,8 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 149
-        versionName = "1.9.5"
+        versionCode = 150
+        versionName = "1.9.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -538,5 +538,28 @@ tasks.withType<Test>().configureEach {
             showStandardStreams = true
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
+    }
+}
+
+// 1.9.6: build the signed source-pack APK beside the app
+// and copy it into the app release outputs, so the one CI
+// artifact carries both files the owner needs (proof APK +
+// source pack). The workflow itself is unchanged.
+val copySourcePackApk = tasks.register<Copy>(
+    "copySourcePackApk"
+) {
+    dependsOn(":sourcepack:assembleRelease")
+    from(
+        project(":sourcepack").layout.buildDirectory
+            .dir("outputs/apk/release")
+    ) {
+        include("*.apk")
+        rename { "Xreader-SourcePack-v1.apk" }
+    }
+    into(layout.buildDirectory.dir("outputs/apk/release"))
+}
+tasks.configureEach {
+    if (name == "assembleRelease") {
+        finalizedBy(copySourcePackApk)
     }
 }

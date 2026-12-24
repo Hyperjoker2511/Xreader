@@ -125,6 +125,9 @@ import app.xreader.ui.theme.effectiveBottomPadding
 @Composable
 fun SourcesScreen(
     viewModel: SourcesViewModel,
+    /** 1.9.6: source packs — the Explore-top install door
+     * (both faces share one picker and one message line). */
+    packViewModel: ProviderPackViewModel? = null,
     /** v1.3.2 (scope D): the all-sources search lives HERE now,
      * Mihon-style — the field at the top of Explore searches
      * every source with results streaming in per source. */
@@ -336,6 +339,35 @@ fun SourcesScreen(
     // sources in the design's grid (built-in, repo and
     // link-added — K10), real health words on the cards, and
     // the add/store/manage doors as door rows at the foot.
+    // 1.9.6: one storage picker for both faces, above the
+    // Editorial branch so neither face owns the road.
+    val packContext =
+        androidx.compose.ui.platform.LocalContext.current
+    val packPicker = androidx.activity.compose
+        .rememberLauncherForActivityResult(
+            androidx.activity.result.contract
+                .ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                packViewModel?.installFromStorage(packContext) {
+                    runCatching {
+                        packContext.contentResolver
+                            .openInputStream(uri)
+                    }.getOrNull()
+                }
+            }
+        }
+    val installSourcePack: () -> Unit = {
+        packPicker.launch(
+            arrayOf(
+                "application/vnd.android.package-archive",
+                "application/octet-stream",
+                "*/*"
+            )
+        )
+    }
+    val packState = packViewModel?.state
+        ?.collectAsStateWithLifecycle()?.value
     if (isEditorialExplore) {
         EditorialExploreContent(
             state = state,
@@ -359,7 +391,10 @@ fun SourcesScreen(
             onAddFromLink = onAddFromLink,
             onOpenStore = onOpenStore,
             onOpenManageSources = onOpenManageSources,
-            onOpenMangaSources = onOpenMangaSources
+            onOpenMangaSources = onOpenMangaSources,
+            onInstallSourcePack = installSourcePack,
+            packMessage = packState?.message,
+            packBusy = packState?.busy == true
         )
         return
     }
@@ -538,6 +573,28 @@ fun SourcesScreen(
                         onClick = onOpenManageSources,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.height(8.dp))
+                    // 1.9.6: source pack from storage, visible
+                    // at the top — never buried in a menu.
+                    app.xreader.ui.common.GhostPill(
+                        text = if (packState?.busy == true) {
+                            "Installing source pack…"
+                        } else {
+                            "Install source pack"
+                        },
+                        onClick = installSourcePack,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    packState?.message?.let { message ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            message,
+                            style = MaterialTheme.typography
+                                .bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .primary
+                        )
+                    }
                 }
             }
             // ── Manga sources: the shelf's own door (v1.5.39,

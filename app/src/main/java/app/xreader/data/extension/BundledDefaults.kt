@@ -170,7 +170,17 @@ object BundledDefaults {
      * only); AsiaNovel/NovelFire keep their 1.9.4 render
      * candidates as-is.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 12
+    /**
+     * 1.9.6: epoch 13 — NovelDex, Cyrisia and Bunkobon
+     * leave the inbuilt set (retired below; they return
+     * only through a source pack). No working source's
+     * definition changes in this epoch: the broken seven
+     * (Chikari, Empire Novel, FaqWiki, MTL Novel,
+     * NovelFire, BrightNovel, AsiaNovel) are fixed by the
+     * first source pack overriding them in place, not by
+     * touching inbuilt definitions.
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 13
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the
@@ -193,7 +203,14 @@ object BundledDefaults {
         "bundled.bundled-mtl-novel",
         // 1.9.4: Ranovel removed on owner's word; books
         // stay in Library/History (see retirement pass).
-        "bundled.bundled-ranovel"
+        "bundled.bundled-ranovel",
+        // 1.9.6: the three 1.9.5 candidates leave inbuilt
+        // (owner: new sources come as a source pack).
+        // Books stay; the pack re-adds them under the same
+        // source ids as pack rows.
+        "bundled.bundled-noveldex",
+        "bundled.bundled-cyrisia",
+        "bundled.bundled-bunkobon"
     )
 
     /** The instantiated configs (maintainer verification is

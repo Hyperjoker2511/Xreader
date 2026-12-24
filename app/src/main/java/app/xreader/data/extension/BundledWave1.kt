@@ -350,17 +350,13 @@ object BundledWave1 {
         BundledDefaults.Spec("empirenovel", "Empire Novel") { id, name ->
             BundledSingles.empireNovel(id, name)
         },
-        // 1.9.5: three NEW candidate sources, owner-added
-        // — candidate-labelled in BundledSingles; phone
-        // proof decides whether each stays.
-        BundledDefaults.Spec("noveldex", "NovelDex") { id, name ->
-            BundledSingles.novelDex(id, name)
-        },
-        BundledDefaults.Spec("cyrisia", "Cyrisia") { id, name ->
-            BundledSingles.cyrisia(id, name)
-        },
-        BundledDefaults.Spec("bunkobon", "Bunkobon") { id, name ->
-            BundledSingles.bunkobon(id, name)
-        }
+        // 1.9.6: NovelDex, Cyrisia and Bunkobon are NOT
+        // inbuilt any more (owner direction: new sources
+        // arrive as a source pack, inbuilt changes very
+        // slowly). Their stored rows retire via
+        // BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS;
+        // library books stay, and the first source pack
+        // brings them back as pack sources keeping their
+        // ids. Empire Novel is the last inbuilt spec.
     )
 }

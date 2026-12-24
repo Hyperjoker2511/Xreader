@@ -81,12 +81,24 @@ object ProviderPackCodec {
     const val FORMAT_TAG = "xreader-provider-pack"
     const val FORMAT_VERSION = 1
 
+    /** 1.9.6: format v2 — a storage pack (signed APK) may
+     * also carry `bundled-<site>` ids: when that id names a
+     * shipped inbuilt source the pack OVERRIDES it in place
+     * (same row, same sourceId, library untouched); when it
+     * names no shipped source (NovelDex/Cyrisia/Bunkobon,
+     * removed from inbuilt in 1.9.6) it materialises as a
+     * pack row keeping the id, so books already added keep
+     * resolving. v1 documents stay pack-namespace only. */
+    const val FORMAT_VERSION_STORAGE = 2
+
     /** The namespace every pack-managed source id lives in. */
     const val SOURCE_ID_PREFIX = "pack-"
 
     private val json = Json { ignoreUnknownKeys = true }
     private val packIdPattern = Regex("^[a-z0-9][a-z0-9-]*$")
     private val sourceIdPattern = Regex("^pack-[a-z0-9][a-z0-9-]*$")
+    private val storageSourceIdPattern =
+        Regex("^(pack|bundled)-[a-z0-9][a-z0-9-]*$")
 
     /**
      * Parse + validate a pack document. ANY problem — bad
@@ -135,7 +147,9 @@ object ProviderPackCodec {
         if (pack.format != FORMAT_TAG) {
             return reject("that file isn't an Xreader provider pack")
         }
-        if (pack.formatVersion != FORMAT_VERSION) {
+        if (pack.formatVersion != FORMAT_VERSION &&
+            pack.formatVersion != FORMAT_VERSION_STORAGE
+        ) {
             return reject("that pack needs a newer Xreader")
         }
         if (!packIdPattern.matches(pack.id)) {
@@ -150,8 +164,15 @@ object ProviderPackCodec {
         if (!dateOk) return reject("that pack's date is misshapen")
 
         val seen = mutableSetOf<String>()
+        val idPattern = if (
+            pack.formatVersion == FORMAT_VERSION_STORAGE
+        ) {
+            storageSourceIdPattern
+        } else {
+            sourceIdPattern
+        }
         for (source in pack.sources) {
-            if (!sourceIdPattern.matches(source.id)) {
+            if (!idPattern.matches(source.id)) {
                 return reject(
                     "a source in that pack sits outside the pack namespace"
                 )
@@ -183,8 +204,11 @@ object ProviderPackCodec {
                         "books as Popular and Latest"
                 )
             }
+            // Chapter name may be blank (Empire Novel's
+            // inbuilt recipe: the engine derives the name
+            // from the chapter link) — list/link/content
+            // are the load-bearing selectors.
             if (config.details.chapters.list.isBlank() ||
-                config.details.chapters.name.isBlank() ||
                 config.details.chapters.link.isBlank() ||
                 config.chapter.content.isBlank()
             ) {
@@ -212,7 +236,10 @@ data class StoredPackState(
     val previousRaw: String? = null,
     val previousVersion: Int = 0,
     val lastCheckAtMs: Long = 0L,
-    val lastOutcome: String = ""
+    val lastOutcome: String = "",
+    /** 1.9.6: "repo" (the quiet channel) or "storage"
+     * (a signed pack APK the user picked from storage). */
+    val origin: String = "repo"
 )
 
 /** The store seam pack state persists through — file-backed
@@ -222,6 +249,13 @@ interface ProviderPackStateStore {
     fun load(packId: String): StoredPackState
     fun save(state: StoredPackState)
     fun knownPackIds(): List<String>
+
+    /** 1.9.6: forget a pack entirely (uninstall). Default
+     * keeps older fakes compiling: an empty state reads as
+     * "no pack" everywhere [ProviderPackManager.info] looks. */
+    fun delete(packId: String) {
+        save(StoredPackState(packId = packId))
+    }
 }
 
 class FileProviderPackStateStore(
@@ -247,16 +281,24 @@ class FileProviderPackStateStore(
     }
 
     override fun knownPackIds(): List<String> = store.packIdsOnDisk()
+
+    override fun delete(packId: String) {
+        store.deletePackState(packId)
+    }
 }
 
-/** What one apply did, in source ids. */
+/** What one apply did, in source ids. [skipped] names
+ * inbuilt sources the pack meant to override but did not:
+ * the stored definition was the user's own change, which
+ * a pack never overwrites (the overlay seam's rule). */
 data class PackApplyReport(
     val packId: String,
     val version: Int,
     val date: String,
     val added: List<String>,
     val updated: List<String>,
-    val removed: List<String>
+    val removed: List<String>,
+    val skipped: List<String> = emptyList()
 )
 
 /** The pack channel's user-facing state (the pack row). */
@@ -266,7 +308,11 @@ data class PackInfo(
     val date: String,
     val sourceIds: List<String>,
     val canRollback: Boolean,
-    val previousVersion: Int
+    val previousVersion: Int,
+    /** 1.9.6: display names of the applied sources, in
+     * pack order — the details list reads these, not ids. */
+    val sourceNames: List<String> = emptyList(),
+    val origin: String = "repo"
 )
 
 sealed interface PackCheckOutcome {
@@ -292,34 +338,81 @@ class ProviderPackManager(
     private val transport: HttpTransport,
     private val service: ExtensionService,
     private val stateStore: ProviderPackStateStore,
-    private val nowMs: () -> Long = { System.currentTimeMillis() }
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    /** 1.9.6: the inbuilt-override seam — wired to
+     * RepoManager.applySourcePackOverlay in production
+     * (the same overlay the quiet source-pack channel
+     * uses: shipped-or-previous-pack definitions move, a
+     * user-changed definition never does). The config
+     * speaks in configIds ("brightnovel"), exactly as the
+     * overlay expects. Null in tests that don't exercise
+     * overrides; an override pack then refuses plainly. */
+    private val applyBundledOverlay: (suspend (
+        pack: DeclarativeConfig,
+        previousPack: DeclarativeConfig?
+    ) -> Boolean)? = null,
+    /** 1.9.6: restore one inbuilt source's shipped
+     * definition (pack uninstall / dropped override) —
+     * wired to RepoManager.restoreBundledDefinition. */
+    private val restoreBundled: (suspend (
+        configId: String
+    ) -> Boolean)? = null
 ) {
 
-    /** The pack channel's live state, for the pack row. */
-    fun info(): PackInfo? {
-        val state = stateStore.load(PACK_ID)
-        if (state.activeRaw == null) return null
+    /** One pack's live state, for its pack row. */
+    fun info(packId: String = PACK_ID): PackInfo? {
+        val state = stateStore.load(packId)
+        val raw = state.activeRaw ?: return null
+        val names = when (val parsed = ProviderPackCodec.parse(raw)) {
+            is AppResult.Ok -> parsed.value.sources
+                .filter { it.id in state.activeSourceIds }
+                .map { it.name }
+            is AppResult.Err -> emptyList()
+        }
         return PackInfo(
             packId = state.packId,
             version = state.activeVersion,
             date = state.activeDate,
             sourceIds = state.activeSourceIds,
             canRollback = state.previousRaw != null,
-            previousVersion = state.previousVersion
+            previousVersion = state.previousVersion,
+            sourceNames = names,
+            origin = state.origin
         )
     }
 
+    /** 1.9.6: every installed pack, repo channel first —
+     * the installed-packs list reads this. */
+    fun infos(): List<PackInfo> =
+        stateStore.knownPackIds()
+            .sortedWith(compareBy({ it != PACK_ID }, { it }))
+            .mapNotNull { info(it) }
+
     /** The plain-words badge a pack-managed source carries:
-     * "Updated by pack · <date>". Null for any source the
-     * active pack doesn't manage. */
+     * "Updated by pack · <date>". Null for any source no
+     * active pack manages. */
     fun badgeFor(sourceId: String): String? {
-        if (!sourceId.startsWith(ProviderPackCodec.SOURCE_ID_PREFIX)) {
-            return null
+        for (packId in stateStore.knownPackIds()) {
+            val state = stateStore.load(packId)
+            if (state.activeRaw == null) continue
+            if (sourceId in state.activeSourceIds) {
+                return "Updated by pack · ${state.activeDate}"
+            }
         }
-        val state = stateStore.load(PACK_ID)
-        if (state.activeRaw == null) return null
-        if (sourceId !in state.activeSourceIds) return null
-        return "Updated by pack · ${state.activeDate}"
+        return null
+    }
+
+    /** 1.9.6: does this pack source override a shipped
+     * inbuilt source? The id is `bundled-<configId>` and
+     * the configId names a bundled spec. A `bundled-` id
+     * naming no shipped spec is a pack row that keeps the
+     * id (books added under it keep resolving). */
+    private fun overrideConfigId(sourceId: String): String? {
+        if (!sourceId.startsWith("bundled-")) return null
+        val configId = sourceId.removePrefix("bundled-")
+        return configId.takeIf { id ->
+            BundledDefaults.SPECS.any { it.configId == id }
+        }
     }
 
     /**
@@ -352,7 +445,14 @@ class ProviderPackManager(
             }
             is AppResult.Ok -> parsed.value
         }
-        if (pack.id != PACK_ID) {
+        // The repo channel is unsigned HTTPS: it may only
+        // ever carry v1 pack-namespace documents. Inbuilt
+        // overrides (v2) arrive only in a signed storage
+        // pack APK.
+        if (pack.id != PACK_ID ||
+            pack.formatVersion !=
+            ProviderPackCodec.FORMAT_VERSION
+        ) {
             recordCheck(state, now, "failed")
             return PackCheckOutcome.Failed(
                 AppError.ParseFailed(
@@ -394,6 +494,126 @@ class ProviderPackManager(
         return applyInternal(pack, rawJson, state.activeRaw)
     }
 
+    /** 1.9.6: install a pack document the user picked from
+     * storage (already signature-verified by the APK road —
+     * see StoragePackApk). Same validation and apply as the
+     * repo channel; the version must move forward, so
+     * re-picking the same or an older pack answers plainly
+     * instead of silently re-applying. */
+    suspend fun installStoragePack(
+        rawJson: String
+    ): AppResult<PackApplyReport> {
+        val pack = when (val parsed = ProviderPackCodec.parse(rawJson)) {
+            is AppResult.Err -> return parsed
+            is AppResult.Ok -> parsed.value
+        }
+        if (pack.id == PACK_ID ||
+            pack.formatVersion !=
+            ProviderPackCodec.FORMAT_VERSION_STORAGE
+        ) {
+            return AppResult.Err(
+                AppError.ParseFailed(
+                    "provider pack",
+                    "that file isn't an Xreader source pack"
+                )
+            )
+        }
+        val state = stateStore.load(pack.id)
+        // Same version may re-apply only when the last
+        // apply skipped a source (user-changed definition
+        // since reset) — applied ids fewer than pack ids.
+        val retrySkipped = state.activeRaw != null &&
+            pack.version == state.activeVersion &&
+            state.activeSourceIds.size < pack.sources.size
+        if (state.activeRaw != null &&
+            pack.version <= state.activeVersion &&
+            !retrySkipped
+        ) {
+            return AppResult.Err(
+                AppError.ParseFailed(
+                    "provider pack",
+                    if (pack.version == state.activeVersion) {
+                        "that source pack is already installed"
+                    } else {
+                        "that source pack is older than the " +
+                            "installed one"
+                    }
+                )
+            )
+        }
+        return applyInternal(
+            pack, rawJson, state.activeRaw, origin = "storage"
+        )
+    }
+
+    /** 1.9.6: uninstall one pack whole. Pack rows it added
+     * are removed; inbuilt sources it overrode return to
+     * their shipped inbuilt definition; library books,
+     * history and downloaded chapters are never touched.
+     * The pack state is forgotten, so the same pack can be
+     * installed again later. */
+    suspend fun uninstallPack(
+        packId: String
+    ): AppResult<PackApplyReport> {
+        val state = stateStore.load(packId)
+        val raw = state.activeRaw ?: return AppResult.Err(
+            AppError.ParseFailed(
+                "provider pack", "that source pack isn't installed"
+            )
+        )
+        val removed = mutableListOf<String>()
+        val repo = packRepoOrNull()
+        val activeSources = when (
+            val parsed = ProviderPackCodec.parse(raw)
+        ) {
+            is AppResult.Ok -> parsed.value.sources
+                .associateBy { it.id }
+            is AppResult.Err -> emptyMap()
+        }
+        // Overrides first: if a restore genuinely fails,
+        // pack state stays so uninstall can be retried.
+        for (sourceId in state.activeSourceIds) {
+            if (overrideConfigId(sourceId) == null) continue
+            val source = activeSources[sourceId]
+            val restored = source?.let {
+                restoreOverride(it)
+            } ?: false
+            if (!restored) {
+                return AppResult.Err(
+                    AppError.ParseFailed(
+                        "provider pack",
+                        "that source pack couldn't be " +
+                            "removed — your sources keep " +
+                            "working as they are"
+                    )
+                )
+            }
+            removed += sourceId
+        }
+        for (sourceId in state.activeSourceIds) {
+            if (overrideConfigId(sourceId) != null) continue
+            val packageId = packageIdFor(sourceId)
+            val row = extensionDao.getByPackageId(packageId)
+                ?: continue
+            if (repo == null || row.repoId != repo.id) continue
+            extensionDao.delete(row)
+            store.deletePackage(packageId)
+            service.invalidate(row.id)
+            removed += sourceId
+        }
+        stateStore.delete(packId)
+        return AppResult.Ok(
+            PackApplyReport(
+                packId = packId,
+                version = state.activeVersion,
+                date = state.activeDate,
+                added = emptyList(),
+                updated = emptyList(),
+                removed = removed
+            )
+        )
+    }
+
     /**
      * One-tap rollback: the stored previous pack becomes
      * active again — its sources re-materialised exactly,
@@ -401,8 +621,10 @@ class ProviderPackManager(
      * dropped restored. The pack rolled away from becomes
      * the new previous (rollback is itself reversible).
      */
-    suspend fun rollback(): AppResult<PackApplyReport> {
-        val state = stateStore.load(PACK_ID)
+    suspend fun rollback(
+        packId: String = PACK_ID
+    ): AppResult<PackApplyReport> {
+        val state = stateStore.load(packId)
         val previousRaw = state.previousRaw ?: return AppResult.Err(
             AppError.ParseFailed(
                 "provider pack", "there's no earlier pack to go back to"
@@ -415,6 +637,58 @@ class ProviderPackManager(
         return applyInternal(previous, previousRaw, state.activeRaw)
     }
 
+
+    /** 1.9.6: undo one inbuilt override safely. Restores
+     * the shipped definition ONLY when the stored
+     * definition is still the pack's (or already shipped);
+     * a definition the user changed after the pack stands
+     * untouched. The overlay document is deleted either
+     * way so the launch re-apply cannot resurrect it.
+     * False = restore genuinely failed; caller keeps pack
+     * state so uninstall can be retried. */
+    private suspend fun restoreOverride(
+        source: PackSource
+    ): Boolean {
+        val configId = overrideConfigId(source.id)
+            ?: return true
+        val packageId = "bundled.${source.id}"
+        val storedText = store.readText(
+            store.definitionFile(packageId)
+        )
+        val storedFingerprint = storedText?.let { text ->
+            runCatching {
+                DeclarativeFingerprints.of(
+                    DeclarativeFingerprints.decode(text)
+                )
+            }.getOrNull()
+        }
+        val shipped = BundledDefaults.configs()
+            .firstOrNull { it.id == source.id }
+        val shippedFingerprint = shipped?.let {
+            DeclarativeFingerprints.of(listOf(it))
+        }
+        val bundledName = BundledDefaults.SPECS
+            .firstOrNull { it.configId == configId }?.name
+            ?: source.name
+        val packFingerprint = DeclarativeFingerprints.of(
+            listOf(
+                source.config.copy(
+                    name = bundledName,
+                    maintainerVerified = true
+                )
+            )
+        )
+        val restored = when {
+            storedFingerprint == null -> false
+            storedFingerprint == shippedFingerprint -> true
+            storedFingerprint == packFingerprint ->
+                restoreBundled?.invoke(configId) ?: false
+            else -> true // user's own change stands
+        }
+        if (restored) store.deleteSourcePackFile(configId)
+        return restored
+    }
+
     private fun recordCheck(state: StoredPackState, atMs: Long, outcome: String) {
         stateStore.save(state.copy(lastCheckAtMs = atMs, lastOutcome = outcome))
     }
@@ -422,12 +696,40 @@ class ProviderPackManager(
     private suspend fun applyInternal(
         pack: ProviderPack,
         rawJson: String,
-        previousRaw: String?
+        previousRaw: String?,
+        origin: String? = null
     ): AppResult<PackApplyReport> {
         // ── Pre-flight: EVERY refusal happens before a single
         // write, so a rejected pack changes nothing. ─────────
         val existingRepo = packRepoOrNull()
         for (source in pack.sources) {
+            if (overrideConfigId(source.id) != null) {
+                // 1.9.6 inbuilt override: the bundled row must
+                // exist (the startup bundled pass creates it)
+                // and the overlay seam must be wired.
+                if (applyBundledOverlay == null) {
+                    return AppResult.Err(
+                        AppError.ParseFailed(
+                            "provider pack",
+                            "this pack updates an inbuilt source " +
+                                "and needs a newer Xreader"
+                        )
+                    )
+                }
+                val bundledRow = extensionDao.getByPackageId(
+                    "bundled.${source.id}"
+                )
+                if (bundledRow == null) {
+                    return AppResult.Err(
+                        AppError.ParseFailed(
+                            "provider pack",
+                            "${source.name} isn't installed as an " +
+                                "inbuilt source on this phone"
+                        )
+                    )
+                }
+                continue
+            }
             val row = extensionDao.getByPackageId(packageIdFor(source.id))
             if (row != null &&
                 (existingRepo == null || row.repoId != existingRepo.id)
@@ -436,6 +738,33 @@ class ProviderPackManager(
                     AppError.ParseFailed(
                         "provider pack",
                         "one of that pack's sources is already yours another way"
+                    )
+                )
+            }
+        }
+        // A source id another row already declares (link-
+        // added, learned, repo-installed) would duplicate
+        // in Explore — refuse plainly. The pack's own row
+        // and the bundled row it overrides are the only
+        // allowed holders.
+        val allRows = extensionDao.allNow()
+        for (source in pack.sources) {
+            val allowed = setOf(
+                packageIdFor(source.id), "bundled.${source.id}"
+            )
+            val clashRow = allRows.firstOrNull { row ->
+                row.packageId !in allowed &&
+                    row.sourceIds.split(",")
+                        .map { it.trim() }
+                        .contains(source.id)
+            }
+            if (clashRow != null) {
+                return AppResult.Err(
+                    AppError.ParseFailed(
+                        "provider pack",
+                        "${source.name} is already in your " +
+                            "sources another way — remove " +
+                            "that one first"
                     )
                 )
             }
@@ -463,10 +792,77 @@ class ProviderPackManager(
         val added = mutableListOf<String>()
         val updated = mutableListOf<String>()
         val removed = mutableListOf<String>()
+        val skipped = mutableListOf<String>()
+        val appliedIds = mutableListOf<String>()
 
         for (source in pack.sources) {
             val config = source.config
             MirrorHosts.register(config.baseUrl, config.backupHosts)
+            val overrideId = overrideConfigId(config.id)
+            if (overrideId != null) {
+                // 1.9.6: override the inbuilt source in place
+                // through the existing overlay seam. The
+                // overlay speaks in configIds and only moves
+                // shipped-or-previous-pack definitions; a
+                // user-changed definition is skipped and
+                // named in the report, never overwritten.
+                val overlayConfig = config.copy(id = overrideId)
+                val previousRawOverlay = store.readText(
+                    store.sourcePackFile(overrideId)
+                )
+                val previousOverlay = previousRawOverlay?.let {
+                    SourcePackCodec.parseAndValidate(it, overrideId)
+                }
+                val moved = applyBundledOverlay?.invoke(
+                    overlayConfig, previousOverlay
+                ) ?: false
+                // Already exactly this pack's rules also reads
+                // as not-moved; tell the two apart by the
+                // stored definition's fingerprint.
+                val bundledName = BundledDefaults.SPECS
+                    .first { it.configId == overrideId }.name
+                val effective = overlayConfig.copy(
+                    id = config.id,
+                    name = bundledName,
+                    maintainerVerified = true
+                )
+                val storedText = store.readText(
+                    store.definitionFile("bundled.${config.id}")
+                )
+                val alreadyEffective = storedText != null &&
+                    runCatching {
+                        DeclarativeFingerprints.of(
+                            DeclarativeFingerprints.decode(storedText)
+                        ) == DeclarativeFingerprints.of(
+                            listOf(effective)
+                        )
+                    }.getOrDefault(false)
+                if (moved || alreadyEffective) {
+                    // Persist the overlay document so the
+                    // launch re-apply pass heals an epoch bump
+                    // that displaced it (SourcePackLoader's
+                    // own road). Written only after the apply.
+                    // Single-object document: both readers
+                    // (previous-overlay parse here and the
+                    // launch re-apply in RepoManager) decode
+                    // ONE DeclarativeConfig, not a list.
+                    store.writeText(
+                        store.sourcePackFile(overrideId),
+                        Json {
+                            ignoreUnknownKeys = true
+                            encodeDefaults = true
+                        }.encodeToString(
+                            DeclarativeConfig.serializer(),
+                            overlayConfig
+                        )
+                    )
+                    appliedIds += config.id
+                    if (moved) updated += config.id
+                } else {
+                    skipped += config.id
+                }
+                continue
+            }
             val packageId = packageIdFor(config.id)
             val fingerprint = DeclarativeFingerprints.of(listOf(config))
             store.writeText(
@@ -478,6 +874,7 @@ class ProviderPackManager(
                     config.extraDomains
             )
             val existing = extensionDao.getByPackageId(packageId)
+            appliedIds += config.id
             if (existing != null && existing.sha256 == fingerprint) {
                 // Already exactly this pack's rules — the row
                 // is current; counting it as updated would be
@@ -523,12 +920,33 @@ class ProviderPackManager(
         }
 
         // Sources the previous active pack shipped that this
-        // one doesn't: their rows and rules go away. Only
-        // rows under the pack repo with pack package ids are
-        // ever touched.
+        // one doesn't: pack rows go away; an inbuilt source
+        // the pack no longer overrides returns to its
+        // shipped definition. Only rows under the pack repo
+        // with pack package ids are ever deleted.
+        val previousActiveSources = state.activeRaw?.let {
+            when (val parsed = ProviderPackCodec.parse(it)) {
+                is AppResult.Ok -> parsed.value.sources
+                    .associateBy { source -> source.id }
+                is AppResult.Err -> emptyMap()
+            }
+        } ?: emptyMap()
         val newIds = pack.sources.map { it.id }.toSet()
         for (oldId in state.activeSourceIds) {
             if (oldId in newIds) continue
+            val overrideId = overrideConfigId(oldId)
+            if (overrideId != null) {
+                val oldSource = previousActiveSources[oldId]
+                val restored = oldSource?.let {
+                    restoreOverride(it)
+                } ?: false
+                if (restored) {
+                    removed += oldId
+                } else {
+                    skipped += oldId
+                }
+                continue
+            }
             val packageId = packageIdFor(oldId)
             val row = extensionDao.getByPackageId(packageId) ?: continue
             if (row.repoId != repo.id) continue
@@ -550,11 +968,12 @@ class ProviderPackManager(
                 activeRaw = rawJson,
                 activeVersion = pack.version,
                 activeDate = pack.date,
-                activeSourceIds = pack.sources.map { it.id },
+                activeSourceIds = appliedIds,
                 previousRaw = previousRaw,
                 previousVersion = previousVersion,
                 lastCheckAtMs = state.lastCheckAtMs,
-                lastOutcome = "applied"
+                lastOutcome = "applied",
+                origin = origin ?: state.origin
             )
         )
         return AppResult.Ok(
@@ -564,7 +983,8 @@ class ProviderPackManager(
                 date = pack.date,
                 added = added,
                 updated = updated,
-                removed = removed
+                removed = removed,
+                skipped = skipped
             )
         )
     }

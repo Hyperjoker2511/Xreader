@@ -153,7 +153,11 @@ internal fun EditorialExploreContent(
     onAddFromLink: () -> Unit,
     onOpenStore: () -> Unit,
     onOpenManageSources: () -> Unit,
-    onOpenMangaSources: () -> Unit
+    onOpenMangaSources: () -> Unit,
+    /** 1.9.6: source pack from storage (Explore top). */
+    onInstallSourcePack: () -> Unit = {},
+    packMessage: String? = null,
+    packBusy: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     var query by remember { mutableStateOf(searchState.query) }
@@ -301,9 +305,28 @@ internal fun EditorialExploreContent(
                 "Install extensions", onOpenStore
             )
             EditorialTopDoor(
+                if (packBusy) {
+                    "Installing source pack…"
+                } else {
+                    "Install source pack"
+                },
+                onInstallSourcePack
+            )
+            EditorialTopDoor(
                 "Manage sources", onOpenManageSources
             )
             EditorialTopDoor("Add from link", onAddFromLink)
+        }
+        packMessage?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp)
+            )
         }
         // Patch 1: a blank search's plain answer, right
         // under the bar that was tapped.

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -41,6 +42,8 @@ import kotlinx.coroutines.launch
  */
 data class PackUiState(
     val info: PackInfo? = null,
+    /** 1.9.6: every installed pack (repo + storage). */
+    val infos: List<PackInfo> = emptyList(),
     val busy: Boolean = false,
     val message: String? = null
 )
@@ -58,8 +61,150 @@ class ProviderPackViewModel(
 
     fun refresh() {
         _state.value = _state.value.copy(
-            info = container.providerPackManager.info()
+            info = container.providerPackManager.info(),
+            infos = container.providerPackManager.infos()
         )
+    }
+
+    private fun plainError(
+        error: app.xreader.core.error.AppError
+    ): String = when (error) {
+        is app.xreader.core.error.AppError.BadFile -> error.reason
+        is app.xreader.core.error.AppError.ParseFailed ->
+            error.reason
+        else -> "That source pack couldn't be installed — " +
+            "your sources keep working as they are."
+    }
+
+    private fun finish(message: String) {
+        _state.value = PackUiState(
+            info = container.providerPackManager.info(),
+            infos = container.providerPackManager.infos(),
+            busy = false,
+            message = message
+        )
+    }
+
+    /** 1.9.6: install a source pack picked from storage.
+     * [openStream] is the picker's stream supplier (the
+     * Migration screen's pattern — reading happens here,
+     * on IO, with caps). Signature verification is
+     * StoragePackApk's; validation and apply are the pack
+     * manager's. The message says plainly what happened. */
+    fun installFromStorage(
+        context: android.content.Context,
+        openStream: () -> java.io.InputStream?
+    ) {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true, message = null)
+        viewModelScope.launch {
+          try {
+            val message = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO
+            ) {
+                val bytes = runCatching {
+                    openStream()?.use { input ->
+                        val cap =
+                            app.xreader.data.extension
+                                .StoragePackApk.MAX_PACK_APK_BYTES
+                        val buffer = ByteArray(cap + 1)
+                        var total = 0
+                        while (total <= cap) {
+                            val read = input.read(
+                                buffer, total, buffer.size - total
+                            )
+                            if (read < 0) break
+                            total += read
+                        }
+                        if (total > cap) null
+                        else buffer.copyOf(total)
+                    }
+                }.getOrNull()
+                if (bytes == null) {
+                    return@withContext "That file isn't an " +
+                        "Xreader source pack."
+                }
+                val raw = when (
+                    val extracted = app.xreader.data.extension
+                        .StoragePackApk.extractPackJson(
+                            context.applicationContext, bytes
+                        )
+                ) {
+                    is AppResult.Err ->
+                        return@withContext plainError(
+                            extracted.error
+                        )
+                    is AppResult.Ok -> extracted.value
+                }
+                when (
+                    val installed = container.providerPackManager
+                        .installStoragePack(raw)
+                ) {
+                    is AppResult.Err -> plainError(installed.error)
+                    is AppResult.Ok -> {
+                        val report = installed.value
+                        val parts = mutableListOf<String>()
+                        if (report.added.isNotEmpty()) {
+                            parts += "${report.added.size} new"
+                        }
+                        if (report.updated.isNotEmpty()) {
+                            parts +=
+                                "${report.updated.size} updated"
+                        }
+                        if (report.removed.isNotEmpty()) {
+                            parts +=
+                                "${report.removed.size} removed"
+                        }
+                        if (report.skipped.isNotEmpty()) {
+                            parts += "${report.skipped.size} " +
+                                "kept as you set them"
+                        }
+                        "Source pack installed" +
+                            if (parts.isEmpty()) {
+                                " — already up to date."
+                            } else {
+                                " — " + parts.joinToString(", ") +
+                                    "."
+                            }
+                    }
+                }
+            }
+            finish(message)
+          } catch (e: Exception) {
+            finish(
+                "That source pack couldn't be installed — " +
+                    "your sources keep working as they are."
+            )
+          }
+        }
+    }
+
+    /** 1.9.6: uninstall one pack whole (inbuilt sources it
+     * updated return to their inbuilt version; library
+     * books stay). */
+    fun uninstallPack(packId: String) {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true, message = null)
+        viewModelScope.launch {
+          try {
+            val message = when (
+                val result = container.providerPackManager
+                    .uninstallPack(packId)
+            ) {
+                is AppResult.Ok ->
+                    "Source pack removed — inbuilt sources " +
+                        "are back to their inbuilt version. " +
+                        "Your library books are safe."
+                is AppResult.Err -> plainError(result.error)
+            }
+            finish(message)
+          } catch (e: Exception) {
+            finish(
+                "That source pack couldn't be removed — " +
+                    "your sources keep working as they are."
+            )
+          }
+        }
     }
 
     /**
@@ -113,31 +258,26 @@ class ProviderPackViewModel(
                     }
                 }
             }
-            _state.value = PackUiState(
-                info = container.providerPackManager.info(),
-                busy = false,
-                message = message
-            )
+            finish(message)
         }
     }
 
-    fun rollback() {
+    fun rollback(
+        packId: String =
+            app.xreader.data.extension.ProviderPackManager.PACK_ID
+    ) {
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true, message = null)
         viewModelScope.launch {
             val message = when (
-                val result = container.providerPackManager.rollback()
+                val result = container.providerPackManager.rollback(packId)
             ) {
                 is AppResult.Ok ->
                     "Back on pack v${result.value.version}."
                 is AppResult.Err ->
                     "There's no earlier pack to go back to."
             }
-            _state.value = PackUiState(
-                info = container.providerPackManager.info(),
-                busy = false,
-                message = message
-            )
+            finish(message)
         }
     }
 
@@ -297,5 +437,166 @@ fun ProviderPackCard(viewModel: ProviderPackViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+/**
+ * 1.9.6: source packs in Install extensions — install a
+ * pack from storage, see every installed pack with its
+ * sources, roll back, or uninstall (inbuilt sources it
+ * updated return to their inbuilt version; library books
+ * stay). One M3 card serves both faces, like the store
+ * itself.
+ */
+@Composable
+fun SourcePacksCardM3(viewModel: ProviderPackViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var uninstallTarget by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<PackInfo?>(null)
+    }
+    val picker = androidx.activity.compose
+        .rememberLauncherForActivityResult(
+            androidx.activity.result.contract
+                .ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri != null) {
+                viewModel.installFromStorage(context) {
+                    runCatching {
+                        context.contentResolver
+                            .openInputStream(uri)
+                    }.getOrNull()
+                }
+            }
+        }
+    androidx.compose.material3.Card(
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        androidx.compose.foundation.layout.Column(
+            Modifier.fillMaxWidth().padding(16.dp)
+        ) {
+            Text(
+                "Source packs",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "New and fixed novel sources arrive as a " +
+                    "small pack file — install it from " +
+                    "storage, no app update needed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.material3.Button(
+                onClick = {
+                    picker.launch(
+                        arrayOf(
+                            "application/vnd.android.package-archive",
+                            "application/octet-stream",
+                            "*/*"
+                        )
+                    )
+                },
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (state.busy) "Working…"
+                    else "Install source pack"
+                )
+            }
+            state.message?.let { message ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            for (info in state.infos) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (info.origin == "storage") {
+                        "Installed pack · v${info.version} · ${info.date}"
+                    } else {
+                        "Provider pack · v${info.version} · ${info.date}"
+                    },
+                    style = MaterialTheme.typography.titleSmall
+                )
+                if (info.sourceNames.isNotEmpty()) {
+                    Text(
+                        info.sourceNames.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme
+                            .onSurfaceVariant
+                    )
+                }
+                Row(
+                    horizontalArrangement =
+                        Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (info.canRollback) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                viewModel.rollback(info.packId)
+                            },
+                            enabled = !state.busy,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "Roll back to v" +
+                                    info.previousVersion
+                            )
+                        }
+                    }
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { uninstallTarget = info },
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Uninstall pack") }
+                }
+            }
+            run {
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { viewModel.checkNow() },
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Check for pack updates") }
+            }
+        }
+    }
+    uninstallTarget?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { uninstallTarget = null },
+            title = { Text("Uninstall this source pack?") },
+            text = {
+                Text(
+                    "Sources this pack added will be removed. " +
+                        "Inbuilt sources it updated return to " +
+                        "their inbuilt version. Your library " +
+                        "books, progress and downloaded " +
+                        "chapters stay safe."
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        uninstallTarget = null
+                        viewModel.uninstallPack(target.packId)
+                    }
+                ) { Text("Uninstall") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { uninstallTarget = null }
+                ) { Text("Keep") }
+            }
+        )
     }
 }

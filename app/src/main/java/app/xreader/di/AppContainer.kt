@@ -1318,7 +1318,19 @@ class AppContainer(
             service = extensionService,
             stateStore = app.xreader.data.extension.FileProviderPackStateStore(
                 extensionStore
-            )
+            ),
+            // 1.9.6: storage packs may override an inbuilt
+            // source in place and uninstall back to the
+            // shipped definition — both roads are the
+            // RepoManager's own overlay/restore seams.
+            applyBundledOverlay = { pack, previousPack ->
+                repoManager.applySourcePackOverlay(
+                    pack, previousPack
+                )
+            },
+            restoreBundled = { configId ->
+                repoManager.restoreBundledDefinition(configId)
+            }
         )
     }
 

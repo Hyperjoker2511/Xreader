@@ -1,0 +1,576 @@
+{
+ "format": "xreader-provider-pack",
+ "formatVersion": 2,
+ "id": "xreader-sources",
+ "version": 1,
+ "date": "2026-12-24",
+ "sources": [
+  {
+   "id": "bundled-noveldex",
+   "name": "NovelDex",
+   "lang": "en",
+   "baseUrl": "https://noveldex.io",
+   "config": {
+    "extraDomains": [
+     "media.noveldex.io"
+    ],
+    "maintainerVerified": true,
+    "contentRating": "MIXED",
+    "renderWaitSelector": "[data-reader-prose], article, main, h1, pre",
+    "renderBudgetMs": 60000,
+    "search": {
+     "url": "https://noveldex.io/api/ai/search?q={query}&limit=20&nsfw=exclude",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover_image",
+     "author": "author",
+     "jsonPath": "results",
+     "jsonLinkTemplate": "https://noveldex.io/api/ai/series/{value}?chapters=none"
+    },
+    "popular": {
+     "url": "https://noveldex.io/api/ai/series?page={page}&limit=20&sort=popular&type=novel&nsfw=exclude",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover_image",
+     "author": "author",
+     "jsonPath": "data",
+     "jsonLinkTemplate": "https://noveldex.io/api/ai/series/{value}?chapters=none"
+    },
+    "latest": {
+     "url": "https://noveldex.io/api/ai/series?page={page}&limit=20&sort=latest&type=novel&nsfw=exclude",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover_image",
+     "author": "author",
+     "jsonPath": "data",
+     "jsonLinkTemplate": "https://noveldex.io/api/ai/series/{value}?chapters=none"
+    },
+    "details": {
+     "jsonCover": "cover_image",
+     "chapters": {
+      "list": "a",
+      "name": "@text",
+      "link": "@href",
+      "pagination": {
+       "urlTemplate": "https://noveldex.io/api/ai/series/{bookSlug}/chapters?page={page}&limit=100&order=asc",
+       "bookIdPattern": "",
+       "jsonArrayPath": "chapters",
+       "pageSize": 100
+      },
+      "jsonNameField": "title",
+      "jsonLinkField": "url",
+      "jsonDateField": "published_at",
+      "jsonLockedField": "!is_free"
+     }
+    },
+    "chapter": {
+     "content": "article [data-reader-prose] || article || main || body",
+     "remove": [
+      "script",
+      "style",
+      "nav",
+      "header",
+      "footer"
+     ]
+    },
+    "id": "bundled-noveldex",
+    "name": "NovelDex",
+    "baseUrl": "https://noveldex.io"
+   }
+  },
+  {
+   "id": "bundled-cyrisia",
+   "name": "Cyrisia",
+   "lang": "en",
+   "baseUrl": "https://cyrisia.com",
+   "config": {
+    "contentRating": "MIXED",
+    "needsRendering": true,
+    "maintainerVerified": true,
+    "renderWaitSelector": "a.up-item, a[href*='/read/'], h1",
+    "renderBudgetMs": 60000,
+    "search": {
+     "url": "https://cyrisia.com/updates",
+     "results": "a.up-item",
+     "title": "div.up-name",
+     "link": "@href",
+     "cover": "img.up-cover@src",
+     "linkPattern": "/series/.+",
+     "localFilter": true
+    },
+    "latest": {
+     "url": "https://cyrisia.com/updates",
+     "results": "a.up-item",
+     "title": "div.up-name",
+     "link": "@href",
+     "cover": "img.up-cover@src",
+     "linkPattern": "/series/.+"
+    },
+    "details": {
+     "title": "h1",
+     "description": "meta[property='og:description']@content",
+     "cover": "meta[property='og:image']@content",
+     "chapters": {
+      "list": "a[href*='/read/']",
+      "name": "@text",
+      "link": "@href"
+     }
+    },
+    "chapter": {
+     "content": "body",
+     "remove": [
+      "script",
+      "style",
+      "nav",
+      "header",
+      "footer"
+     ]
+    },
+    "id": "bundled-cyrisia",
+    "name": "Cyrisia",
+    "baseUrl": "https://cyrisia.com"
+   }
+  },
+  {
+   "id": "bundled-bunkobon",
+   "name": "Bunkobon",
+   "lang": "en",
+   "baseUrl": "https://bunkobon.moe",
+   "config": {
+    "extraDomains": [
+     "images.ranobedb.org"
+    ],
+    "maintainerVerified": true,
+    "renderBudgetMs": 60000,
+    "search": {
+     "url": "https://bunkobon.moe/data/catalog.json",
+     "results": "",
+     "title": "title",
+     "link": "ranobedbId",
+     "jsonPath": "",
+     "jsonLinkTemplate": "https://bunkobon.moe/data/series/{value}.json",
+     "localFilter": true
+    },
+    "latest": {
+     "url": "https://bunkobon.moe/data/catalog.json",
+     "results": "",
+     "title": "title",
+     "link": "ranobedbId",
+     "jsonPath": "",
+     "jsonLinkTemplate": "https://bunkobon.moe/data/series/{value}.json",
+     "jsonSortField": "date"
+    },
+    "details": {
+     "jsonCover": "books.0.image.filename",
+     "jsonCoverTemplate": "https://images.ranobedb.org/{value}",
+     "chapters": {
+      "list": "a",
+      "name": "@text",
+      "link": "@href",
+      "jsonEndpointPath": "books",
+      "jsonNameField": "title",
+      "jsonLinkField": "id",
+      "jsonLinkTemplate": "https://bunkobon.moe/book.html?id={value}"
+     }
+    },
+    "chapter": {
+     "content": "body",
+     "remove": [
+      "script",
+      "style",
+      "nav",
+      "header",
+      "footer"
+     ]
+    },
+    "id": "bundled-bunkobon",
+    "name": "Bunkobon",
+    "baseUrl": "https://bunkobon.moe"
+   }
+  },
+  {
+   "id": "bundled-chikari",
+   "name": "Chikari",
+   "lang": "en",
+   "baseUrl": "https://chikari.moe",
+   "config": {
+    "search": {
+     "url": "https://chikari.moe/api/novels/search?q={query}&limit=20",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover_url",
+     "jsonPath": "",
+     "jsonLinkTemplate": "https://chikari.moe/api/novels/{value}"
+    },
+    "latest": {
+     "url": "https://chikari.moe/api/novels/search?q=a&limit={page}0",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover_url",
+     "jsonPath": "",
+     "jsonLinkTemplate": "https://chikari.moe/api/novels/{value}"
+    },
+    "details": {
+     "jsonCover": "cover_url",
+     "chapters": {
+      "list": "a",
+      "name": "@text",
+      "link": "@href",
+      "pagination": {
+       "urlTemplate": "https://chikari.moe/api/novels/{bookSlug}/chapters?order=asc&limit={limit}&offset={offset}",
+       "bookIdPattern": "",
+       "jsonArrayPath": "items",
+       "jsonTotalPath": "total",
+       "pageSize": 100
+      },
+      "jsonNameField": "title",
+      "jsonLinkField": "number",
+      "jsonDateField": "created_at",
+      "jsonLinkTemplate": "https://chikari.moe/novels/{bookSlug}/{value}"
+     }
+    },
+    "chapter": {
+     "content": "body",
+     "ajax": {
+      "urlTemplate": "https://chikari.moe/api/novels/{seg-2}/chapters/{seg-1}/read",
+      "jsonContentField": "body",
+      "plainTextField": true,
+      "jsonLockField": "locked"
+     }
+    },
+    "id": "bundled-chikari",
+    "name": "Chikari",
+    "baseUrl": "https://chikari.moe"
+   }
+  },
+  {
+   "id": "bundled-empirenovel",
+   "name": "Empire Novel",
+   "lang": "en",
+   "baseUrl": "https://www.empirenovel.com",
+   "config": {
+    "needsRendering": true,
+    "renderWaitSelector": ".novellist_item, .col_home, h1, a[href*='/novel/']",
+    "renderBudgetMs": 60000,
+    "popular": {
+     "url": "https://www.empirenovel.com/novels-list?page={page}",
+     "results": ".novellist_item, div.row div.col",
+     "title": "h2.fs-6.fw-bold",
+     "link": "a[href*='/novel/']@href",
+     "cover": "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src",
+     "nextPage": "ul.pagination a.page-link"
+    },
+    "latest": {
+     "url": "https://www.empirenovel.com/?page={page}",
+     "results": ".home_release .col_home, div.col_home",
+     "title": "h4 a[href*='/novel/']",
+     "link": "a[href*='/novel/']@href",
+     "cover": "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src"
+    },
+    "search": {
+     "url": "https://www.empirenovel.com/novels-list?search={query}&page={page}",
+     "results": ".novellist_item, div.row div.col",
+     "title": "h2.fs-6.fw-bold",
+     "link": "a[href*='/novel/']@href",
+     "cover": "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src",
+     "nextPage": "ul.pagination a.page-link"
+    },
+    "details": {
+     "title": "h1",
+     "description": "div.novellist_item_description || #more || meta[property='og:description']@content",
+     "cover": "meta[property='og:image']@content || img.lazyload@data-src",
+     "chapters": {
+      "list": "a[href~=/novel/[-a-z0-9]+/[0-9]+]",
+      "name": "",
+      "link": "@href",
+      "reverse": true,
+      "pagination": {
+       "urlTemplate": "{bookUrl}?page={page}",
+       "bookIdPattern": "",
+       "pageSize": 30
+      }
+     }
+    },
+    "chapter": {
+     "content": "div.chapter-content || div.reading-content || #chapter-content || div.text-content || div.content || div.show_chapter || div.entry-content || #textToRead || .text-left",
+     "remove": [
+      "script",
+      "style",
+      "ins",
+      "iframe"
+     ]
+    },
+    "id": "bundled-empirenovel",
+    "name": "Empire Novel",
+    "baseUrl": "https://www.empirenovel.com"
+   }
+  },
+  {
+   "id": "bundled-faqwiki",
+   "name": "FaqWiki",
+   "lang": "en",
+   "baseUrl": "https://faqwiki.xyz",
+   "config": {
+    "extraDomains": [
+     "my.faqwiki.xyz",
+     "faqwiki.us",
+     "temp.vandytranslate.com"
+    ],
+    "search": {
+     "url": "https://faqwiki.xyz/?s={query}",
+     "results": "article.hitmag-post",
+     "title": "h3.entry-title a",
+     "link": "h3.entry-title a@href",
+     "cover": "img@src"
+    },
+    "latest": {
+     "url": "https://faqwiki.xyz/",
+     "results": "div.plt-page-item",
+     "title": "h3.plt-title a",
+     "link": "h3.plt-title a@href",
+     "cover": "img@src"
+    },
+    "details": {
+     "title": "h1",
+     "description": "div.entry-content > p",
+     "chapters": {
+      "list": "ul.lcp_catlist li a",
+      "name": "@text",
+      "link": "@href"
+     }
+    },
+    "chapter": {
+     "content": "main > article > div"
+    },
+    "id": "bundled-faqwiki",
+    "name": "FaqWiki",
+    "baseUrl": "https://faqwiki.xyz"
+   }
+  },
+  {
+   "id": "bundled-mtlnovel",
+   "name": "MtlNovel",
+   "lang": "en",
+   "baseUrl": "https://mtlnovel.me",
+   "config": {
+    "search": {
+     "url": "https://mtlnovel.me/search/?keyword={query}",
+     "results": "div.novel-box",
+     "title": "h3.title a",
+     "link": "h3.title a@href",
+     "cover": "img@src"
+    },
+    "popular": {
+     "url": "https://mtlnovel.me/ajax/list/?type=recommendation",
+     "results": "div.novel-box",
+     "title": "h3.title a",
+     "link": "h3.title a@href",
+     "cover": "img@src"
+    },
+    "latest": {
+     "url": "https://mtlnovel.me/list/?page={page}",
+     "results": "div.novel-box",
+     "title": "h3.title a",
+     "link": "h3.title a@href",
+     "cover": "img@src"
+    },
+    "details": {
+     "title": "h5.m-card-header",
+     "description": "div.m-card.text-break",
+     "chapters": {
+      "list": "p.update-box-chapter a",
+      "name": "@text",
+      "link": "@href",
+      "pagination": {
+       "urlTemplate": "https://mtlnovel.me/ajax/chapters/?slug={bookSlug}",
+       "bookIdPattern": ""
+      }
+     }
+    },
+    "chapter": {
+     "content": "div.content.text-break"
+    },
+    "id": "bundled-mtlnovel",
+    "name": "MtlNovel",
+    "baseUrl": "https://mtlnovel.me"
+   }
+  },
+  {
+   "id": "bundled-novelfire",
+   "name": "NovelFire",
+   "lang": "en",
+   "baseUrl": "https://novelfire.net",
+   "config": {
+    "needsRendering": true,
+    "renderWaitSelector": "ul.novel-list li.novel-item, .rank-list li, div.main-head h1.novel-title, ul.chapter-list li a, div#content, div.chapter-content",
+    "renderBudgetMs": 60000,
+    "search": {
+     "url": "https://novelfire.net/search?keyword={query}&type=both&page={page}",
+     "results": "ul.novel-list li.novel-item, .rank-list li, li.novel-item, .novel-list .novel-item",
+     "title": "a@title || .novel-title a@text || h4 a@text || a@text",
+     "link": "a@href",
+     "cover": "img@data-src || img@src"
+    },
+    "popular": {
+     "url": "https://novelfire.net/genre-all/sort-popular/status-all/all-novel?page={page}",
+     "results": "ul.novel-list li.novel-item",
+     "title": "a@title",
+     "link": "a@href",
+     "cover": "img@data-src || img@src"
+    },
+    "latest": {
+     "url": "https://novelfire.net/latest-release-novels?page={page}",
+     "results": "ul.novel-list li.novel-item, .rank-list li, li.novel-item, .novel-list .novel-item",
+     "title": "a@title || .novel-title a@text || h4 a@text || a@text",
+     "link": "a@href",
+     "cover": "img@data-src || img@src"
+    },
+    "details": {
+     "title": "div.main-head h1.novel-title",
+     "author": "span[itemprop='author']",
+     "description": "meta[itemprop='description']@content",
+     "cover": "figure.cover img@src",
+     "chapters": {
+      "list": "ul.chapter-list li a",
+      "name": "@text",
+      "link": "@href",
+      "pagination": {
+       "urlTemplate": "{bookUrl}/chapters?page={page}",
+       "bookIdPattern": ""
+      }
+     }
+    },
+    "chapter": {
+     "content": "div#content || div.chapter-content"
+    },
+    "id": "bundled-novelfire",
+    "name": "NovelFire",
+    "baseUrl": "https://novelfire.net"
+   }
+  },
+  {
+   "id": "bundled-brightnovel",
+   "name": "BrightNovel",
+   "lang": "en",
+   "baseUrl": "https://supernovanovels.com",
+   "config": {
+    "backupHosts": [
+     "brightnovels.com"
+    ],
+    "renderWaitSelector": "div#app[data-page]",
+    "renderBudgetMs": 60000,
+    "search": {
+     "url": "https://supernovanovels.com/api/search?query={query}",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover.url",
+     "jsonCoverTemplate": "https://supernovanovels.com{value}",
+     "jsonPath": "data.series",
+     "jsonLinkTemplate": "/series/{value}"
+    },
+    "popular": {
+     "url": "https://supernovanovels.com/series?page={page}",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover.url",
+     "jsonCoverTemplate": "https://supernovanovels.com{value}",
+     "jsonPath": "props.seriesList.data",
+     "jsonLinkTemplate": "/series/{value}"
+    },
+    "latest": {
+     "url": "https://supernovanovels.com/series?sort=updated&order=desc&page={page}",
+     "results": "",
+     "title": "title",
+     "link": "slug",
+     "cover": "cover.url",
+     "jsonCoverTemplate": "https://supernovanovels.com{value}",
+     "jsonPath": "props.seriesList.data",
+     "jsonLinkTemplate": "/series/{value}"
+    },
+    "details": {
+     "chapters": {
+      "list": "a",
+      "name": "@text",
+      "link": "@href",
+      "reverse": true,
+      "totalCount": 1,
+      "pagination": {
+       "urlTemplate": "https://supernovanovels.com/series/{bookSlug}/chapters?loaded=0&sort_order=desc",
+       "bookIdPattern": "",
+       "jsonArrayPath": "chapters",
+       "pageSize": 1000
+      },
+      "jsonNameField": "name",
+      "jsonLinkField": "slug",
+      "jsonLinkTemplate": "https://supernovanovels.com/series/{bookSlug}/{value}",
+      "jsonDateField": "updated_at",
+      "jsonLockedField": "is_premium"
+     }
+    },
+    "chapter": {
+     "content": "props.chapter.content",
+     "lockedJsonPath": "props.chapter.is_premium",
+     "unlockedJsonPath": "props.isUnlocked"
+    },
+    "id": "bundled-brightnovel",
+    "name": "BrightNovel",
+    "baseUrl": "https://supernovanovels.com"
+   }
+  },
+  {
+   "id": "bundled-asianovel",
+   "name": "AsiaNovel",
+   "lang": "en",
+   "baseUrl": "https://www.asianovel.net",
+   "config": {
+    "needsRendering": true,
+    "renderWaitSelector": "li.card._story, .story__summary, a.chapter-group__list-item-link, section#chapter-content",
+    "renderBudgetMs": 60000,
+    "search": {
+     "url": "https://www.asianovel.net/?s={query}&post_type=fcn_story",
+     "results": "li.card._story",
+     "title": ".card__title a",
+     "link": ".card__title a@href",
+     "cover": "img@src"
+    },
+    "popular": {
+     "url": "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
+     "results": "li.card._story",
+     "title": ".card__title a",
+     "link": ".card__title a@href",
+     "cover": "img@src"
+    },
+    "latest": {
+     "url": "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=modified",
+     "results": "li.card._story",
+     "title": ".card__title a",
+     "link": ".card__title a@href",
+     "cover": "img@src"
+    },
+    "details": {
+     "title": "h1",
+     "author": ".author",
+     "description": ".story__summary",
+     "chapters": {
+      "list": "a.chapter-group__list-item-link",
+      "name": "@text",
+      "link": "@href"
+     }
+    },
+    "chapter": {
+     "content": "section#chapter-content"
+    },
+    "id": "bundled-asianovel",
+    "name": "AsiaNovel",
+    "baseUrl": "https://www.asianovel.net"
+   }
+  }
+ ]
+}
