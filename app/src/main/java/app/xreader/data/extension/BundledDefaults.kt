@@ -151,7 +151,16 @@ object BundledDefaults {
      * (isolated; good sources untouched), AsiaNovel render
      * road, TheNovel/Empire poster rows, LNT sorts.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 10
+    /**
+     * 1.9.4: epoch 11 — isolated broken-source fixes only
+     * and Ranovel's retirement below. Novel Phoenix and
+     * NovelArchive ARE among the changed definitions:
+     * both hung loading on the phone, so neither was on
+     * the frozen good-source list for this round. The
+     * definitions of sources that were working are
+     * unchanged (re-stamped only).
+     */
+    const val BUNDLED_DEFINITIONS_EPOCH = 11
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the
@@ -169,8 +178,13 @@ object BundledDefaults {
      * existing source-gone answer ("the source is no longer
      * installed" — ExtensionService.resolveBookSource).
      */
-    val RETIRED_BUNDLED_PACKAGE_IDS: Set<String> =
-        setOf("bundled.bundled-xnovel", "bundled.bundled-mtl-novel")
+    val RETIRED_BUNDLED_PACKAGE_IDS: Set<String> = setOf(
+        "bundled.bundled-xnovel",
+        "bundled.bundled-mtl-novel",
+        // 1.9.4: Ranovel removed on owner's word; books
+        // stay in Library/History (see retirement pass).
+        "bundled.bundled-ranovel"
+    )
 
     /** The instantiated configs (maintainer verification is
      * stamped here so no builder can forget it). */

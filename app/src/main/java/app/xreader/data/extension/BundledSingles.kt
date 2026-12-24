@@ -48,11 +48,16 @@ internal object BundledSingles {
             search = listing.copy(
                 url = "https://chikari.moe/api/novels/search?q={query}&limit=20"
             ),
-            latest = listing,
-            popular = listing.copy(
-                url = "https://chikari.moe/api/novels/search?q=a&limit=50&sort=popular",
-                jsonSortField = "views"
+            // 1.9.4 proven live: search ignores sort/page/
+            // offset and caps limit at 20; default order is
+            // last_chapter_at desc = Latest. No Popular
+            // signal exists, so no fake Popular tab.
+            // limit={page}0 pages 10 -> 20 (+10 LoadMore,
+            // then duplicates end the list honestly).
+            latest = listing.copy(
+                url = "https://chikari.moe/api/novels/search?q=a&limit={page}0"
             ),
+            popular = null,
             details = DetailsSpec(
                 // The book "page" is the API's metadata document;
                 // its DOM is the payload text, so details ride
@@ -442,9 +447,12 @@ internal object BundledSingles {
             // a query no longer returns every novel.
             search = listing.copy(localFilter = true),
             popular = listing,
+            // 1.9.4 proven live: records carry no
+            // updated_at; the date rides
+            // latestChapter.publishedAt (dot path).
             latest = listing.copy(
                 url = "https://wntl.net/api/novels?sort=latest",
-                jsonSortField = "updated_at"
+                jsonSortField = "latestChapter.publishedAt"
             ),
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
@@ -541,6 +549,20 @@ internal object BundledSingles {
             id = id,
             name = name,
             baseUrl = "https://www.scribblehub.com",
+            // 1.9.4 candidate: plain fetch is Cloudflare-
+            // challenged (403 probe) and the catalogue
+            // hung loading on phone — render road with a
+            // wait for the actual cards + longer budget.
+            // The hint applies to EVERY rendered leg, so
+            // it is a group: catalogue cards, book title /
+            // chapter rows, chapter text. A catalogue-only
+            // hint would stall book/chapter renders to
+            // the 25 s hint cap waiting for cards those
+            // pages never carry.
+            needsRendering = true,
+            renderWaitSelector = "div.search_main_box, " +
+                ".fic_title, li.toc_w, div#chp_raw",
+            renderBudgetMs = 60_000,
             search = cards.copy(
                 url = "https://www.scribblehub.com/series-finder/?sf=1&sh={query}"
             ),
@@ -595,11 +617,11 @@ internal object BundledSingles {
             search = cards.copy(
                 url = "https://mtlnovel.me/search/?keyword={query}"
             ),
+            // 1.9.4 proven live: ?sort=popular is ignored
+            // (byte-identical page); /list/ order is
+            // newest-first = Latest only, no fake Popular.
             latest = cards,
-            // 1.9.3 candidate: popularity sort on same list.
-            popular = cards.copy(
-                url = "https://mtlnovel.me/list/?sort=popular&page={page}"
-            ),
+            popular = null,
             details = DetailsSpec(
                 title = "h5.m-card-header",
                 description = "div.m-card.text-break",
@@ -736,13 +758,11 @@ internal object BundledSingles {
             cover = "img@src"
         ),
         extraDomains = listOf("my.faqwiki.xyz"),
-        popular = ListSpec(
-            url = "https://faqwiki.xyz/?orderby=comment_count&order=desc",
-            results = "div.plt-page-item, article.hitmag-post",
-            title = "h3.plt-title a, h3.entry-title a",
-            link = "h3.plt-title a@href, h3.entry-title a@href",
-            cover = "img@src"
-        ),
+        // 1.9.4 proven live: ?orderby=comment_count
+        // returns CHAPTER posts, not books (broken
+        // Popular). No book-level popular signal exists;
+        // Latest (home plt list) stands alone.
+        popular = null,
         latest = ListSpec(
             url = "https://faqwiki.xyz/",
             results = "div.plt-page-item",
@@ -850,11 +870,11 @@ internal object BundledSingles {
                 results = "div.swiper-slide.w-32",
                 title = "h6", link = "a@href", cover = "img@src"
             ),
-            popular = ListSpec(
-                url = "https://readhive.org/?sort=popular",
-                results = "div.swiper-slide.w-32",
-                title = "h6", link = "a@href", cover = "img@src"
-            ),
+            // 1.9.4: ?sort=popular served the same home
+            // list on phone; no proven popular route
+            // (site unreachable from build side) — honest
+            // Latest only, candidate to revisit live.
+            popular = null,
             details = DetailsSpec(
                 title = "h1",
                 description = "h2 + div",
@@ -893,6 +913,9 @@ internal object BundledSingles {
         )
         return DeclarativeConfig(
             id = id, name = name, baseUrl = "https://wuxia.click",
+            // 1.9.4 proven live: covers serve from
+            // cdn.wuxiaworld.eu (whitelist refused them).
+            extraDomains = listOf("cdn.wuxiaworld.eu"),
             search = cards.copy(
                 url = "https://wuxia.click/search/{query}"
             ),
@@ -914,9 +937,10 @@ internal object BundledSingles {
                 )
             ),
             chapter = ChapterSpec(content = "div.reader-text"),
-            // 1.9.2 poster: -240 is the thumbnail size.
+            // 1.9.4 proven live: stripping -240 404s;
+            // -480 is the real larger cover (200).
             coverUrlRewrites = listOf(
-                CoverRewrite("""-240(x\d+)?(?=\.)""", "")
+                CoverRewrite("""-240(x\d+)?(?=\.)""", "-480")
             )
         )
     }
@@ -938,7 +962,19 @@ internal object BundledSingles {
             baseUrl = "https://www.asianovel.net",
             // 1.9.3: site now Cloudflare-challenges plain
             // fetch (403 probe) — render road like Empire.
+            // 1.9.4 candidate: wait for story cards +
+            // longer budget (catalogue hung loading).
+            // Grouped hint (catalogue cards, book summary /
+            // chapter rows, chapter text): the hint rides
+            // every rendered leg, and a cards-only hint
+            // would stall book/chapter renders to the
+            // 25 s hint cap.
             needsRendering = true,
+            renderWaitSelector = "li.card._story, " +
+                ".story__summary, " +
+                "a.chapter-group__list-item-link, " +
+                "section#chapter-content",
+            renderBudgetMs = 60_000,
             search = cards.copy(
                 url = "https://www.asianovel.net/?s={query}&post_type=fcn_story"
             ),
@@ -1015,6 +1051,19 @@ internal object BundledSingles {
             jsonPath = "novels",
             jsonLinkTemplate = "https://woopread.com/series/{value}",
             jsonSortField = "views"
+        ),
+        // 1.9.4 candidate: API has no date field and
+        // ignores sort (proven live); home page sections
+        // (New Ongoing / Recently Added) are the newest
+        // road — aria-label carries the title. Phone
+        // proof decides; Popular above untouched.
+        latest = ListSpec(
+            url = "https://woopread.com/",
+            results = "a[aria-label][href^='/series/']",
+            title = "@aria-label",
+            link = "@href",
+            cover = "img@src",
+            linkPattern = "/series/[^/]+$"
         ),
         details = DetailsSpec(
             title = "h1",
@@ -1210,11 +1259,15 @@ internal object BundledSingles {
                 url = "https://api.wetriedtls.com/series/search?q={query}&limit=20",
                 jsonPath = "data"
             ),
-            latest = listing,
-            popular = listing.copy(
-                url = "https://api.wetriedtls.com/series/all?sort=popular",
-                jsonSortField = "views"
+            // 1.9.4 proven live: records carry no views
+            // field (Popular sort was a no-op = same
+            // list); updated_at is real, so Latest sorts
+            // by it and Popular keeps the site order.
+            latest = listing.copy(
+                url = "https://api.wetriedtls.com/series/all?sort=latest",
+                jsonSortField = "updated_at"
             ),
+            popular = listing,
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
@@ -1272,8 +1325,12 @@ internal object BundledSingles {
         id: String,
         name: String,
         base: String,
-        // 1.9.3: NovelFire only — Novel Phoenix is a good
-        // source, untouched (keeps 1.9.2 rank-row Latest).
+        // 1.9.3: NovelFire only took the card-shaped
+        // Latest route; Novel Phoenix kept its 1.9.2
+        // rank-row Latest. That route split still holds,
+        // but Phoenix is NOT frozen-good in 1.9.4: it
+        // hung loading like Fire, so the shared render
+        // wait/budget below changed for both.
         latestCardRoute: Boolean = false
     ): DeclarativeConfig {
         val cards = ListSpec(
@@ -1293,6 +1350,20 @@ internal object BundledSingles {
             name = name,
             baseUrl = base,
             needsRendering = true,
+            // 1.9.4 candidate: both Fire and Phoenix hung
+            // loading on phone (broken, not frozen-good)
+            // — wait for catalogue rows + longer render
+            // budget. Grouped hint (catalogue/rank rows,
+            // book title / chapter rows, chapter text):
+            // the hint rides every rendered leg, and a
+            // catalogue-only hint would stall book and
+            // chapter renders to the 25 s hint cap.
+            renderWaitSelector =
+                "ul.novel-list li.novel-item, .rank-list li, " +
+                    "div.main-head h1.novel-title, " +
+                    "ul.chapter-list li a, " +
+                    "div#content, div.chapter-content",
+            renderBudgetMs = 60_000,
             // 1.9.2: Latest/Search pages use RANK rows,
             // not the genre cards — their own spec, cover
             // optional (rank rows may carry none). The
@@ -1416,9 +1487,11 @@ internal object BundledSingles {
                 jsonPath = "data.series",
                 jsonLinkTemplate = "/series/{value}"
             ),
-            // 1.9.3 proven: www sort=updated differs.
+            // 1.9.4 proven live: bare-host sort=updated
+            // differs from Popular; the www host served a
+            // different payload and hung loading on phone.
             latest = ListSpec(
-                url = "https://www.supernovanovels.com/series?sort=updated&order=desc",
+                url = "https://supernovanovels.com/series?sort=updated&order=desc",
                 results = "",
                 title = "title",
                 link = "slug",
@@ -1521,7 +1594,10 @@ internal object BundledSingles {
      * catalogue row (the book "page" is the API record). */
     fun novelArchive(id: String, name: String): DeclarativeConfig {
         val listing = ListSpec(
-            url = "https://novelarchive.st/api/novels?page={page}",
+            // 1.9.4 candidate: bounded page payload
+            // (Popular hung loading; API is Cloudflare-
+            // challenged from build side, phone decides).
+            url = "https://novelarchive.st/api/novels?page={page}&limit=24",
             results = "",
             title = "title",
             link = "id",
@@ -1535,6 +1611,12 @@ internal object BundledSingles {
             name = name,
             baseUrl = "https://novelarchive.st",
             backupHosts = listOf("novelarchive.cc"),
+            // 1.9.4 candidate: longer budget when the
+            // fetch escalates to the browser view (slow
+            // Latest / loading Popular). Not needsRendering:
+            // bare-JSON API legs must not wait on a DOM
+            // selector that JSON pages never carry.
+            renderBudgetMs = 60_000,
             search = listing.copy(
                 url = "https://novelarchive.st/api/novels?search={query}&page={page}"
             ),
@@ -1556,7 +1638,10 @@ internal object BundledSingles {
             details = DetailsSpec(
                 // v1.5.3 (finding #3): the payload's own cover
                 // field heals stored coverless books (class C).
-                // The catalogue/chapter recipe is unchanged.
+                // 1.9.4: NovelArchive hung loading (broken,
+                // not frozen-good), so the catalogue page
+                // size and render budget above changed; the
+                // chapter recipe itself is kept.
                 jsonCover = "cover_url",
                 chapters = ChapterListSpec(
                     list = "a",

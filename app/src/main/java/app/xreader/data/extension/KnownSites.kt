@@ -283,10 +283,15 @@ object KnownSites {
             lang = "en",
             baseUrl = base,
             search = grid.copy(url = "$base/catalog/?search={query}&page={page}"),
-            // Catalogue default is newest; no proven
-            // Popular sort (candidate broke drive fixtures).
-            popular = null,
-            latest = grid,
+            // 1.9.4 proven live: the catalogue's own
+            // ordering select — popularity differs from
+            // -time_updated (= the default Latest order).
+            popular = grid.copy(
+                url = "$base/catalog/?ordering=popularity&page={page}"
+            ),
+            latest = grid.copy(
+                url = "$base/catalog/?ordering=-time_updated&page={page}"
+            ),
             details = DetailsSpec(
                 title = "h1",
                 author = null,
@@ -533,9 +538,12 @@ object KnownSites {
                     "?keyWord={query}&pageNumber={page}&pageSize=20"
             ),
             popular = listing,
+            // 1.9.4 proven live: records carry no
+            // updatedAt (sort was a no-op = same list);
+            // lastUpdateTime is the real epoch-ms field.
             latest = listing.copy(
                 url = "$api/books?pageNumber={page}&pageSize=20&sort=latest",
-                jsonSortField = "updatedAt"
+                jsonSortField = "lastUpdateTime"
             ),
             needsRendering = false,
             renderWaitSelector = null,

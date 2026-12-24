@@ -89,7 +89,7 @@ class Fix191Test {
             "bundled.bundled-mtl-novel" in
                 BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
         )
-        assertEquals(10, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(11, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
     }
 
     @Test
@@ -101,7 +101,11 @@ class Fix191Test {
             config.popular?.url
         )
         assertEquals("novels", config.popular?.jsonPath)
-        assertNull(config.latest)
+        // 1.9.4: Latest is the home page's newest sections
+        // (the API has no date field) — no longer absent.
+        assertEquals(
+            "https://woopread.com/", config.latest?.url
+        )
     }
 
     @Test

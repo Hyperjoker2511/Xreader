@@ -25,8 +25,8 @@ class Fix192Test {
         BundledDefaults.configs().first { it.id == "bundled-$id" }
 
     @Test
-    fun `epoch 10 and no identical popular latest`() {
-        assertEquals(10, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+    fun `epoch 11 and no identical popular latest`() {
+        assertEquals(11, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
         for (c in BundledDefaults.configs()) {
             if (c.popular != null && c.latest != null) {
                 assertTrue(c.id, c.popular!!.url != c.latest!!.url)
@@ -66,9 +66,8 @@ class Fix192Test {
         // Latest — both tabs, different URLs.
         for (id in listOf(
             "sonicmtl", "hiraethtranslation", "wordrain69",
-            "ranovel", "chikari", "mtlnovel", "faqwiki",
             "scrollerspub", "wetriedtls",
-            "scribblehub", "libread"
+            "scribblehub", "libread", "novelight", "woopread"
         )) {
             val c = config(id)
             assertTrue("$id popular", c.popular != null)
@@ -81,11 +80,28 @@ class Fix192Test {
     }
 
     @Test
+    fun `honest single tabs and ranovel retired`() {
+        // 1.9.4: no proven Popular signal — Latest only.
+        for (id in listOf("chikari", "mtlnovel", "faqwiki", "readhive")) {
+            assertNull("$id popular", config(id).popular)
+            assertTrue("$id latest", config(id).latest != null)
+        }
+        assertTrue(
+            BundledDefaults.configs().none { it.id == "bundled-ranovel" }
+        )
+        assertTrue(
+            "bundled.bundled-ranovel" in
+                BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
+        )
+    }
+
+    @Test
     fun `woopread real popular views sort all catalogue`() {
         val c = config("woopread")
         assertTrue(c.popular!!.url.contains("limit=100"))
         assertEquals("views", c.popular!!.jsonSortField)
-        assertNull(c.latest)
+        // 1.9.4 candidate Latest: home newest sections.
+        assertTrue(c.latest!!.url == "https://woopread.com/")
     }
 
     @Test
@@ -108,6 +124,35 @@ class Fix192Test {
             assertTrue(c.latest!!.results.contains("novel-item"))
             assertTrue(c.search!!.results.contains("novel-item"))
             assertTrue(c.latest!!.cover != null)
+        }
+    }
+
+    @Test
+    fun `render wait hint groups every leg`() {
+        // The hint rides catalogue, book and chapter
+        // renders alike: a catalogue-only selector would
+        // stall book/chapter legs to the 25 s hint cap.
+        val scribble = config("scribblehub").renderWaitSelector!!
+        assertTrue(scribble.contains("div.search_main_box"))
+        assertTrue(scribble.contains(".fic_title"))
+        assertTrue(scribble.contains("div#chp_raw"))
+        val asia = config("asianovel").renderWaitSelector!!
+        assertTrue(asia.contains("li.card._story"))
+        assertTrue(
+            asia.contains("a.chapter-group__list-item-link")
+        )
+        assertTrue(asia.contains("section#chapter-content"))
+        for (id in listOf("novelfire", "novelphoenix")) {
+            val hint = config(id).renderWaitSelector!!
+            assertTrue("$id catalogue", hint.contains("novel-item"))
+            assertTrue(
+                "$id details",
+                hint.contains("h1.novel-title")
+            )
+            assertTrue(
+                "$id chapter",
+                hint.contains("div.chapter-content")
+            )
         }
     }
 
@@ -153,7 +198,7 @@ class Fix192Test {
 
     @Test
     fun `stale labels`() {
-        for (id in listOf("ranovel", "wordrain69", "wuxiabox")) {
+        for (id in listOf("wordrain69", "wuxiabox")) {
             assertTrue(
                 id,
                 config(id).tags.any { it.startsWith("Stale") }

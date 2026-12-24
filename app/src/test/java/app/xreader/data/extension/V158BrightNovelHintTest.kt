@@ -31,7 +31,7 @@ import org.junit.Test
  * v1.5.37, a hint whose only source is this spec floor
  * fires the no-chapters-yet flavour rather than
  * suspicious-empty. BUNDLED_DEFINITIONS_EPOCH moved to 3
- * with the floor and has since moved to 6 with later
+ * with the floor and has since moved to 11 with later
  * bundled-definition changes. The two tests below still
  * pin the original D3 evidence (no recorded shape states
  * a total for a wire hint).
@@ -62,7 +62,7 @@ class V158BrightNovelHintTest {
         )
         assertEquals(
             "the definitions epoch must have moved so installed rows receive the floor",
-            10, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+            11, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
         )
     }
 

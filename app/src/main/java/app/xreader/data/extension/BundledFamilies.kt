@@ -51,11 +51,12 @@ internal object BundledFamilies {
                 body = "show=title&tempid=1&tbname=news&keyboard={query}"
             ),
             popular = cards,
-            // 1.9.3 candidate EmpireCMS lastupdate list
-            // (403 from probe egress; phone proof decides,
-            // Popular untouched).
+            // 1.9.4 proven live: all-lastupdate is an
+            // invalid column (empty Latest on FanMTL +
+            // WuxiaBox, this family's only users); the
+            // sites' own Latest link is all-lastdotime.
             latest = cards.copy(
-                url = "$base/list/all/all-lastupdate-0.html"
+                url = "$base/list/all/all-lastdotime-0.html"
             ),
             details = DetailsSpec(
                 title = "h1.novel-title",

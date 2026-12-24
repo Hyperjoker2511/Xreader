@@ -107,9 +107,12 @@ object BundledWave1 {
         BundledDefaults.Spec("libread", "LibRead") { id, name ->
             BundledFamilies.freeWebNovelFamily(
                 id, name, "https://libread.com",
-                // 1.9.3: same sort family as FreeWebNovel twin.
+                // 1.9.4 proven live: /sort/most-popular/1
+                // 404s on LibRead (unlike its FreeWebNovel
+                // twin, untouched); the unpaged path serves
+                // 50 most-read rows.
                 popular = BundledFamilies.freeWebCards(
-                    "https://libread.com/sort/most-popular/{page}"
+                    "https://libread.com/sort/most-popular"
                 ),
                 latest = BundledFamilies.freeWebCards(
                     "https://libread.com/sort/latest-release/{page}"
@@ -319,24 +322,10 @@ object BundledWave1 {
                 id, name, "https://novelphoenix.com"
             )
         },
-        BundledDefaults.Spec("ranovel", "Ranovel") { id, name ->
-            // Madara; catalogue/book/search/chapters all passed
-            // statically — only chapter TEXT is Cloudflare-
-            // challenged, so the render engine carries it.
-            BundledFamilies.madara(
-                id, name, "https://ranovel.com",
-                popularUrl = "https://ranovel.com/novel/page/{page}/",
-                coverSelector = "img@src",
-                searchResults = "div.c-tabs-item__content",
-                searchTitle = "div.post-title a",
-                detailsTitle = ".post-title h1",
-                detailsDescription = "div.summary__content",
-                chaptersViaAjaxPost = true
-            ).copy(
-                needsRendering = true,
-                tags = listOf("Stale — site quiet since Apr 2026")
-            )
-        },
+        // 1.9.4: Ranovel REMOVED on owner's word. Its
+        // stored row retires via BundledDefaults
+        // .RETIRED_BUNDLED_PACKAGE_IDS; Library/History
+        // books and downloaded chapters stay.
         BundledDefaults.Spec("brightnovel", "BrightNovel") { id, name ->
             BundledSingles.brightNovel(id, name)
         },
