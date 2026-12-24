@@ -45,6 +45,7 @@ internal object BundledSingles {
             id = id,
             name = name,
             baseUrl = "https://chikari.moe",
+            extraDomains = listOf("cdn.irakich.st", "cdn.chikari.moe"),
             search = listing.copy(
                 url = "https://chikari.moe/api/novels/search?q={query}&limit=20"
             ),
@@ -57,7 +58,13 @@ internal object BundledSingles {
             latest = listing.copy(
                 url = "https://chikari.moe/api/novels/search?q=a&limit={page}0"
             ),
-            popular = null,
+            // 1.9.7: two tabs restored (owner). No site-wide
+            // Popular exists; Popular = views-sorted newest
+            // matches (real different order, bounded).
+            popular = listing.copy(
+                url = "https://chikari.moe/api/novels/search?q=a&limit=20",
+                jsonSortField = "views"
+            ),
             details = DetailsSpec(
                 // The book "page" is the API's metadata document;
                 // its DOM is the payload text, so details ride
@@ -559,7 +566,9 @@ internal object BundledSingles {
             // hint would stall book/chapter renders to
             // the 25 s hint cap waiting for cards those
             // pages never carry.
-            needsRendering = true,
+            // 1.9.7: plain-first (server-rendered cards;
+            // render road claimed CDN covers walled, blanking
+            // posters). Escalation keeps wait+budget below.
             renderWaitSelector = "div.search_main_box, " +
                 ".fic_title, li.toc_w, div#chp_raw",
             renderBudgetMs = 60_000,
@@ -616,7 +625,8 @@ internal object BundledSingles {
             results = "div.novel-box",
             title = "h3.title a",
             link = "h3.title a@href",
-            cover = "img@src"
+            cover = "img@src",
+            nextPage = ".pagination a"
         )
         return DeclarativeConfig(
             id = id,
@@ -629,7 +639,10 @@ internal object BundledSingles {
             // (byte-identical page); /list/ order is
             // newest-first = Latest only, no fake Popular.
             latest = cards,
-            popular = null,
+            // 1.9.7 proven live: recommendation rail = Popular.
+            popular = cards.copy(
+                url = "https://mtlnovel.me/ajax/list/?type=recommendation"
+            ),
             details = DetailsSpec(
                 title = "h5.m-card-header",
                 description = "div.m-card.text-break",
@@ -765,7 +778,7 @@ internal object BundledSingles {
             link = "h3.entry-title a@href",
             cover = "img@src"
         ),
-        extraDomains = listOf("my.faqwiki.xyz"),
+        extraDomains = listOf("my.faqwiki.xyz", "faqwiki.us", "www.faqwiki.us", "temp.vandytranslate.com"),
         // 1.9.4 proven live: ?orderby=comment_count
         // returns CHAPTER posts, not books (broken
         // Popular). No book-level popular signal exists;
@@ -882,7 +895,7 @@ internal object BundledSingles {
             // identical URLs read as one list and the
             // Latest tab never shows (supportsLatest).
             popular = ListSpec(
-                url = "https://readhive.org/",
+                url = "https://readhive.org/#popular",
                 results = "div.swiper-slide.w-32",
                 title = "h6", link = "a@href", cover = "img@src"
             ),
@@ -968,7 +981,7 @@ internal object BundledSingles {
      * inline chapter-group list, text in section#chapter-content. */
     fun asiaNovel(id: String, name: String): DeclarativeConfig {
         val cards = ListSpec(
-            url = "https://www.asianovel.net/stories/?order=desc&orderby=comment_count",
+            url = "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
             results = "li.card._story",
             title = ".card__title a",
             link = ".card__title a@href",
@@ -998,7 +1011,7 @@ internal object BundledSingles {
             ),
             popular = cards,
             latest = cards.copy(
-                url = "https://www.asianovel.net/stories/?order=desc&orderby=modified"
+                url = "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=modified"
             ),
             details = DetailsSpec(
                 title = "h1",
@@ -1510,7 +1523,7 @@ internal object BundledSingles {
             // differs from Popular; the www host served a
             // different payload and hung loading on phone.
             latest = ListSpec(
-                url = "https://supernovanovels.com/series?sort=updated&order=desc",
+                url = "https://supernovanovels.com/series?sort=updated&order=desc&page={page}",
                 results = "",
                 title = "title",
                 link = "slug",
@@ -1521,7 +1534,7 @@ internal object BundledSingles {
                 jsonLinkTemplate = "/series/{value}"
             ),
             popular = ListSpec(
-                url = "https://supernovanovels.com/series",
+                url = "https://supernovanovels.com/series?page={page}",
                 results = "",
                 title = "title",
                 link = "slug",
@@ -1781,13 +1794,11 @@ internal object BundledSingles {
                         "a[href*='tab=table_contents'][href*='lnt_volume=']"
                 )
             ),
-            chapter = ChapterSpec(content = "div.text_story"),
-            // 1.9.5 candidate: listing covers carry a
-            // WordPress -NNNxNNN size suffix; stripping it
-            // reaches the full cover. Phone proof decides.
-            coverUrlRewrites = listOf(
-                CoverRewrite("""-\d+x\d+(?=\.)""", "")
-            )
+            chapter = ChapterSpec(content = "div.text_story")
+            // 1.9.7: size-suffix cover rewrite REMOVED —
+            // stripped URLs unproven/404-shaped; served
+            // thumbnail stands. Latest placeholders are
+            // site truth (newest series have no cover yet).
         )
     }
 
@@ -1964,7 +1975,7 @@ internal object BundledSingles {
             results = ".novellist_item, div.row div.col",
             title = "h2.fs-6.fw-bold",
             link = "a[href*='/novel/']@href",
-            cover = "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src",
+            cover = "img.lazyload@data-src || img@data-src || img.lazyload@src || img@src",
             nextPage = "ul.pagination a.page-link"
         )
         return DeclarativeConfig(
@@ -1972,13 +1983,18 @@ internal object BundledSingles {
             name = name,
             baseUrl = "https://www.empirenovel.com",
             needsRendering = true,
+            // 1.9.7: wait for real rows, never bare h1 (the
+            // challenge page has one; render settled on wall).
+            renderWaitSelector = "div.row div.col, .col_home, " +
+                "div.chapter-content, a[href*='/novel/']",
+            renderBudgetMs = 60_000,
             popular = grid,
             latest = ListSpec(
                 url = "https://www.empirenovel.com/?page={page}",
                 results = ".home_release .col_home, div.col_home",
                 title = "h4 a[href*='/novel/']",
                 link = "a[href*='/novel/']@href",
-                cover = "img.lazyload@src || img.lazyload@data-src || img@data-src || img@src"
+                cover = "img.lazyload@data-src || img@data-src || img.lazyload@src || img@src"
             ),
             search = grid.copy(
                 url = "https://www.empirenovel.com/novels-list?search={query}&page={page}"

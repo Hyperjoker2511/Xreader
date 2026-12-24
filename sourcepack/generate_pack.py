@@ -165,6 +165,10 @@ listing = spec(
     jsonLinkTemplate="https://chikari.moe/api/novels/{value}")
 SOURCES.append(source(
     "bundled-chikari", "Chikari", "https://chikari.moe", {
+        "extraDomains": ["cdn.irakich.st", "cdn.chikari.moe"],
+        "popular": dict(listing, url=
+            "https://chikari.moe/api/novels/search"
+            "?q=a&limit=20", jsonSortField="views"),
         "search": dict(listing, url=
             "https://chikari.moe/api/novels/search"
             "?q={query}&limit=20"),
@@ -208,16 +212,16 @@ grid = spec(
     "https://www.empirenovel.com/novels-list?page={page}",
     ".novellist_item, div.row div.col", "h2.fs-6.fw-bold",
     "a[href*='/novel/']@href",
-    cover="img.lazyload@src || img.lazyload@data-src || "
-          "img@data-src || img@src",
+    cover="img.lazyload@data-src || img@data-src || "
+          "img.lazyload@src || img@src",
     nextPage="ul.pagination a.page-link")
 SOURCES.append(source(
     "bundled-empirenovel", "Empire Novel",
     "https://www.empirenovel.com", {
         "needsRendering": True,
         "renderWaitSelector":
-            ".novellist_item, .col_home, h1, "
-            "a[href*='/novel/']",
+            "div.row div.col, .col_home, "
+            "div.chapter-content, a[href*='/novel/']",
         "renderBudgetMs": 60000,
         "popular": grid,
         "latest": spec(
@@ -225,8 +229,8 @@ SOURCES.append(source(
             ".home_release .col_home, div.col_home",
             "h4 a[href*='/novel/']",
             "a[href*='/novel/']@href",
-            cover="img.lazyload@src || "
-                  "img.lazyload@data-src || img@data-src || "
+            cover="img.lazyload@data-src || "
+                  "img@data-src || img.lazyload@src || "
                   "img@src"),
         "search": dict(grid, url=
             "https://www.empirenovel.com/novels-list"
@@ -260,7 +264,7 @@ SOURCES.append(source(
 SOURCES.append(source(
     "bundled-faqwiki", "FaqWiki", "https://faqwiki.xyz", {
         "extraDomains": ["my.faqwiki.xyz", "faqwiki.us",
-                         "temp.vandytranslate.com"],
+                         "temp.vandytranslate.com", "www.faqwiki.us"],
         "search": spec(
             "https://faqwiki.xyz/?s={query}",
             "article.hitmag-post", "h3.entry-title a",
@@ -282,7 +286,8 @@ SOURCES.append(source(
 # 12 cards, same shape/posters). Latest unchanged.
 cards = spec("https://mtlnovel.me/list/?page={page}",
              "div.novel-box", "h3.title a",
-             "h3.title a@href", cover="img@src")
+             "h3.title a@href", cover="img@src",
+             nextPage=".pagination a")
 SOURCES.append(source(
     "bundled-mtlnovel", "MtlNovel", "https://mtlnovel.me", {
         "search": dict(cards, url=
@@ -334,7 +339,10 @@ SOURCES.append(source(
             "https://novelfire.net/search?keyword={query}"
             "&type=both&page={page}"),
         "popular": fire_cards,
-        "latest": fire_rank,
+        "latest": dict(fire_cards, url=
+            "https://novelfire.net/genre-all/"
+            "sort-latest-release/status-all/"
+            "all-novel?page={page}"),
         "details": {
             "title": "div.main-head h1.novel-title",
             "author": "span[itemprop='author']",
@@ -366,6 +374,7 @@ SOURCES.append(source(
     "bundled-brightnovel", "BrightNovel",
     "https://supernovanovels.com", {
         "backupHosts": ["brightnovels.com"],
+        "needsRendering": True,  # 1.9.7 restore: dropping it stripped wall/session handling
         "renderWaitSelector": "div#app[data-page]",
         "renderBudgetMs": 60000,
         "search": spec(
@@ -438,11 +447,209 @@ SOURCES.append(source(
         "chapter": {"content": "section#chapter-content"}}))
 
 
+# ── 1.9.7 pack v2 additions (full builder transcriptions) ──
+lnt_cards = spec(
+    "https://lightnovelstranslations.com/browse/?paged={page}",
+    "article.read_list-story-item", "h3 a", "h3 a@href",
+    cover="div.item_thumb img@src")
+SOURCES.append(source(
+    "bundled-lnt", "Light Novel Translations",
+    "https://lightnovelstranslations.com", {
+        "coverDenyPatterns": ["lnt-membership",
+                              "lnt-banner-wordmark"],
+        "search": dict(lnt_cards, url=
+            "https://lightnovelstranslations.com/browse/"
+            "?field-search={query}"),
+        "popular": dict(lnt_cards, url=
+            "https://lightnovelstranslations.com/browse/"
+            "?sortby=most-liked&paged={page}"),
+        "latest": dict(lnt_cards, url=
+            "https://lightnovelstranslations.com/browse/"
+            "?sortby=most-recent&paged={page}"),
+        "details": {
+            "description": "meta[name=description]@content",
+            "cover": "div.novel-image img@src",
+            "chapters": {
+                "list": "ul.lnt-chapter-rows li.chapter-item",
+                "name": "a@text", "link": "a@href",
+                "panelSelector":
+                    "a[href*='tab=table_contents']"
+                    "[href*='lnt_volume=']"}},
+        "chapter": {"content": "div.text_story"}}))
+
+wt = spec("https://api.wetriedtls.com/series/all", "",
+          "title", "series_slug", cover="thumbnail",
+          jsonPath="",
+          jsonLinkTemplate=
+              "https://api.wetriedtls.com/series/{value}")
+SOURCES.append(source(
+    "bundled-wetriedtls", "WeTriedTLS",
+    "https://wetriedtls.com", {
+        "extraDomains": ["api.wetriedtls.com",
+                         "media.reaperscans.net"],
+        "search": dict(wt, url=
+            "https://api.wetriedtls.com/series/search"
+            "?q={query}&limit=20", jsonPath="data"),
+        "popular": wt,
+        "latest": dict(wt, url=
+            "https://api.wetriedtls.com/series/all"
+            "?sort=latest", jsonSortField="updated_at"),
+        "details": {
+            "jsonCover": "thumbnail",
+            "chapters": {
+                "list": "a", "name": "@text", "link": "@href",
+                "pagination": {
+                    "urlTemplate":
+                        "https://api.wetriedtls.com/chapters/"
+                        "{bookSlug}?page={page}&perPage=100"
+                        "&order=asc",
+                    "bookIdPattern": "",
+                    "jsonArrayPath": "data",
+                    "jsonTotalPath": "meta.total",
+                    "pageSize": 100},
+                "jsonNameField": "chapter_name",
+                "jsonLinkField": "chapter_slug",
+                "jsonDateField": "created_at",
+                "jsonLinkTemplate":
+                    "https://wetriedtls.com/series/"
+                    "{bookSlug}/{value}"}},
+        "chapter": {
+            "content": "body",
+            "ajax": {
+                "urlTemplate":
+                    "https://api.wetriedtls.com/chapter/"
+                    "{seg-2}/{seg-1}",
+                "jsonContentPath":
+                    "chapter.chapter_content"}}}))
+
+sh = spec("https://www.scribblehub.com/latest-series/",
+          "div.search_main_box", "div.search_title a",
+          "div.search_title a@href", cover="img@src")
+SOURCES.append(source(
+    "bundled-scribblehub", "Scribble Hub",
+    "https://www.scribblehub.com", {
+        "renderWaitSelector":
+            "div.search_main_box, .fic_title, li.toc_w, "
+            "div#chp_raw",
+        "renderBudgetMs": 60000,
+        "extraDomains": ["cdn.scribblehub.com"],
+        "coverDenyPatterns": ["noimagefound"],
+        "search": dict(sh, url=
+            "https://www.scribblehub.com/series-finder/"
+            "?sf=1&sh={query}"),
+        "latest": sh,
+        "popular": dict(sh, url=
+            "https://www.scribblehub.com/series-ranking/"),
+        "details": {
+            "title": ".fic_title", "author": ".auth_name_fic",
+            "description": ".wi_fic_desc",
+            "cover": "img[property=image]@src",
+            "chapters": {
+                "list": "li.toc_w", "name": "a.toc_a",
+                "link": "a.toc_a@href", "reverse": True,
+                "pagination": {
+                    "urlTemplate":
+                        "https://www.scribblehub.com/"
+                        "wp-admin/admin-ajax.php",
+                    "bookIdPattern":
+                        'id="mypostid" value="(\\d+)"',
+                    "method": "POST",
+                    "body": "action=wi_getreleases_pagination"
+                            "&pagenum={page}"
+                            "&mypostid={bookId}"}}},
+        "chapter": {"content": "div#chp_raw"}}))
+
+lnori_listing = spec(
+    "https://lnori.com/library", "article.card",
+    "h2.card-title span", "figure.card-cover a@href",
+    cover="figure.card-cover img@src", author="@data-a",
+    linkPattern="^/series/\\d+/[^/]+$")
+SOURCES.append(source(
+    "bundled-lnori", "Lnori", "https://lnori.com", {
+        "extraDomains": ["cdn.lnori.com", "img.lnori.com"],
+        "contentRating": "MIXED",
+        "search": dict(lnori_listing, localFilter=True),
+        "popular": lnori_listing,
+        "details": {
+            "title": "h1.s-title",
+            "author": ".hero-section p.author",
+            "description": "section.desc-box p.description",
+            "cover": ".cover-wrap img@src",
+            "chapters": {
+                "list": "section.vol-grid > article.card",
+                "name": "h3.card-title",
+                "link": "a.stretched-link@href"}},
+        "chapter": {"content": "main > article",
+                    "title": "h1#book-title"}}))
+
+SOURCES.append(source(
+    "bundled-readhive", "ReadHive", "https://readhive.org", {
+        "search": spec(
+            "https://readhive.org/ajax", "", "title", "url",
+            cover="thumb", method="POST",
+            body="action=search&query={query}",
+            jsonPath="data",
+            jsonCoverTemplate="https://readhive.org{value}"),
+        "popular": spec(
+            "https://readhive.org/#popular",
+            "div.swiper-slide.w-32", "h6", "a@href",
+            cover="img@src"),
+        "latest": spec(
+            "https://readhive.org/#latest",
+            "div.flex.flex-col.px-2.mb-4", "a.text-lg",
+            "a.text-lg@href", cover="img@src"),
+        "details": {
+            "title": "h1", "description": "h2 + div",
+            "chapters": {
+                "list": "a.bg-accent", "name": "span.ml-1",
+                "link": "@href", "date": "span.text-xs",
+                "reverse": True}},
+        "chapter": {"content": "div.prose"}}))
+
+SOURCES.append(source(
+    "bundled-woopread", "WoopRead", "https://woopread.com", {
+        "extraDomains": ["imgcdn.woopread.com"],
+        "search": spec(
+            "https://woopread.com/api/search?q={query}",
+            "", "title", "slug", cover="cover",
+            jsonPath="novels",
+            jsonLinkTemplate=
+                "https://woopread.com/series/{value}"),
+        "popular": spec(
+            "https://woopread.com/api/novels"
+            "?page={page}&limit=100",
+            "", "title", "slug", cover="cover",
+            author="author", jsonPath="novels",
+            jsonLinkTemplate=
+                "https://woopread.com/series/{value}",
+            jsonSortField="views"),
+        "latest": spec(
+            "https://woopread.com/updates?page={page}",
+            "li.group",
+            "a[href^='/series/']:not([aria-hidden])",
+            "a[href^='/series/']:not([aria-hidden])@href",
+            cover="img@src",
+            linkPattern="/series/[^/]+$"),
+        "details": {
+            "title": "h1",
+            "description": "#novel-description-content",
+            "chapters": {
+                "list": "a[href*='/chapter-']",
+                "name": "@text", "link": "@href",
+                "jsonPath": "3.chapters",
+                "jsonNameField": "title",
+                "jsonLinkField": "slug",
+                "jsonLinkTemplate":
+                    "https://woopread.com/series/"
+                    "{bookSlug}/{value}"}},
+        "chapter": {"content": "main"}}))
+
+
 PACK = {
     "format": "xreader-provider-pack",
     "formatVersion": 2,
     "id": "xreader-sources",
-    "version": 1,
+    "version": 2,
     "date": "2026-12-24",
     "sources": SOURCES,
 }

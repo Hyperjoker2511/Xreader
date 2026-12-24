@@ -180,7 +180,7 @@ object BundledDefaults {
      * first source pack overriding them in place, not by
      * touching inbuilt definitions.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 13
+    const val BUNDLED_DEFINITIONS_EPOCH = 14 // 1.9.7 owner: inbuilt broken fixes in app (Chikari/MTL Popular, FaqWiki poster hosts, Asia paging, Empire wait+cover, Bright paging, Scribble plain-first posters, LNT cover rewrite removed, ReadHive Popular fragment); good sources unchanged
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

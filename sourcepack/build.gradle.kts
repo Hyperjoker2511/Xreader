@@ -24,8 +24,8 @@ android {
         // Pack version: bump with every pack release. The
         // pack document's own version is what the app
         // compares; keep the two in step.
-        versionCode = 1
-        versionName = "1"
+        versionCode = 2
+        versionName = "2"
     }
 
     signingConfigs {
