@@ -1458,7 +1458,9 @@ internal fun XreaderNavHost(
         modifier = modifier
             .background(MaterialTheme.colorScheme.background)
             .let {
-                if (haze != null && glass.blurLive) it.hazeSource(haze, zIndex = 1f) else it
+                if (haze != null && glass.blurLive &&
+                    hostDesign.design == app.xreader.data.prefs.AppDesign.NOCTURNE
+                ) it.hazeSource(haze, zIndex = 1f) else it
             },
         enterTransition = {
             if (SpringMotionEngine.isTabSwitch(

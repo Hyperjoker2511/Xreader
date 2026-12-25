@@ -4097,52 +4097,65 @@ class DeclarativeSource(
                 page++
                 continue
             }
-            val fetchedPage = runCatching {
-                val response = if (
-                    pagination.method.equals("POST", ignoreCase = true) &&
-                    pagination.body != null
-                ) {
-                    context.http.post(
-                        url,
-                        pagination.bodyFor(bookId, page, slug, pageUrl)
-                            ?: "",
-                        headers = pagination.headers
-                    )
-                } else {
-                    context.http.get(url, pagination.headers)
-                }
-                if (response.status !in 200..299) return@runCatching null
-                if (pagination.jsonArrayPath != null) {
-                    val root = runCatching {
-                        ajaxJson.parseToJsonElement(response.body)
-                    }.getOrNull() ?: return@runCatching null
-                    val total = pagination.jsonTotalPath?.let { path ->
-                        (EmbeddedJson.resolve(root, path)
-                            as? kotlinx.serialization.json.JsonPrimitive)
-                            ?.contentOrNull?.toIntOrNull()
+            val fetchedPage: PageFetch = run {
+                var attemptResult: PageFetch? = null
+                val backoffsMs = longArrayOf(0L, 600L, 1500L)
+                for (waitMs in backoffsMs) {
+                    if (waitMs > 0L) {
+                        kotlinx.coroutines.runBlocking {
+                            kotlinx.coroutines.delay(waitMs)
+                        }
                     }
-                    PageFetch(jsonEndpointRows(root, pageUrl, bookId), total)
-                } else {
-                    val html = paginationFragmentHtml(response.body, pagination)
-                        ?: return@runCatching null
-                    val fragment = Jsoup.parseBodyFragment(html, pageUrl)
-                    // Patch A (code 131): the fragment road
-                    // honours the endpoint's STATED total too —
-                    // resolved from the same JSON envelope the
-                    // fragment was extracted from, so the walk
-                    // ends exactly at the declared total.
-                    PageFetch(
-                        rowsFromElements(selectFragmentRows(fragment), pageUrl),
-                        fragmentRoadStatedTotal(response.body, pagination)
-                    )
+                    attemptResult = runCatching {
+                        val response = if (
+                            pagination.method.equals("POST", ignoreCase = true) &&
+                            pagination.body != null
+                        ) {
+                            context.http.post(
+                                url,
+                                pagination.bodyFor(bookId, page, slug, pageUrl)
+                                    ?: "",
+                                headers = pagination.headers
+                            )
+                        } else {
+                            context.http.get(url, pagination.headers)
+                        }
+                        if (response.status !in 200..299) return@runCatching null
+                        if (pagination.jsonArrayPath != null) {
+                            val root = runCatching {
+                                ajaxJson.parseToJsonElement(response.body)
+                            }.getOrNull() ?: return@runCatching null
+                            val total = pagination.jsonTotalPath?.let { path ->
+                                (EmbeddedJson.resolve(root, path)
+                                    as? kotlinx.serialization.json.JsonPrimitive)
+                                    ?.contentOrNull?.toIntOrNull()
+                            }
+                            PageFetch(jsonEndpointRows(root, pageUrl, bookId), total)
+                        } else {
+                            val html = paginationFragmentHtml(response.body, pagination)
+                                ?: return@runCatching null
+                            val fragment = Jsoup.parseBodyFragment(html, pageUrl)
+                            // Patch A (code 131): the fragment road
+                            // honours the endpoint's STATED total too —
+                            // resolved from the same JSON envelope the
+                            // fragment was extracted from, so the walk
+                            // ends exactly at the declared total.
+                            PageFetch(
+                                rowsFromElements(selectFragmentRows(fragment), pageUrl),
+                                fragmentRoadStatedTotal(response.body, pagination)
+                            )
+                        }
+                    }.getOrElse { error ->
+                        // Cancellation is the caller's business, never
+                        // a "page failed" signal.
+                        if (error is kotlinx.coroutines.CancellationException) {
+                            throw error
+                        }
+                        null
+                    }
+                    if (attemptResult != null) break
                 }
-            }.getOrElse { error ->
-                // Cancellation is the caller's business, never
-                // a "page failed" signal.
-                if (error is kotlinx.coroutines.CancellationException) {
-                    throw error
-                }
-                null
+                attemptResult
             } ?: run {
                 // v1.5.37 (combined build, S1): a failed page
                 // mid-walk is a TRUNCATION, never a silent

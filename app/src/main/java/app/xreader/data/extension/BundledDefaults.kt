@@ -180,7 +180,7 @@ object BundledDefaults {
      * first source pack overriding them in place, not by
      * touching inbuilt definitions.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 15 // 1.9.17: FenrirRealm sort=updated, FreeWebNovel/LibRead pageSize=200+totalChapters, MVLEMPYR search payload under 8 MB, AsiaNovel selector, Bunkobon #content wait, clamped 35 s render budgets
+    const val BUNDLED_DEFINITIONS_EPOCH = 16 // 1.9.18: MVLEMPYR details via Helios WP API (no CF wall for novel-code/chapters), smooth M3 transitions without NavHost Haze lag, FreeWebNovel pagination retry, Lnori JXL skip
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

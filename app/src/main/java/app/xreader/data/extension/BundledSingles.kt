@@ -2355,7 +2355,7 @@ internal object BundledSingles {
             cover = "novel-code",
             jsonPath = "",
             jsonLinkTemplate =
-                "https://www.mvlempyr.com/novel/{value}",
+                "https://chap.heliosarchive.online/wp-json/wp/v2/mvl-novels?slug={value}",
             jsonCoverTemplate =
                 "https://assets.mvlempyr.app/images/600/" +
                     "{value}.webp"
@@ -2375,11 +2375,7 @@ internal object BundledSingles {
             // search times out, search_columns 400s).
             // The site's own search is client-side over
             // the full catalogue — declared localFilter
-            // over per_page=15000 exactly as the site
-            // loads it. HEAVY (12.5k unslimmed records;
-            // _fields slimming empties the custom
-            // fields): first search pays it once per
-            // source instance, phone cost unproven.
+            // over per_page=2000 (stays under 8 MB cap).
             search = listing.copy(
                 url = "https://chap.heliosarchive.online" +
                     "/wp-json/wp/v2/mvl-novels" +
@@ -2401,15 +2397,11 @@ internal object BundledSingles {
                     name = "@text",
                     link = "@href",
                     reverse = false,
-                    // 1.9.13: the book page anchors are
-                    // JS-built duplicates of chapter 1;
-                    // the real list is WP posts tagged
-                    // powmod(7, novelCode, 1999999997)
-                    // (proven: Shadow Slave 5001 -> tag
-                    // 1515971392 -> 3,257 posts, acf.
-                    // ch_name/chapter_number, order=asc
-                    // starts at chapter 1). The novel
-                    // code rides the page's #novel-code.
+                    // 1.9.18: details hits the Helios WP API
+                    // directly (zero Cloudflare); match either
+                    // JSON "novel-code": 5001 or legacy HTML
+                    // id="novel-code">5001 so both stored and
+                    // newly opened books resolve all chapters.
                     pagination = ChapterListPagination(
                         urlTemplate =
                             "https://chap.heliosarchive.online" +
@@ -2417,13 +2409,8 @@ internal object BundledSingles {
                                 "?tags={powmod:7:bookId:1999999997}" +
                                 "&per_page=500&page={page}" +
                                 "&order=asc&orderby=date",
-                        // \s* matters: the pattern runs
-                        // over Jsoup's pretty-printed
-                        // outerHtml, where the code sits
-                        // on its own indented line.
                         bookIdPattern =
-                            "id=\"novel-code\"[^>]*>" +
-                                "\\s*(\\d+)",
+                            "(?:\"novel-code\"\\s*:\\s*|id=\"novel-code\"[^>]*>\\s*)(\\d+)",
                         jsonArrayPath = "",
                         pageSize = 500
                     ),

@@ -303,10 +303,14 @@ object OpaquePageMotion {
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+private val M3Expressive: androidx.compose.material3.MotionScheme =
+    M3Expressive
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun sharedAxisXEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) EnterTransition.None
     else slideInHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { width -> width / 4 } + fadeIn(
         animationSpec = tween(
             durationMillis = TAB_FADE_MS,
@@ -319,7 +323,7 @@ fun sharedAxisXEnter(reduceMotion: Boolean): EnterTransition =
 fun sharedAxisXExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) ExitTransition.None
     else slideOutHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { width -> -width / 4 } + fadeOut(
         animationSpec = tween(
             durationMillis = TAB_EXIT_FADE_MS,
@@ -331,7 +335,7 @@ fun sharedAxisXExit(reduceMotion: Boolean): ExitTransition =
 fun sharedAxisXPopEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) EnterTransition.None
     else slideInHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { width -> -width / 4 } + fadeIn(
         animationSpec = tween(
             durationMillis = TAB_FADE_MS,
@@ -344,7 +348,7 @@ fun sharedAxisXPopEnter(reduceMotion: Boolean): EnterTransition =
 fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) ExitTransition.None
     else slideOutHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { width -> width / 4 } + fadeOut(
         animationSpec = tween(
             durationMillis = TAB_EXIT_FADE_MS,
@@ -378,7 +382,7 @@ fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
 fun stackEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) EnterTransition.None
     else slideInHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { fullWidth -> fullWidth }
 
 /** Screen being covered: parallax drift to the engine's offset
@@ -391,7 +395,7 @@ fun stackEnter(reduceMotion: Boolean): EnterTransition =
 fun stackExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) ExitTransition.None
     else slideOutHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { fullWidth -> -fullWidth / 5 }
 
 /** Screen being returned to: starts at the engine's parallax
@@ -401,7 +405,7 @@ fun stackExit(reduceMotion: Boolean): ExitTransition =
 fun stackPopEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) EnterTransition.None
     else slideInHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { fullWidth -> -fullWidth / 5 }
 
 /** Popped screen leaving: short slide out to the right — 1/6 of
@@ -411,7 +415,7 @@ fun stackPopEnter(reduceMotion: Boolean): EnterTransition =
 fun stackPopExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) ExitTransition.None
     else slideOutHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+        animationSpec = M3Expressive.defaultSpatialSpec()
     ) { fullWidth -> fullWidth }
 
 /**
@@ -448,9 +452,6 @@ fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition
             delayMillis = TAB_ENTER_DELAY_MS,
             easing = EmphasizedDecelerateEasing
         )
-    ) + scaleIn(
-        initialScale = 0.96f,
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().fastSpatialSpec()
     )
 
 /** Tab-to-tab exit (code 133; fade leg retimed in code
@@ -488,7 +489,7 @@ fun sideSwitchEnter(direction: Int, reduceMotion: Boolean): EnterTransition {
     if (reduceMotion) return EnterTransition.None
     val sign = if (direction < 0) -1 else 1
     return slideInHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().fastSpatialSpec()
+        animationSpec = M3Expressive.fastSpatialSpec()
     ) { width -> sign * (width / 8) } + fadeIn(
         animationSpec = tween(
             durationMillis = TAB_FADE_MS,
@@ -505,7 +506,7 @@ fun sideSwitchExit(direction: Int, reduceMotion: Boolean): ExitTransition {
     if (reduceMotion) return ExitTransition.None
     val sign = if (direction < 0) 1 else -1
     return slideOutHorizontally(
-        animationSpec = androidx.compose.material3.MotionScheme.expressive().fastSpatialSpec()
+        animationSpec = M3Expressive.fastSpatialSpec()
     ) { width -> sign * (width / 8) } + fadeOut(
         animationSpec = tween(
             durationMillis = TAB_EXIT_FADE_MS,
@@ -642,12 +643,12 @@ fun listPlacementSpec(): SpringSpec<IntOffset> = SpringMotionEngine.Spatial.toSp
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun itemEnter(reduceMotion: Boolean): EnterTransition =
     if (reduceMotion) EnterTransition.None
-    else fadeIn(animationSpec = androidx.compose.material3.MotionScheme.expressive().fastEffectsSpec())
+    else fadeIn(animationSpec = M3Expressive.fastEffectsSpec())
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun itemExit(reduceMotion: Boolean): ExitTransition =
     if (reduceMotion) ExitTransition.None
-    else fadeOut(animationSpec = androidx.compose.material3.MotionScheme.expressive().fastEffectsSpec())
+    else fadeOut(animationSpec = M3Expressive.fastEffectsSpec())
 
 // --- Gooey nav (Liquid Glass, piece 4) ---------------------------------
 
