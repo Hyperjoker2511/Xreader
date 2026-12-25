@@ -288,6 +288,14 @@ class Fix1913DiagOrderTest {
         assertEquals(
             "5001", pagination!!.bookIdIn(bookPage)
         )
+        // The walk runs the pattern over Jsoup's
+        // pretty-printed outerHtml, not the raw page.
+        assertEquals(
+            "5001",
+            pagination.bookIdIn(
+                org.jsoup.Jsoup.parse(bookPage).outerHtml()
+            )
+        )
         val chapters = src.chapters(
             SourceBook(
                 id = "https://www.mvlempyr.com/novel/shadow-slave",

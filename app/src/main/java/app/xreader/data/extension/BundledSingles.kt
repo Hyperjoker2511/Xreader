@@ -2416,8 +2416,13 @@ internal object BundledSingles {
                                 "?tags={powmod:7:bookId:1999999997}" +
                                 "&per_page=500&page={page}" +
                                 "&order=asc&orderby=date",
+                        // \s* matters: the pattern runs
+                        // over Jsoup's pretty-printed
+                        // outerHtml, where the code sits
+                        // on its own indented line.
                         bookIdPattern =
-                            "id=\"novel-code\">(\\d+)<",
+                            "id=\"novel-code\"[^>]*>" +
+                                "\\s*(\\d+)",
                         jsonArrayPath = "",
                         pageSize = 500
                     ),
