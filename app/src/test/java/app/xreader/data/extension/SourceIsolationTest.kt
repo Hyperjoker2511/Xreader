@@ -24,6 +24,7 @@ import org.junit.Test
  *   base-epoch rule preserved for packs that declare no
  *   per-source version (Source Pack v3).
  * - The per-source contract: no fake Popular/Latest tab
+ *   (gate rerun after a transient plugin-repository failure)
  *   (fragment-only differences count as the same list),
  *   one honest tab stays legal.
  */
