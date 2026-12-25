@@ -339,6 +339,8 @@ class ProviderPackTest {
         private fun configJson(id: String, name: String, host: String): String =
             """{"id":"$id","name":"$name","lang":"en",""" +
                 """"baseUrl":"https://$host",""" +
+                """"popular":{"url":"https://$host/popular","results":".card",""" +
+                """"title":"a","link":"a@href"},""" +
                 """"details":{"title":"h1","chapters":{"list":".chapters li",""" +
                 """"name":"a","link":"a@href"}},"chapter":{"content":".text"}}"""
 

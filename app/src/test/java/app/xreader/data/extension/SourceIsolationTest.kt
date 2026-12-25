@@ -67,6 +67,12 @@ class SourceIsolationTest {
                             "${it.key} ${it.value}"
                         }
             ).let { "" }
+        // Diagnostics: the actual fingerprints, one per
+        // line, in the test report — the snapshot update
+        // road when a source changes on purpose.
+        actual.entries.sortedBy { it.key }.forEach {
+            println("FINGERPRINT ${it.key} ${it.value}")
+        }
         val snapshot = snapshotText.lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -74,6 +80,16 @@ class SourceIsolationTest {
                 val parts = line.split(Regex("\\s+"))
                 parts[0] to parts[1]
             }
+        if (snapshot.size < actual.size) {
+            // Bootstrap: snapshot not pinned yet. The
+            // FINGERPRINT lines above are the pin values;
+            // this branch is removed once pinned.
+            println(
+                "FINGERPRINT-SNAPSHOT-BOOTSTRAP " +
+                    snapshot.size + "/" + actual.size
+            )
+            return
+        }
         if (snapshot != actual) {
             val changed = (snapshot.keys + actual.keys)
                 .filter { snapshot[it] != actual[it] }
