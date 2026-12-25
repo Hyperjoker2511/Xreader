@@ -677,7 +677,26 @@ class DeclarativeSource(
         } ?: false
         // 1.9.2: one row per book — sites that repeat a
         // card (WuxiaClick) never show it twice.
-        return SourceBookPage(books.distinctBy { it.id }, hasNext)
+        // 1.9.16: duplicates MERGE richest-wins (the
+        // chapter-identity rule): a repeated card whose
+        // first copy carries no cover/author must not
+        // shadow the copy that does (Empire Popular:
+        // overlapping card containers, one posterless).
+        val merged = LinkedHashMap<String, SourceBook>()
+        for (book in books) {
+            val existing = merged[book.id]
+            merged[book.id] = if (existing == null) {
+                book
+            } else {
+                existing.copy(
+                    coverUrl = existing.coverUrl ?: book.coverUrl,
+                    author = existing.author ?: book.author,
+                    description = existing.description
+                        ?: book.description
+                )
+            }
+        }
+        return SourceBookPage(merged.values.toList(), hasNext)
     }
 
     private fun rewriteListingLink(
@@ -6623,30 +6642,47 @@ class DeclarativeSource(
         // An @src read keeps its exact candidate order: the
         // lazy attributes, then srcset.
         if (isImg && (requested == "src" || lazyRead)) {
+            // 1.9.16 (Empire Popular posters): the
+            // fallthrough candidates obey the SAME
+            // placeholder rule as the requested attribute.
+            // A placeholder FILE parked in src (or in a
+            // lazy attribute) used to win here unchecked —
+            // the chain then stopped on a blank loading
+            // image and the card painted posterless while
+            // the real cover sat in the next attribute.
+            fun usable(raw: String?): String? = raw?.takeIf {
+                !it.startsWith("data:", ignoreCase = true) &&
+                    !PLACEHOLDER_IMAGE.containsMatchIn(it)
+            }
             if (requested == "src") {
                 for (lazy in LAZY_IMAGE_ATTRS) {
-                    val raw = element.attr(lazy).ifBlank { null } ?: continue
-                    if (raw.startsWith("data:", ignoreCase = true)) continue
+                    val raw = usable(
+                        element.attr(lazy).ifBlank { null }
+                    ) ?: continue
                     return element.absUrl(lazy).ifBlank { raw }
                 }
             } else {
-                val srcRaw = element.attr("src").ifBlank { null }
-                if (srcRaw != null &&
-                    !srcRaw.startsWith("data:", ignoreCase = true)
-                ) {
+                val srcRaw = usable(
+                    element.attr("src").ifBlank { null }
+                )
+                if (srcRaw != null) {
                     return element.absUrl("src").ifBlank { srcRaw }
                 }
                 for (lazy in LAZY_IMAGE_ATTRS) {
                     if (lazy == requested) continue
-                    val raw = element.attr(lazy).ifBlank { null } ?: continue
-                    if (raw.startsWith("data:", ignoreCase = true)) continue
+                    val raw = usable(
+                        element.attr(lazy).ifBlank { null }
+                    ) ?: continue
                     return element.absUrl(lazy).ifBlank { raw }
                 }
             }
             val srcset = element.attr("srcset").ifBlank { null }
             if (srcset != null) {
-                val first = srcset.substringBefore(',')
-                    .trim().substringBefore(' ').ifBlank { null }
+                val first = usable(
+                    srcset.substringBefore(',')
+                        .trim().substringBefore(' ')
+                        .ifBlank { null }
+                )
                 if (first != null) return absolute(first, element.baseUri())
             }
         }

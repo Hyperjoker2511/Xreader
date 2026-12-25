@@ -888,7 +888,15 @@ class MihonSourceAdapter(
         } ?: return null
         val http = mihon as? HttpSource ?: return null
         return try {
+            // 1.9.16: IO inside the bracket, exactly as
+            // getImage/getImageUrl/getPageList already do.
+            // pageBytes was the one adapter network road
+            // that ran on the CALLER's thread — a Main
+            // caller (chapter-image pass, bridge fetch)
+            // put the source's socket write on the main
+            // thread (NetworkOnMainThreadException).
             val bytes = bracketed {
+                withContext(Dispatchers.IO) {
                 // v1.5.11 (hunk 1B): LAZY image-url resolution —
                 // a page registered under its #xreaderPage= key
                 // still carries no image address; resolve it
@@ -908,6 +916,7 @@ class MihonSourceAdapter(
                         ?: throw SourceException(
                             "the page image came back empty"
                         )
+                }
                 }
             }
             if (bytes.isEmpty()) {

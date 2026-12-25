@@ -2197,7 +2197,22 @@ class SourceBookSync(
         return null
     }
 
-    private suspend fun fetchCoverTyped(book: Book, coverUrl: String?): CoverFetch {
+    private suspend fun fetchCoverTyped(
+        book: Book,
+        coverUrl: String?
+    ): CoverFetch = withContext(Dispatchers.IO) {
+        // 1.9.16: whole cover road on IO — the non-2xx
+        // body close below used to run on the caller's
+        // thread (Main from the book page), and closing
+        // an unread TLS body writes on the socket
+        // (NetworkOnMainThreadException, SSL write).
+        fetchCoverTypedOnIo(book, coverUrl)
+    }
+
+    private suspend fun fetchCoverTypedOnIo(
+        book: Book,
+        coverUrl: String?
+    ): CoverFetch {
         if (coverUrl.isNullOrBlank()) return CoverFetch.NoUrl
         val row = extensionDao.getById(book.extensionId ?: return CoverFetch.NoSourceRow)
             ?: return CoverFetch.NoSourceRow

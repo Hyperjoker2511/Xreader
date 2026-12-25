@@ -794,7 +794,13 @@ class ExtensionService(
      * NOT run through [guarded]: a dead image host must not count
      * toward a source's failure health.
      */
-    suspend fun fetchBytes(handle: SourceHandle, url: String): AppResult<ByteArray> {
+    suspend fun fetchBytes(
+        handle: SourceHandle,
+        url: String
+    ): AppResult<ByteArray> = withContext(Dispatchers.IO) {
+        // 1.9.16: network never on the caller's thread —
+        // chapter-image callers ride viewModelScope
+        // (Main); the byte road owns its dispatcher.
         // Keiyoushi player (K4): a page this handle's adapter
         // resolved is fetched through the SOURCE's own image
         // request (its headers, its client, the player's
@@ -804,7 +810,7 @@ class ExtensionService(
         // doesn't know (a cover, a text-chapter image) takes
         // the ordinary path below.
         (handle.source as? MihonSourceAdapter)?.let { adapter ->
-            adapter.pageBytes(url)?.let { return it }
+            adapter.pageBytes(url)?.let { return@withContext it }
         }
         val permissions = ExtensionPermissions.parse(handle.extension.permissionsJson)
         val client = contextFactory.sourceClientFor(
@@ -812,7 +818,7 @@ class ExtensionService(
             label = handle.extension.displayName,
             permissions = permissions
         )
-        return client.getBytes(url)
+        client.getBytes(url)
     }
 
     // ── v1.0.2 (R24): account bookshelf ─────────────────────────────

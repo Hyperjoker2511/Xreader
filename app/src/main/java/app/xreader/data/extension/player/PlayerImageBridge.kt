@@ -115,7 +115,13 @@ object PlayerImageBridge {
     suspend fun fetch(url: String): ByteArray? {
         val fetch = synchronized(fetches) { fetches[url] }
             ?: return null
-        return runCatching { fetch.fetch(url) }.getOrNull()
+        // 1.9.16: page bytes never fetch on the
+        // caller's thread (Main included).
+        return kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO
+        ) {
+            runCatching { fetch.fetch(url) }.getOrNull()
+        }
     }
 
     /**
@@ -129,7 +135,11 @@ object PlayerImageBridge {
         val owner = ownerOf(url) ?: return false
         val resolver = synchronized(resolvers) { resolvers[owner] }
             ?: return false
-        runCatching { resolver.reresolve(url) }
+        kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO
+        ) {
+            runCatching { resolver.reresolve(url) }
+        }
         return knows(url)
     }
 

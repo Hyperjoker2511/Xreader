@@ -1910,7 +1910,10 @@ class RepoManager(
         return AppResult.Ok(index to body)
     }
 
-    private suspend fun fetchRaw(url: String): AppResult<String> {
+    private suspend fun fetchRaw(url: String): AppResult<String> =
+        withContext(Dispatchers.IO) { fetchRawOnIo(url) }
+
+    private suspend fun fetchRawOnIo(url: String): AppResult<String> {
         val response = when (
             val result = transport.execute(HttpTransport.Request(url = url))
         ) {
@@ -1933,7 +1936,10 @@ class RepoManager(
         return AppResult.Ok(bytes.toString(Charsets.UTF_8))
     }
 
-    private suspend fun downloadBytes(url: String): AppResult<ByteArray> {
+    private suspend fun downloadBytes(url: String): AppResult<ByteArray> =
+        withContext(Dispatchers.IO) { downloadBytesOnIo(url) }
+
+    private suspend fun downloadBytesOnIo(url: String): AppResult<ByteArray> {
         val response = when (
             val result = transport.execute(HttpTransport.Request(url = url))
         ) {

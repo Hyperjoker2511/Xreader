@@ -82,8 +82,24 @@ class ChapterTextLoader(
         data object Preparing : Outcome
     }
 
-    /** Ensures the chapter's text is stored on this device. */
-    suspend fun ensureStored(bookId: Long, chapter: Chapter): Outcome {
+    /** Ensures the chapter's text is stored on this device.
+     * 1.9.16: the whole road runs on IO — reader callers
+     * ride viewModelScope (Main), and the live fetch +
+     * chapter-image pass + file writes must never put
+     * network or disk work on the main thread. */
+    suspend fun ensureStored(
+        bookId: Long,
+        chapter: Chapter
+    ): Outcome = kotlinx.coroutines.withContext(
+        kotlinx.coroutines.Dispatchers.IO
+    ) {
+        ensureStoredOnIo(bookId, chapter)
+    }
+
+    private suspend fun ensureStoredOnIo(
+        bookId: Long,
+        chapter: Chapter
+    ): Outcome {
         // Refresh the row first (one cheap read): a copy may have
         // landed since the caller read it, and a stale row must
         // not trigger a second fetch of a stored chapter.

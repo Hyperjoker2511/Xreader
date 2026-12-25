@@ -136,7 +136,7 @@ class UrlChapterFetcher(
         val gate = Semaphore(MAX_PARALLEL_IMAGES)
         val fetched: List<Pair<String, String>?> = coroutineScope {
             jobs.map { job ->
-                async {
+                async(kotlinx.coroutines.Dispatchers.IO) {
                     if (job.target.isFile && job.target.length() > 0) {
                         job.url to job.name
                     } else {
@@ -378,7 +378,7 @@ class DownloadEngine(
             if (batch.isEmpty()) return
             coroutineScope {
                 batch.map { item ->
-                    async {
+                    async(kotlinx.coroutines.Dispatchers.IO) {
                         global.withPermit {
                             val host = hostOf(locatorHint(item))
                             val handled = if (host != null) {

@@ -232,7 +232,9 @@ class OkHttpTransport(
                         headers = response.headers.toMap(),
                         headerValues = response.headers
                             .map { it.first to it.second },
-                        body = response.body?.byteStream(),
+                        body = response.body?.byteStream()?.let {
+                            MainSafeBodyStream(it)
+                        },
                         isPartialContent = response.code == 206
                     )
                 )
@@ -310,5 +312,88 @@ class OkHttpTransport(
                 app.xreader.data.extension.HostPolitenessInterceptor()
             )
             .build()
+    }
+}
+
+/**
+ * 1.9.16: the transport's body stream, main-thread safe.
+ * execute() already runs on the transport dispatcher, but
+ * the returned stream is read/closed by the CALLER — and
+ * several callers ride Main (viewModelScope). Reading or
+ * closing an unread TLS body on the main thread throws
+ * NetworkOnMainThreadException (SSL write in okio, owner
+ * crash 2026-12-25). Primary roads now own IO
+ * dispatchers; this wrapper is the floor under every
+ * remaining caller: a read/skip that lands on the Android
+ * main thread is performed on a daemon IO thread (the
+ * caller parks for that one read — the pre-fix behaviour
+ * was a crash), and close() from main is handed off
+ * asynchronously (closing must never park or crash UI).
+ * Off-main callers touch the delegate directly, unchanged.
+ */
+internal class MainSafeBodyStream(
+    private val delegate: InputStream,
+    private val isMainThread: () -> Boolean = ::isAndroidMainThread
+) : InputStream() {
+
+    override fun read(): Int = offMain { delegate.read() }
+
+    override fun read(b: ByteArray): Int =
+        offMain { delegate.read(b) }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int =
+        offMain { delegate.read(b, off, len) }
+
+    override fun skip(n: Long): Long = offMain { delegate.skip(n) }
+
+    override fun available(): Int = delegate.available()
+
+    override fun mark(readlimit: Int) = delegate.mark(readlimit)
+
+    override fun reset() = delegate.reset()
+
+    override fun markSupported(): Boolean =
+        delegate.markSupported()
+
+    override fun close() {
+        if (isMainThread()) {
+            closeExecutor.execute {
+                runCatching { delegate.close() }
+            }
+        } else {
+            delegate.close()
+        }
+    }
+
+    private fun <T> offMain(block: () -> T): T {
+        if (!isMainThread()) return block()
+        val future = closeExecutor.submit<T> { block() }
+        return try {
+            future.get()
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw IOException("interrupted while reading", e)
+        }
+    }
+
+    companion object {
+        private val closeExecutor =
+            java.util.concurrent.Executors.newCachedThreadPool {
+                runnable ->
+                Thread(runnable, "xreader-body-io").apply {
+                    isDaemon = true
+                }
+            }
+
+        /** True only on the Android main thread; JVM unit
+         * tests (Looper stub) read false and delegate
+         * directly. */
+        fun isAndroidMainThread(): Boolean = runCatching {
+            val main = android.os.Looper.getMainLooper()
+            main != null &&
+                android.os.Looper.myLooper() == main
+        }.getOrDefault(false)
     }
 }

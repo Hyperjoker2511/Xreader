@@ -239,7 +239,20 @@ class ExtensionChapterFetcher(
     private val chapterListHealer: (suspend (book: app.xreader.data.db.Book) -> Unit)? = null
 ) : ChapterFetcher {
 
-    override suspend fun fetch(candidate: ChapterCandidate): FetchOutcome {
+    /** 1.9.16: the whole fetch — source call, image
+     * pass, page files, conversion — runs on IO. The
+     * image pass's async children used to inherit the
+     * caller's dispatcher (Main from the reader), so
+     * chapter images fetched on the main thread. */
+    override suspend fun fetch(
+        candidate: ChapterCandidate
+    ): FetchOutcome = withContext(Dispatchers.IO) {
+        fetchOnIo(candidate)
+    }
+
+    private suspend fun fetchOnIo(
+        candidate: ChapterCandidate
+    ): FetchOutcome {
         // v1.5.10 (B5): when this fetcher serves a known book,
         // resolve through the book-aware seam — a stale stored
         // row id heals by stable identity instead of failing
@@ -958,7 +971,7 @@ class ExtensionChapterFetcher(
             val semaphore = Semaphore(MAX_PARALLEL_IMAGE_FETCHES)
             val fetched: List<ImageFetchOutcome?> = coroutineScope {
                 planned.map { image ->
-                    async {
+                    async(Dispatchers.IO) {
                         semaphore.withPermit {
                             val bytes = runCatching {
                                 when (
@@ -1101,7 +1114,7 @@ class ExtensionChapterFetcher(
         val semaphore = Semaphore(MAX_PARALLEL_IMAGE_FETCHES)
         val fetched: List<Pair<Int, String>?> = coroutineScope {
             jobs.map { job ->
-                async {
+                async(Dispatchers.IO) {
                     if (job.target.isFile && job.target.length() > 0L) {
                         job.index to job.fileName
                     } else {

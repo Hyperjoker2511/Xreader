@@ -1230,7 +1230,12 @@ class ProviderPackManager(
         return repo.copy(id = repoDao.insert(repo))
     }
 
-    private suspend fun fetchRaw(url: String): AppResult<String> {
+    private suspend fun fetchRaw(url: String): AppResult<String> =
+        kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO
+        ) { fetchRawOnIo(url) }
+
+    private suspend fun fetchRawOnIo(url: String): AppResult<String> {
         val response = when (
             val result = transport.execute(HttpTransport.Request(url = url))
         ) {

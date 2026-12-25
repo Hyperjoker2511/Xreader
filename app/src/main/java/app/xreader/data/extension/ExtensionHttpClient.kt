@@ -226,6 +226,40 @@ class ExtensionHttpClient(
         tooLargeMessage: String,
         limiter: RateLimiter
     ): AppResult<RawResponse<T>> {
+        // 1.9.16: the whole request road — session load,
+        // redirect hops, body read/close — runs on IO,
+        // never the caller's thread (Main included).
+        // The search-scope stamp is captured BEFORE the
+        // hop (its thread-local twin lives on the
+        // caller's thread across the runBlocking bridge)
+        // and re-installed as a context element so the
+        // 15 s search call timeout still lands.
+        val searchScoped = SearchCallScope.isActive()
+        val context: kotlin.coroutines.CoroutineContext =
+            kotlinx.coroutines.Dispatchers.IO +
+                if (searchScoped) {
+                    SearchCallScope
+                } else {
+                    kotlin.coroutines.EmptyCoroutineContext
+                }
+        return kotlinx.coroutines.withContext(context) {
+            requestRawOnIo(
+                method, url, body, contentType, headers,
+                readBody, tooLargeMessage, limiter
+            )
+        }
+    }
+
+    private suspend fun <T> requestRawOnIo(
+        method: String,
+        url: String,
+        body: String?,
+        contentType: String?,
+        headers: Map<String, String>,
+        readBody: (HttpTransport.Response) -> T?,
+        tooLargeMessage: String,
+        limiter: RateLimiter
+    ): AppResult<RawResponse<T>> {
         // v1.3.4 (T3): the site's own Retry-After park is
         // honoured BEFORE the network is touched — every leg
         // fails fast with the same honest availability error
@@ -587,6 +621,10 @@ class ExtensionHttpClient(
                         }.getOrNull() ?: return AppResult.Err(
                             AppError.ExtensionFailed(label, "the site sent a broken redirect")
                         )
+                        // 1.9.16: close the redirect body
+                        // (on IO, this road's thread) instead
+                        // of leaking the connection.
+                        runCatching { resp.body?.close() }
                         // Loop back: the whitelist check runs again for
                         // the new host before any request is made.
                         currentUrl = next

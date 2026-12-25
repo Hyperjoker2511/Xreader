@@ -826,20 +826,16 @@ data class ChapterListPagination(
         // id leaves the placeholder unexpanded — the
         // request then fails honestly, never a guessed
         // tag.
-        val powmodExpanded = Regex(
-            """\{powmod:(\d+):bookId:(\d+)}"""
-        ).replace(template) { match ->
-            val exponent = bookId.trim().toLongOrNull()
-            if (exponent == null || exponent < 0) {
-                match.value
-            } else {
-                java.math.BigInteger(match.groupValues[1])
-                    .modPow(
-                        java.math.BigInteger.valueOf(exponent),
-                        java.math.BigInteger(match.groupValues[2])
-                    ).toString()
-            }
-        }
+        // 1.9.16: NO Regex here. The 1.9.13 pattern ended
+        // in a bare } — Android ICU rejects it (the same
+        // class 1.9.15 fixed in expandJsonTemplate), and
+        // expand() runs for EVERY paginated chapter walk,
+        // so every paginated source's chapter list died
+        // on the phone while JVM tests stayed green and
+        // catalogue lists (which never expand) loaded.
+        // Manual placeholder parsing cannot regress
+        // into a regex-dialect crash.
+        val powmodExpanded = expandPowmod(template, bookId)
         return powmodExpanded
             .replace("{bookUrl}", bookUrl.trimEnd('/'))
             .replace("{bookId}", bookId)
@@ -851,6 +847,49 @@ data class ChapterListPagination(
             .replace("{page0}", (page - 1).coerceAtLeast(0).toString())
             .replace("{offset}", ((page - 1) * pageSize).toString())
             .replace("{limit}", pageSize.toString())
+    }
+
+    /** 1.9.16: {powmod:<base>:bookId:<modulus>} expanded
+     * by hand — see expand(). A malformed placeholder or
+     * a non-numeric book id leaves the template untouched
+     * (honest failure downstream, never a guessed tag). */
+    private fun expandPowmod(template: String, bookId: String): String {
+        val marker = "{powmod:"
+        var out = template
+        var searchFrom = 0
+        while (true) {
+            val start = out.indexOf(marker, searchFrom)
+            if (start < 0) return out
+            val end = out.indexOf('}', start)
+            if (end < 0) return out
+            val inner = out.substring(start + marker.length, end)
+            val parts = inner.split(":")
+            val exponent = bookId.trim().toLongOrNull()
+            val replacement = if (
+                parts.size == 3 && parts[1] == "bookId" &&
+                parts[0].isNotEmpty() &&
+                parts[0].all { it.isDigit() } &&
+                parts[2].isNotEmpty() &&
+                parts[2].all { it.isDigit() } &&
+                exponent != null && exponent >= 0
+            ) {
+                runCatching {
+                    java.math.BigInteger(parts[0]).modPow(
+                        java.math.BigInteger.valueOf(exponent),
+                        java.math.BigInteger(parts[2])
+                    ).toString()
+                }.getOrNull()
+            } else {
+                null
+            }
+            if (replacement == null) {
+                searchFrom = end + 1
+            } else {
+                out = out.substring(0, start) + replacement +
+                    out.substring(end + 1)
+                searchFrom = start + replacement.length
+            }
+        }
     }
 
     /** The book id [pageHtml] carries, or null when the pattern

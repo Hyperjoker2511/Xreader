@@ -55,6 +55,19 @@ class OpdsClient(private val transport: HttpTransport) {
         serverId: Long,
         url: String,
         credentials: CredentialsProvider
+    ): AppResult<OpdsFeed> =
+        // 1.9.16: body read/close/parse on IO, never
+        // the caller's thread.
+        kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO
+        ) {
+            fetchFeedOnIo(serverId, url, credentials)
+        }
+
+    private suspend fun fetchFeedOnIo(
+        serverId: Long,
+        url: String,
+        credentials: CredentialsProvider
     ): AppResult<OpdsFeed> {
         val auth = credentials.credentialsFor(serverId)
         val response = when (val result = transport.execute(

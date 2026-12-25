@@ -115,7 +115,13 @@ object DeclarativeImageBridge {
      * back to a plain fetch. */
     suspend fun fetch(url: String): ByteArray? {
         val installed = byteFetch ?: return null
-        return runCatching { installed.fetch(url) }.getOrNull()
+        // 1.9.16: cover bytes never fetch on the
+        // caller's thread (Main included).
+        return kotlinx.coroutines.withContext(
+            kotlinx.coroutines.Dispatchers.IO
+        ) {
+            runCatching { installed.fetch(url) }.getOrNull()
+        }
     }
 
     /** Test seam: the bridge is a process singleton, so JVM
