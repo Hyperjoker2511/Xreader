@@ -81,7 +81,7 @@ object SourceIsolation {
         SourceModule("wntl"),
         SourceModule("mtlnovel"),
         SourceModule("nobadnovel"),
-        SourceModule("asianovel", 16),
+        SourceModule("asianovel", 17),
         SourceModule("woopread"),
         SourceModule("noveli"),
         SourceModule("novelarchive", 15),
@@ -101,7 +101,7 @@ object SourceIsolation {
         SourceModule("empirenovel", 15),
         SourceModule("noveldex", 15),
         SourceModule("cyrisia", 17),
-        SourceModule("bunkobon", 16),
+        SourceModule("bunkobon", 17),
         SourceModule("xnovel", 15),
         SourceModule("mvlempyr", 17)
     )

@@ -180,7 +180,7 @@ object BundledDefaults {
      * first source pack overriding them in place, not by
      * touching inbuilt definitions.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 16 // 1.9.18: MVLEMPYR details via Helios WP API (no CF wall for novel-code/chapters), smooth M3 transitions without NavHost Haze lag, FreeWebNovel pagination retry, Lnori JXL skip
+    const val BUNDLED_DEFINITIONS_EPOCH = 17 // 1.9.20: AsiaNovel Fictioneer v3 selectors, Bunkobon EPUB reader endpoint, MVLEMPYR Helios JSON fix, Lnori XML namespace fix, reader/UI smoothness
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

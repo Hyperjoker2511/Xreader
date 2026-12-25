@@ -26,7 +26,7 @@ class Fix192Test {
 
     @Test
     fun `epoch 14 and no identical popular latest`() {
-        assertEquals(16, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(17, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
         for (c in BundledDefaults.configs()) {
             if (c.popular != null && c.latest != null) {
                 assertTrue(c.id, c.popular!!.url != c.latest!!.url)

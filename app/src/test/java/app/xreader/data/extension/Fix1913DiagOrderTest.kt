@@ -474,7 +474,7 @@ class Fix1913DiagOrderTest {
         val asia = config("bundled-asianovel")
         assertTrue(asia.needsRendering)
         assertEquals(
-            16, SourceIsolation.inbuiltDefinitionVersion("asianovel")
+            17, SourceIsolation.inbuiltDefinitionVersion("asianovel")
         )
     }
 }
