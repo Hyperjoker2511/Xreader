@@ -58,8 +58,10 @@ class Fix1911AsiaBrightSynopsisTest {
             asia.config.needsRendering
         )
         val popular = asia.config.popular!!
-        assertTrue(popular.results.contains("a[href*='/story/']"))
-        assertTrue(popular.results.contains("li.card._story"))
+        // Anchor rows only: chained selectors are
+        // first-match-wins, one old card would block a
+        // fallback chain (fresh-review catch).
+        assertEquals("a[href*='/story/']", popular.results)
         assertEquals("/story/[^/]+$", popular.linkPattern)
         assertTrue(
             asia.config.renderWaitSelector!!
@@ -97,6 +99,9 @@ class Fix1911AsiaBrightSynopsisTest {
             <a href="/story/3862/"><img data-src="/covers/b.jpg">
               <div>The Widower Counterattack</div></a>
             <a href="/genre/romance/">Romance</a>
+            <ul><li class="card _story">
+              <a href="/story/1111/">Old Card Book</a>
+            </li></ul>
             </body></html>
         """.trimIndent()
         val transport = FakeTransport { FakeTransport.ok(html) }
@@ -107,7 +112,7 @@ class Fix1911AsiaBrightSynopsisTest {
             )
         )
         val page = DeclarativeSource(asia, context).popular(1)
-        assertEquals(2, page.books.size)
+        assertEquals(3, page.books.size)
         assertTrue(
             page.books.all { it.id.contains("/story/") }
         )
@@ -126,9 +131,15 @@ class Fix1911AsiaBrightSynopsisTest {
             "young gentleman who transmigrated into a modern " +
             "fictional novel and became a cannon-fodder fake " +
             "young master sharing his name."
-        val payload = """{"component":"Series/Show","props":{"series":{"title":"Salted Fish","synopsis":"$synopsis"}}}"""
+        val longer = "A recommended book with a much longer " +
+            "description that must never win over the opened " +
+            "series own synopsis, however long and detailed " +
+            "and tempting it is for a longest-candidate scan."
+        val payload = """{"component":"Series/Show","props":{"series":{"title":"Salted Fish","description":"$synopsis"},"recommended":[{"title":"Other","description":"$longer$longer"}]}}"""
         val escaped = payload.replace("\"", "&quot;")
         val html = "<html><head><title>Salted Fish</title>" +
+            "<meta name=\"description\" content=\"Read Salted " +
+            "Fish online free, updated chapters daily here.\">" +
             "</head><body><div id=\"app\" data-page=\"$escaped\">" +
             "</div></body></html>"
         val transport = FakeTransport { FakeTransport.ok(html) }

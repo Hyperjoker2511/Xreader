@@ -553,7 +553,7 @@
     "renderBudgetMs": 20000,
     "search": {
      "url": "https://www.asianovel.net/?s={query}&post_type=fcn_story",
-     "results": "li.card._story || a[href*='/story/']",
+     "results": "a[href*='/story/']",
      "title": ".card__title a || h3 || h2 || img@alt || @title || @text",
      "link": ".card__title a@href || @href",
      "cover": "img@data-src || img@data-lazy-src || img@src",
@@ -561,7 +561,7 @@
     },
     "popular": {
      "url": "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
-     "results": "li.card._story || a[href*='/story/']",
+     "results": "a[href*='/story/']",
      "title": ".card__title a || h3 || h2 || img@alt || @title || @text",
      "link": ".card__title a@href || @href",
      "cover": "img@data-src || img@data-lazy-src || img@src",
@@ -569,7 +569,7 @@
     },
     "latest": {
      "url": "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=modified",
-     "results": "li.card._story || a[href*='/story/']",
+     "results": "a[href*='/story/']",
      "title": ".card__title a || h3 || h2 || img@alt || @title || @text",
      "link": ".card__title a@href || @href",
      "cover": "img@data-src || img@data-lazy-src || img@src",
@@ -580,7 +580,7 @@
      "author": ".author",
      "description": ".story__summary",
      "chapters": {
-      "list": "a.chapter-group__list-item-link || a[href*='/chapter/']",
+      "list": "a[href*='/chapter/']",
       "name": "@text",
       "link": "@href"
      }

@@ -1233,9 +1233,11 @@ class BookDetailViewModel(
                 return@launch
             }
             if (book.chapterListComplete) return@launch
-            storyLocal.value = storyLocal.value.copy(
-                chaptersLoading = true, chaptersError = null
-            )
+            if (!quiet) {
+                storyLocal.value = storyLocal.value.copy(
+                    chaptersLoading = true, chaptersError = null
+                )
+            }
             when (
                 val result = container.sourceBookSync.completeChapters(book)
             ) {
@@ -1837,7 +1839,7 @@ class BookDetailViewModel(
                     current.chapters.size
                 ) && SynopsisHealPolicy.claim(book.id)
             ) {
-                refreshChapters()
+                refreshChapters(quiet = true)
             }
         }
     }
@@ -2033,7 +2035,7 @@ class BookDetailViewModel(
      * untouched — refresh writes no chapter rows on its error
      * paths, and its zero-chapter guard keeps a stored list a
      * walled fetch came back empty against. */
-    fun refreshChapters() {
+    fun refreshChapters(quiet: Boolean = false) {
         viewModelScope.launch {
             val book = container.database.bookDao().getById(bookId) ?: return@launch
             if (book.sourceType != app.xreader.data.db.SourceType.EXTENSION) return@launch
@@ -2099,7 +2101,7 @@ class BookDetailViewModel(
                     val healed = headWasMissing &&
                         !ChapterListIntegrity.headMissing(after) &&
                         after.isNotEmpty()
-                    _messages.tryEmit(
+                    if (!quiet) _messages.tryEmit(
                         when {
                             healed ->
                                 "Chapter list refreshed — ${after.size} chapters · " +
@@ -2119,7 +2121,15 @@ class BookDetailViewModel(
                     // never a second rendering of the error
                     // (the code-129 proof's toast repeated the
                     // card's garbled text verbatim).
-                    _messages.tryEmit(noteChaptersError(result.error))
+                    if (quiet) {
+                        storyLocal.value = storyLocal.value.copy(
+                            chaptersLoading = false
+                        )
+                    } else {
+                        _messages.tryEmit(
+                            noteChaptersError(result.error)
+                        )
+                    }
                 }
             }
         }

@@ -4170,6 +4170,7 @@ class DeclarativeSource(
         //     details leg never read — the carried-in gap).
         if (extracted == null) {
             return synopsisBlockText(doc)
+                ?: seriesPayloadDescriptionText(doc)
                 ?: metaDescriptionText(doc)
                 ?: jsonLdDescriptionText(doc)
                 ?: payloadDescriptionText(doc)
@@ -4271,6 +4272,37 @@ class DeclarativeSource(
                     jsonLdDescription(child)?.let { return it }
                 }
             else -> Unit
+        }
+        return null
+    }
+
+    /** Ladder rung 2b (1.9.11, BrightNovel): the opened
+     * series' OWN description inside an Inertia data-page
+     * payload — props.series.description — read scoped,
+     * before meta/SEO snippets and before the unscoped
+     * longest-candidate scan, which a recommended book's
+     * longer description could otherwise win. */
+    private fun seriesPayloadDescriptionText(
+        doc: Document
+    ): String? {
+        for (el in doc.select("[data-page]")) {
+            val root = runCatching {
+                ajaxJson.parseToJsonElement(el.attr("data-page"))
+            }.getOrNull() as? kotlinx.serialization.json.JsonObject
+                ?: continue
+            val props = root["props"] as?
+                kotlinx.serialization.json.JsonObject
+            val series = (props?.get("series") ?: root["series"])
+                as? kotlinx.serialization.json.JsonObject
+                ?: continue
+            for (key in listOf("description", "synopsis")) {
+                val raw = (series[key] as?
+                    kotlinx.serialization.json.JsonPrimitive)
+                    ?.contentOrNull ?: continue
+                val cleaned = app.xreader.domain.reader
+                    .SynopsisText.stripBoilerplate(raw)
+                if (cleaned.length >= 40) return cleaned
+            }
         }
         return null
     }

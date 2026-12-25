@@ -431,7 +431,7 @@ SOURCES.append(source(
 asia = spec(
     "https://www.asianovel.net/stories/page/{page}/"
     "?order=desc&orderby=comment_count",
-    "li.card._story || a[href*='/story/']",
+    "a[href*='/story/']",
     ".card__title a || h3 || h2 || img@alt || @title || @text",
     ".card__title a@href || @href",
     cover="img@data-src || img@data-lazy-src || img@src",
@@ -456,8 +456,7 @@ SOURCES.append(source(
             "title": "h1", "author": ".author",
             "description": ".story__summary",
             "chapters": {
-                "list": "a.chapter-group__list-item-link || "
-                        "a[href*='/chapter/']",
+                "list": "a[href*='/chapter/']",
                 "name": "@text", "link": "@href"}},
         "chapter": {"content": "section#chapter-content"}},
     definition_version=15))
