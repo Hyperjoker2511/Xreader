@@ -1283,7 +1283,7 @@ class ExtensionChapterFetcher(
             workDir.deleteRecursively()
             workDir.mkdirs()
             val parsed = when (
-                val result = EpubParser().parse(epubFile, workDir)
+                val result = EpubParser().parse(epubFile, workDir) {}
             ) {
                 is AppResult.Err -> return FetchOutcome.Failure(result.error)
                 is AppResult.Ok -> result.value

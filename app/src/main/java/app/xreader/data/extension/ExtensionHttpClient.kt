@@ -222,7 +222,6 @@ class ExtensionHttpClient(
             "GET", url, null, null, headers,
             { resp -> streamBodyToFile(resp, temp, maxBytes) },
             "the file was too large to load (over ${maxBytes / (1024 * 1024)} MB)",
-            recordShape = false,
             limiter = byteLimiter
         )
         return when (raw) {
