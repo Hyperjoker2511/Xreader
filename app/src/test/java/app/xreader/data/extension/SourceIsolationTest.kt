@@ -235,7 +235,7 @@ class SourceIsolationTest {
             id = "test-pack",
             version = 1,
             date = "2026-12-25",
-            packBaseEpoch = 0,
+            baseEpoch = 0,
             formatVersion =
                 ProviderPackCodec.FORMAT_VERSION_STORAGE,
             sources = listOf(
