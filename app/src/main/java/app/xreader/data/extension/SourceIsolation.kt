@@ -84,7 +84,7 @@ object SourceIsolation {
         SourceModule("asianovel", 16),
         SourceModule("woopread"),
         SourceModule("noveli"),
-        SourceModule("novelarchive"),
+        SourceModule("novelarchive", 15),
         SourceModule("wetriedtls"),
         SourceModule("fenrirealm"),
         SourceModule("lnori"),
@@ -95,15 +95,15 @@ object SourceIsolation {
         SourceModule("lnt", 15),
         SourceModule("novelfire"),
         SourceModule("novelphoenix"),
-        SourceModule("brightnovel"),
+        SourceModule("brightnovel", 15),
         SourceModule("syosetu"),
         SourceModule("thenovel"),
         SourceModule("empirenovel", 15),
         SourceModule("noveldex", 15),
-        SourceModule("cyrisia", 16),
+        SourceModule("cyrisia", 17),
         SourceModule("bunkobon", 16),
         SourceModule("xnovel", 15),
-        SourceModule("mvlempyr", 16)
+        SourceModule("mvlempyr", 17)
     )
 
     private val versions: Map<String, Int> =
@@ -219,13 +219,24 @@ object SourceIsolation {
      * Popular, newest-chapter rows = Latest — distinct
      * lists, owner-proved). Method/body ride along so a
      * POST shape can never collide with a GET shelf. */
+    /** 1.9.13: the ONE catalogue-identity rule, shared by
+     * the contract above and DeclarativeSource's tab
+     * honesty (supportsLatest). Same URL read with a
+     * different sort (jsonSortField) or a different
+     * local-filter reading is a DIFFERENT list — the
+     * Cyrisia one-tab bug was supportsLatest comparing
+     * URLs only while this key already knew better. */
+    fun sameCatalogueList(a: ListSpec, b: ListSpec): Boolean =
+        catalogueKey(a) == catalogueKey(b)
+
     private fun catalogueKey(spec: ListSpec): String =
         spec.method.uppercase() + " " +
             normaliseCatalogueUrl(spec.url) +
             " " + (spec.body ?: "") +
             " " + spec.results.trim() +
             " " + (spec.jsonPath ?: "") +
-            " " + (spec.jsonSortField ?: "")
+            " " + (spec.jsonSortField ?: "") +
+            " " + if (spec.localFilter) "localFilter" else ""
 
     /** Cosmetic URL differences do not make a new list:
      * fragment stripped, scheme/host lowercased, one

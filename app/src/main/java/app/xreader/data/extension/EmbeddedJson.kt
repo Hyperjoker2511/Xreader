@@ -652,10 +652,31 @@ object EmbeddedJson {
     /** The string at a dot path inside one record, or null
      * when absent, not a primitive, or blank. Numbers and
      * booleans read as their literal text. */
-    fun stringAt(record: JsonObject, fieldPath: String): String? {
+    fun stringAt(record: JsonObject, fieldPath: String): String? =
+        stringAt(record as JsonElement, fieldPath)
+
+    /** 1.9.13: the same read for TUPLE records — a record
+     * that is itself a JSON array ([name, kind] titles,
+     * [file, title, date] chapter rows) addressed by
+     * numeric field paths ("0", "1", …), which [resolve]
+     * already walks. Object records read exactly as
+     * before. */
+    fun stringAt(record: JsonElement, fieldPath: String): String? {
         val element = resolve(record, fieldPath) as? JsonPrimitive
             ?: return null
         return element.contentOrNull?.ifBlank { null }
+    }
+
+    /** 1.9.13: a named JSON script block's payload
+     * (`<script id="ch-data">…</script>` — Cyrisia's
+     * chapter rows ride there, not in Next/Inertia/RSC
+     * roots). Null when absent or unparseable. */
+    fun scriptJson(doc: Document, id: String): JsonElement? {
+        val text = runCatching {
+            doc.selectFirst("script#$id")?.data()
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { json.parseToJsonElement(text) }
+            .getOrNull()
     }
 
     /** The envelope keys list-shaped payloads travel under,

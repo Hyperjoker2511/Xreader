@@ -30,17 +30,46 @@ data class PageShape(
     val rows: Int? = null,
     val host: String = "",
     val errorMarker: String? = null,
-    val atMs: Long = 0L
+    val atMs: Long = 0L,
+    /** 1.9.13 (AsiaNovel evidence): shape counts only —
+     * how big the received page was and how many anchors
+     * it carried. Together with [rows] they separate
+     * "challenge page returned as empty" from "real
+     * page, extraction read zero" from "JS shell" on
+     * the device, where the wall legs can actually be
+     * proven. No body, no URLs, no values. */
+    val bodyBytes: Int? = null,
+    val anchorCount: Int? = null
 ) {
+    /** 1.9.13: the page-shape classification — one word
+     * for what the fetch actually received, so a
+     * zero-row catalogue names its own cause class in
+     * the problem report instead of a selector guess. */
+    fun classification(): String = when {
+        errorMarker != null || status == null -> "no-answer"
+        markers.isNotEmpty() -> "challenge"
+        status >= 400 -> "http-error"
+        rows != null && rows > 0 -> "content"
+        rows == 0 && (anchorCount ?: 0) > 20 ->
+            "content-zero-rows"
+        rows == 0 && (bodyBytes ?: Int.MAX_VALUE) < 20_000 ->
+            "shell-or-empty"
+        rows == 0 -> "zero-rows"
+        else -> "unjudged"
+    }
+
     /** One plain line for the diagnostics screen. */
     fun summary(): String = buildString {
         append("Last page received: ")
         append(status?.let { "HTTP $it" } ?: "no answer")
+        append(" · shape: ${classification()}")
         title?.takeIf { it.isNotBlank() }?.let { append(" · “$it”") }
         if (markers.isNotEmpty()) {
             append(" · markers: ${markers.joinToString(", ")}")
         }
         rows?.let { append(" · $it rows read") }
+        bodyBytes?.let { append(" · $it bytes") }
+        anchorCount?.let { append(" · $it anchors") }
         if (host.isNotBlank()) append(" · from $host")
         errorMarker?.let { append(" · $it") }
     }
@@ -69,12 +98,35 @@ object PageShapeLog {
     }
 
     /** Attach an extracted-row count to the session's last
-     * fetch record (the catalogue's empty-listing note). */
+     * fetch record (the catalogue's empty-listing note).
+     * 1.9.13: a ZERO-row note is notable evidence — it
+     * enters the shareable diagnostic log with its
+     * classification (challenge / shell-or-empty /
+     * content-zero-rows), the device fact the next fix
+     * must be built on. */
     fun noteRows(sessionKey: String, rows: Int) {
         val old = bySession[sessionKey] ?: PageShape(
             sessionKey = sessionKey, atMs = System.currentTimeMillis()
         )
-        bySession[sessionKey] = old.copy(rows = rows)
+        val noted = old.copy(rows = rows)
+        bySession[sessionKey] = noted
+        if (rows == 0) {
+            DiagnosticLog.record(
+                "page-shape", noted.summary(), sessionKey
+            )
+        }
+    }
+
+    /** 1.9.13: anchor count of a received body — a cheap
+     * substring count, shape only (no hrefs read). */
+    fun anchorCountIn(body: String): Int {
+        var count = 0
+        var index = body.indexOf("<a ", ignoreCase = true)
+        while (index >= 0) {
+            count++
+            index = body.indexOf("<a ", index + 3, ignoreCase = true)
+        }
+        return count
     }
 
     fun lastFor(sessionKey: String): PageShape? = bySession[sessionKey]

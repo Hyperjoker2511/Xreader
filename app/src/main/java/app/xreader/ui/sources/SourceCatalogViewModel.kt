@@ -125,7 +125,16 @@ data class CatalogUiState(
      * datum — SourceBook carries none and no source listing
      * provides one — so the card's latest-chapter line stays
      * unbuilt rather than invented (D-121-W4-2, half). */
-    val libraryKeys: Set<String> = emptySet()
+    val libraryKeys: Set<String> = emptySet(),
+    /** 1.9.13 stale honesty: cached rows are on screen
+     * and the refresh behind them FAILED or timed out.
+     * The rows stay (never blank a filled catalogue),
+     * but they are labelled plainly as the last list we
+     * got, with a Try again door — a failed Latest
+     * refresh must never silently pose as fresh
+     * (NovelArchive "old novels"). Null = rows are as
+     * fresh as the last completed load. */
+    val staleNotice: String? = null
 )
 
 /**
@@ -331,6 +340,23 @@ object CatalogueCopy {
         } else {
             app.xreader.data.extension.SessionNeed.Kind.SITE_CHECK
         }
+    }
+
+    /** 1.9.13: the plain stale words when a cached list's
+     * refresh failed — same sentence shape every mode,
+     * Latest named because stale Latest is the lie that
+     * hurt (old novels presented as new). */
+    fun staleNotice(mode: CatalogMode): String = when (mode) {
+        CatalogMode.LATEST ->
+            "Showing the last Latest list we got — " +
+                "the update didn't finish, so this may " +
+                "not be the newest."
+        CatalogMode.POPULAR ->
+            "Showing the last Popular list we got — " +
+                "the update didn't finish."
+        CatalogMode.SEARCH ->
+            "Showing the last results we got — " +
+                "the update didn't finish."
     }
 
     /** 1.9.9: the one plain label, both faces. */
@@ -608,7 +634,7 @@ class SourceCatalogViewModel(
         ) return
         _state.value = _state.value.copy(
             mode = mode, books = emptyList(), page = 1,
-            loadCompleted = false
+            loadCompleted = false, staleNotice = null
         )
         if (mode != CatalogMode.SEARCH || _state.value.query.isNotBlank()) load(reset = true)
     }
@@ -759,6 +785,9 @@ class SourceCatalogViewModel(
             loadCompleted = snapshot.loadCompleted ||
                 cached != null,
             loading = true, errorMessage = null,
+            // A fresh attempt clears the stale label; the
+            // updating progress line rides alongside rows.
+            staleNotice = null,
             sessionNeed = if (reset) null else snapshot.sessionNeed,
             fetchClassification = if (reset) {
                 null
@@ -829,6 +858,13 @@ class SourceCatalogViewModel(
                 }
                 _state.value = _state.value.copy(
                     loading = false,
+                    // 1.9.13: kept cached rows are labelled
+                    // stale, never silently fresh.
+                    staleNotice = if (reset && keepCached) {
+                        CatalogueCopy.staleNotice(snapshot.mode)
+                    } else {
+                        _state.value.staleNotice
+                    },
                     errorMessage = if (reset && !keepCached) {
                         CatalogueCopy.TIMEOUT_MESSAGE
                     } else {
@@ -881,6 +917,17 @@ class SourceCatalogViewModel(
             _state.value = when (result) {
                 is AppResult.Err -> _state.value.copy(
                     loading = false,
+                    // 1.9.13: a failed refresh over rows
+                    // already on screen labels them stale
+                    // (the error card only shows when the
+                    // screen is empty).
+                    staleNotice = if (reset &&
+                        _state.value.books.isNotEmpty()
+                    ) {
+                        CatalogueCopy.staleNotice(snapshot.mode)
+                    } else {
+                        _state.value.staleNotice
+                    },
                     hasSession = failureHasSession,
                     // v1.5.3 (item 6): a shape-miss failure gets
                     // its own plain words — never the generic
@@ -991,6 +1038,7 @@ class SourceCatalogViewModel(
                     )
                     _state.value.copy(
                         loading = false,
+                        staleNotice = null,
                         loadCompleted = true,
                         books = merged,
                         page = page,

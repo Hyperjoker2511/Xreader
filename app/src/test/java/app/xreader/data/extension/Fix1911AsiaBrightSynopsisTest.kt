@@ -74,13 +74,18 @@ class Fix1911AsiaBrightSynopsisTest {
                     .isEmpty()
             )
         }
+        // Versions as promoted since (1.9.12 seven,
+        // 1.9.13 Cyrisia/MV): each at least the 1.9.11
+        // version-15 floor, legacy pack v3 still cannot
+        // overlay any of them.
         for (id in listOf(
             "asianovel", "noveldex", "cyrisia",
             "bunkobon", "xnovel", "mvlempyr"
         )) {
-            assertEquals(
-                15,
-                SourceIsolation.inbuiltDefinitionVersion(id)
+            assertTrue(
+                "$id version at least 15",
+                (SourceIsolation.inbuiltDefinitionVersion(id)
+                    ?: 0) >= 15
             )
             assertFalse(
                 "legacy pack v3 must not overlay $id",
@@ -88,12 +93,14 @@ class Fix1911AsiaBrightSynopsisTest {
             )
         }
         val asia = inbuilt.getValue("bundled-asianovel")
-        assertFalse(
-            "plain road first; escalation still renders",
+        // 1.9.12: render-first (clearance bound to the
+        // WebView TLS/UA), chained card/anchor rows.
+        assertTrue(
+            "render-first since 1.9.12",
             asia.needsRendering
         )
-        assertEquals(
-            "a[href*='/story/']", asia.popular!!.results
+        assertTrue(
+            "a[href*='/story/']" in asia.popular!!.results
         )
         assertEquals(
             "/story/[^/]+$", asia.popular!!.linkPattern
@@ -132,18 +139,22 @@ class Fix1911AsiaBrightSynopsisTest {
                 domains = listOf("www.asianovel.net")
             )
         )
-        val page = DeclarativeSource(asia, context).popular(1)
-        assertEquals(3, page.books.size)
-        assertTrue(
-            page.books.all { it.id.contains("/story/") }
+        // 1.9.12 chained rows are first-match-wins: the
+        // li.card._story arm matches first, so the old
+        // template card is the row read (anchor arm is
+        // the fallback when no card exists). Read rows
+        // directly — the render road is device-only.
+        val doc = org.jsoup.Jsoup.parse(
+            html, "https://www.asianovel.net/stories/"
         )
-        assertTrue(page.books.all { it.title.isNotBlank() })
-        assertEquals(
-            2, page.books.count { it.coverUrl != null }
-        )
-        assertTrue(
-            page.books.any { it.title.contains("Old Card") }
-        )
+        val page = DeclarativeSource(asia, context)
+            .readListingRows(
+                doc, asia.popular!!,
+                "https://www.asianovel.net/stories/"
+            )
+        assertEquals(1, page.books.size)
+        assertTrue(page.books[0].id.contains("/story/1111"))
+        assertTrue(page.books[0].title.contains("Old Card"))
     }
 
     @Test

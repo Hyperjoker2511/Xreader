@@ -1534,9 +1534,15 @@ internal object BundledSingles {
             name = name,
             baseUrl = "https://supernovanovels.com",
             backupHosts = listOf("brightnovels.com"),
-            needsRendering = true,
+            // 1.9.13 plain-first (diagnosis 2026-12-25):
+            // every leg answers PLAIN in 0.9–1.6 s with
+            // the Inertia payload — needsRendering + the
+            // 60 s budget was the slow load. No sign-in
+            // for catalogue/details/free text (proven).
+            // The render wait stays declared so the
+            // zero-row plain escalation (1.9.8) still
+            // waits for the payload root if it ever runs.
             renderWaitSelector = "div#app[data-page]",
-            renderBudgetMs = 60_000,
             search = ListSpec(
                 url = "https://supernovanovels.com/api/search?query={query}",
                 results = "",
@@ -1562,8 +1568,14 @@ internal object BundledSingles {
                 jsonPath = "props.seriesList.data",
                 jsonLinkTemplate = "/series/{value}"
             ),
+            // 1.9.13: Popular = sort=trending. The bare
+            // /series default sort is updated-like, so
+            // Popular and Latest shared the head (owner:
+            // same list). sort=trending is the distinct
+            // shelf, proven live 2026-12-25; Latest stays
+            // sort=updated above.
             popular = ListSpec(
-                url = "https://supernovanovels.com/series?page={page}",
+                url = "https://supernovanovels.com/series?sort=trending&page={page}",
                 results = "",
                 title = "title",
                 link = "slug",
@@ -1672,12 +1684,15 @@ internal object BundledSingles {
             name = name,
             baseUrl = "https://novelarchive.st",
             backupHosts = listOf("novelarchive.cc"),
-            // 1.9.4 candidate: longer budget when the
-            // fetch escalates to the browser view (slow
-            // Latest / loading Popular). Not needsRendering:
-            // bare-JSON API legs must not wait on a DOM
-            // selector that JSON pages never carry.
-            renderBudgetMs = 60_000,
+            // 1.9.13: the 60 s render budget is DROPPED
+            // (diagnosis 2026-12-25): the home Latest SSR
+            // answers plain in ~1.2 s, and the declared
+            // budget inflated every plain leg's bound
+            // (cached refresh gave up at 10 s and silently
+            // kept stale rows — now labelled stale). The
+            // ordinary bounded roads apply. Not
+            // needsRendering: bare-JSON API legs must not
+            // wait on a DOM selector JSON never carries.
             search = listing.copy(
                 url = "https://novelarchive.st/api/novels?search={query}&page={page}"
             ),
@@ -2151,41 +2166,75 @@ internal object BundledSingles {
         )
     }
 
-    /** Cyrisia (cyrisia.com) — 1.9.12 root fix. The site
-     * is a JS shell; its catalogue is the public JSON
-     * bookshelf (/api/bookshelf, popularity order, fields
-     * name/kind/count/updated — site facts, own code).
-     * Popular = shelf order, Latest = same shelf sorted
-     * by `updated`, search = local filter over the whole
-     * shelf (the site's own client-side search). No
-     * account for catalogue/details/text; sign-in only
-     * gates some volume downloads on the site itself.
-     * Posters ride /api/cover?series=<name>. Details read
-     * the series page; chapter text is #ch-text. */
+    /** Cyrisia (cyrisia.com) — 1.9.13 lighter roads
+     * (diagnosis 2026-12-25, re-probed live same day).
+     * The 1.9.12 bookshelf is 13.2 MB / 73,900 rows /
+     * ~31 s — on the phone it timed out and the failure
+     * read as a human check (false sign-in: catalogue
+     * is public). Roads now:
+     * - Popular = /api/trending-month (20 KB, 300 rows,
+     *   trending[].series_name/views). No cover_volume
+     *   rides it, so Popular posters heal from the
+     *   series page og:image (which carries v=).
+     * - Latest = /api/account/catalog/recent?type=
+     *   webnovel (public unauthenticated, 20 rows,
+     *   series[].name/cover_volume). LN recent is a
+     *   separate type=ln shelf — not merged (honest
+     *   partial: Latest is webnovel updates).
+     * - Search = local filter over /api/titles
+     *   (3.5 MB [name, kind] tuples — still the heavy
+     *   leg, but a quarter of the shelf; memoised per
+     *   source instance).
+     * Posters need BOTH params: /api/cover?series=X
+     * 404s, &v=<first filename> answers (proven).
+     * Chapters: DOM anchors are only first/last; the
+     * full list is the ch-data script's rows tuples
+     * [file, title, date] (3,280 proven), read URLs
+     * /read/<series>/<file>. Details og:description/
+     * og:image; chapter text #ch-text. No sign-in for
+     * catalogue/details/text. */
     fun cyrisia(id: String, name: String): DeclarativeConfig {
-        val shelf = ListSpec(
-            url = "https://cyrisia.com/api/bookshelf",
-            results = "",
-            title = "name",
-            link = "name",
-            cover = "name",
-            jsonPath = "",
-            jsonLinkTemplate =
-                "https://cyrisia.com/series/{valueEncoded}",
-            jsonCoverTemplate =
-                "https://cyrisia.com/api/cover" +
-                    "?series={valueEncoded}"
-        )
+        val coverTemplate =
+            "https://cyrisia.com/api/cover" +
+                "?series={fieldEncoded:name}" +
+                "&v={valueEncoded}"
         return DeclarativeConfig(
             id = id,
             name = name,
             baseUrl = "https://cyrisia.com",
             contentRating = ContentRating.MIXED,
             needsRendering = false,
-            renderBudgetMs = 20_000,
-            search = shelf.copy(localFilter = true),
-            popular = shelf,
-            latest = shelf.copy(jsonSortField = "updated"),
+            search = ListSpec(
+                url = "https://cyrisia.com/api/titles",
+                results = "",
+                title = "0",
+                link = "0",
+                jsonPath = "",
+                jsonLinkTemplate =
+                    "https://cyrisia.com/series/{valueEncoded}",
+                localFilter = true
+            ),
+            popular = ListSpec(
+                url = "https://cyrisia.com/api/trending-month",
+                results = "",
+                title = "series_name",
+                link = "series_name",
+                jsonPath = "trending",
+                jsonLinkTemplate =
+                    "https://cyrisia.com/series/{valueEncoded}"
+            ),
+            latest = ListSpec(
+                url = "https://cyrisia.com/api/account" +
+                    "/catalog/recent?type=webnovel",
+                results = "",
+                title = "name",
+                link = "name",
+                cover = "cover_volume",
+                jsonPath = "series",
+                jsonLinkTemplate =
+                    "https://cyrisia.com/series/{valueEncoded}",
+                jsonCoverTemplate = coverTemplate
+            ),
             details = DetailsSpec(
                 title = "h1",
                 description =
@@ -2195,7 +2244,14 @@ internal object BundledSingles {
                     list = "a[href*='/read/']",
                     name = "@text",
                     link = "@href",
-                    reverse = false
+                    reverse = false,
+                    jsonPath = "script:ch-data:rows",
+                    jsonNameField = "1",
+                    jsonLinkField = "0",
+                    jsonDateField = "2",
+                    jsonLinkTemplate =
+                        "https://cyrisia.com/read" +
+                            "/{bookSlug}/{valueEncoded}"
                 )
             ),
             chapter = ChapterSpec(
@@ -2312,11 +2368,22 @@ internal object BundledSingles {
                 "assets.mvlempyr.app"
             ),
             contentRating = ContentRating.MIXED,
+            // 1.9.13: WP `search=` on this post type
+            // returns [] for every proven title word
+            // (diagnosis 2026-12-25, re-probed: wp/v2/
+            // search times out, search_columns 400s).
+            // The site's own search is client-side over
+            // the full catalogue — declared localFilter
+            // over per_page=15000 exactly as the site
+            // loads it. HEAVY (12.5k unslimmed records;
+            // _fields slimming empties the custom
+            // fields): first search pays it once per
+            // source instance, phone cost unproven.
             search = listing.copy(
                 url = "https://chap.heliosarchive.online" +
-                    "/wp-json/wp/v2/mvl-novels?per_page=20" +
-                    "&page={page}&search={query}" +
-                    "&orderby=relevance&order=desc"
+                    "/wp-json/wp/v2/mvl-novels" +
+                    "?per_page=15000",
+                localFilter = true
             ),
             popular = listing,
             latest = listing.copy(
@@ -2332,7 +2399,34 @@ internal object BundledSingles {
                     list = "a[href*='/chapter/']",
                     name = "@text",
                     link = "@href",
-                    reverse = false
+                    reverse = false,
+                    // 1.9.13: the book page anchors are
+                    // JS-built duplicates of chapter 1;
+                    // the real list is WP posts tagged
+                    // powmod(7, novelCode, 1999999997)
+                    // (proven: Shadow Slave 5001 -> tag
+                    // 1515971392 -> 3,257 posts, acf.
+                    // ch_name/chapter_number, order=asc
+                    // starts at chapter 1). The novel
+                    // code rides the page's #novel-code.
+                    pagination = ChapterListPagination(
+                        urlTemplate =
+                            "https://chap.heliosarchive.online" +
+                                "/wp-json/wp/v2/posts" +
+                                "?tags={powmod:7:bookId:1999999997}" +
+                                "&per_page=500&page={page}" +
+                                "&order=asc&orderby=date",
+                        bookIdPattern =
+                            "id=\"novel-code\">(\\d+)<",
+                        jsonArrayPath = "",
+                        pageSize = 500
+                    ),
+                    jsonNameField = "acf.ch_name",
+                    jsonLinkField = "acf.chapter_number",
+                    jsonLinkTemplate =
+                        "https://www.mvlempyr.com/chapter/" +
+                            "{field:acf.novel_code}-{value}",
+                    jsonDateField = "date"
                 )
             ),
             chapter = ChapterSpec(

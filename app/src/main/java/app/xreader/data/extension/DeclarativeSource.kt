@@ -350,8 +350,17 @@ class DeclarativeSource(
         get() = config.popular != null
 
     override val supportsLatest: Boolean
-        get() = config.latest != null &&
-            config.latest.url != config.popular?.url
+        get() {
+            val latest = config.latest ?: return false
+            val popular = config.popular ?: return true
+            // 1.9.13: identity is URL + sort/localFilter/
+            // row reading (SourceIsolation's one rule), not
+            // URL alone — same-URL shelves sorted
+            // differently are two real tabs (Cyrisia).
+            return !SourceIsolation.sameCatalogueList(
+                popular, latest
+            )
+        }
 
     override fun popular(page: Int): SourceBookPage =
         popular(page, prefetched = null)
@@ -670,6 +679,62 @@ class DeclarativeSource(
     }
 
     /**
+     * 1.9.13: ONE JSON-template expansion for listing
+     * link/cover and chapter links. Placeholders:
+     * {value} / {valueEncoded} (the row's link/cover
+     * field), {field:<dot.path>} /
+     * {fieldEncoded:<dot.path>} (ANOTHER field of the
+     * same record — Cyrisia's cover needs series name
+     * AND cover_volume: /api/cover?series=X&v=Y, 404
+     * without v=), {index}, {bookSlug}, {bookId}.
+     * Returns null when a {field:…} placeholder names a
+     * field the record doesn't carry — a half-built URL
+     * is never served (the cover falls back honestly,
+     * the row drops). Templates without field
+     * placeholders expand exactly as before.
+     */
+    private fun expandJsonTemplate(
+        template: String,
+        record: kotlinx.serialization.json.JsonElement?,
+        value: String,
+        index: Int? = null,
+        bookSlug: String? = null,
+        bookId: String? = null
+    ): String? {
+        var out = template
+        val fieldPattern =
+            Regex("""\{(fieldEncoded|field):([^}]+)}""")
+        for (match in fieldPattern.findAll(template)) {
+            val fieldValue = record?.let {
+                EmbeddedJson.stringAt(it, match.groupValues[2])
+            }?.trim()?.ifEmpty { null } ?: return null
+            val replacement =
+                if (match.groupValues[1] == "fieldEncoded") {
+                    java.net.URLEncoder.encode(fieldValue, "UTF-8")
+                        .replace("+", "%20")
+                } else {
+                    fieldValue
+                }
+            out = out.replace(match.value, replacement)
+        }
+        out = out.replace(
+            "{valueEncoded}",
+            java.net.URLEncoder.encode(value, "UTF-8")
+                .replace("+", "%20")
+        ).replace("{value}", value)
+        if (index != null) {
+            out = out.replace("{index}", index.toString())
+        }
+        if (bookSlug != null) {
+            out = out.replace("{bookSlug}", bookSlug)
+        }
+        if (bookId != null) {
+            out = out.replace("{bookId}", bookId)
+        }
+        return out
+    }
+
+    /**
      * v1.2.3: the embedded-JSON row read — the records of the
      * array at [ListSpec.jsonPath] in the page's embedded
      * payload become the listing's books, through the same
@@ -759,8 +824,14 @@ class DeclarativeSource(
             rawRecords
         }
         val books = records.mapNotNull { element ->
-            val record = element as? kotlinx.serialization.json.JsonObject
-                ?: return@mapNotNull null
+            // 1.9.13: tuple records ([name, kind]) read
+            // through numeric field paths; object records
+            // exactly as before. Bare primitives are not
+            // book rows on this road.
+            val record = element.takeIf {
+                it is kotlinx.serialization.json.JsonObject ||
+                    it is kotlinx.serialization.json.JsonArray
+            } ?: return@mapNotNull null
             val rawTitle = EmbeddedJson.stringAt(record, spec.title)
                 ?.trim().orEmpty()
             val rawLink = EmbeddedJson.stringAt(record, spec.link)
@@ -771,13 +842,13 @@ class DeclarativeSource(
             // 1.9.12: {valueEncoded} for records keyed by a
             // human name with spaces (Cyrisia series names) —
             // {value} stays raw for path-shaped values.
-            val link = spec.jsonLinkTemplate
-                ?.replace(
-                    "{valueEncoded}",
-                    java.net.URLEncoder.encode(rawLink, "UTF-8")
-                        .replace("+", "%20")
-                )
-                ?.replace("{value}", rawLink) ?: rawLink
+            // 1.9.13: {field:…} multi-field templates; an
+            // unresolved field drops the row, never a
+            // half-built link.
+            val link = spec.jsonLinkTemplate?.let { template ->
+                expandJsonTemplate(template, record, rawLink)
+            } ?: rawLink
+            if (link == null) return@mapNotNull null
             if (!linkShapeAllows(spec, absolute(link, pageUrl))) {
                 return@mapNotNull null
             }
@@ -801,22 +872,42 @@ class DeclarativeSource(
                     // v1.3.2: a cover template expands a bare
                     // storage path into its serving URL first
                     // (fenrirealm's "storage/…" covers).
-                    val expanded = if (
-                        raw.startsWith("http://") ||
-                        raw.startsWith("https://")
-                    ) {
-                        raw
-                    } else {
-                        spec.jsonCoverTemplate
-                            ?.replace(
-                                "{valueEncoded}",
-                                java.net.URLEncoder.encode(
-                                    raw, "UTF-8"
-                                ).replace("+", "%20")
+                    val coverTemplate = spec.jsonCoverTemplate
+                    val expanded = when {
+                        // 1.9.13: a multi-field cover
+                        // template (Cyrisia series+v=) is
+                        // the declared road; a missing
+                        // field means NO cover, never a
+                        // half-built 404 URL.
+                        coverTemplate != null &&
+                            "{field" in coverTemplate ->
+                            expandJsonTemplate(
+                                coverTemplate, record, raw
                             )
-                            ?.replace("{value}", raw) ?: raw
+                        raw.startsWith("http://") ||
+                            raw.startsWith("https://") -> raw
+                        coverTemplate != null ->
+                            expandJsonTemplate(
+                                coverTemplate, record, raw
+                            )
+                        else -> raw
                     }
-                    deniedCover(absolute(expanded, pageUrl))
+                    expanded?.let {
+                        deniedCover(absolute(it, pageUrl))
+                    }?.also { cover ->
+                        // 1.9.13: JSON-listing covers of a
+                        // walled source register exactly as
+                        // DOM rows do — before, only DOM +
+                        // details covers claimed the
+                        // challenge-capable route, so a
+                        // JSON catalogue's posters went out
+                        // as strangers.
+                        if (config.needsRendering) {
+                            DeclarativeImageBridge.register(cover)
+                            DeclarativeImageBridge
+                                .registerWalledHost(config.baseUrl)
+                        }
+                    }
                 },
                 // v1.5.2 (§7 tier 1): the record's own kind field.
                 // v1.5.8 (B5): an unmapped value is recorded,
@@ -2744,15 +2835,24 @@ class DeclarativeSource(
                 emptyLink++
                 return@mapIndexedNotNull null
             }
+            // 1.9.13: one expansion ({valueEncoded}/
+            // {field:…} included — MVLEMPYR chapter links
+            // are built from acf.novel_code +
+            // acf.chapter_number). Unresolved field =
+            // dropped row, counted with the empty links.
             val link = spec.jsonLinkTemplate?.let { template ->
-                template
-                    .replace("{value}", rawLink)
-                    .replace(
-                        "{bookSlug}",
-                        ChapterListPagination.bookSlugOf(pageUrl)
-                    )
-                    .replace("{bookId}", bookId)
+                expandJsonTemplate(
+                    template, effective, rawLink,
+                    index = index + 1,
+                    bookSlug =
+                        ChapterListPagination.bookSlugOf(pageUrl),
+                    bookId = bookId
+                )
             } ?: rawLink
+            if (link == null) {
+                emptyLink++
+                return@mapIndexedNotNull null
+            }
             val absoluteLink = absolute(link, pageUrl)
             if (!LinkInference.isSameSiteHost(pageUrl, absoluteLink)) {
                 crossHost++
@@ -3487,9 +3587,27 @@ class DeclarativeSource(
         pageUrl: String
     ): List<SourceChapter> {
         val spec = config.details.chapters
-        val path = spec.jsonPath ?: return emptyList()
+        val declaredPath = spec.jsonPath ?: return emptyList()
+        // 1.9.13: `script:<id>:<dot.path>` — the array
+        // rides a named JSON script block (Cyrisia
+        // ch-data); that payload is the ONLY root, so a
+        // same-named array elsewhere can never stand in.
+        val scriptId = declaredPath
+            .takeIf { it.startsWith("script:") }
+            ?.removePrefix("script:")
+            ?.substringBefore(':')
+            ?.takeIf { it.isNotBlank() }
+        val path = if (scriptId != null) {
+            declaredPath.removePrefix("script:$scriptId:")
+        } else {
+            declaredPath
+        }
         var array: kotlinx.serialization.json.JsonArray? = null
-        val roots = EmbeddedJson.rootsForRead(doc)
+        val roots = if (scriptId != null) {
+            listOfNotNull(EmbeddedJson.scriptJson(doc, scriptId))
+        } else {
+            EmbeddedJson.rootsForRead(doc)
+        }
         for (root in roots) {
             val found = EmbeddedJson.resolve(root, path)
                 as? kotlinx.serialization.json.JsonArray
@@ -3521,8 +3639,12 @@ class DeclarativeSource(
         val bookId = spec.pagination
             ?.bookIdIn(bookIdHaystack(doc)) ?: ""
         return records.mapIndexedNotNull { index, element ->
-            val record = element as? kotlinx.serialization.json.JsonObject
-                ?: return@mapIndexedNotNull null
+            // 1.9.13: tuple rows ([file, title, date])
+            // read through numeric field paths.
+            val record = element.takeIf {
+                it is kotlinx.serialization.json.JsonObject ||
+                    it is kotlinx.serialization.json.JsonArray
+            } ?: return@mapIndexedNotNull null
             val rawLink = EmbeddedJson.stringAt(record, spec.jsonLinkField)
                 ?.trim().orEmpty()
             if (rawLink.isEmpty()) return@mapIndexedNotNull null
@@ -3533,16 +3655,18 @@ class DeclarativeSource(
             // absolutised against the book URL, minting
             // phantom rows (…/novel/1, …/novel/2, …) beside
             // the real chapters (the WuxiaClick shape).
+            // 1.9.13: {valueEncoded}/{field:…} ride the
+            // one expansion; unresolved field drops row.
             val link = spec.jsonLinkTemplate?.let { template ->
-                template
-                    .replace("{value}", rawLink)
-                    .replace("{index}", (index + 1).toString())
-                    .replace(
-                        "{bookSlug}",
-                        ChapterListPagination.bookSlugOf(pageUrl)
-                    )
-                    .replace("{bookId}", bookId)
+                expandJsonTemplate(
+                    template, record, rawLink,
+                    index = index + 1,
+                    bookSlug =
+                        ChapterListPagination.bookSlugOf(pageUrl),
+                    bookId = bookId
+                )
             } ?: rawLink
+            if (link == null) return@mapIndexedNotNull null
             if (!LinkInference.isSameSiteHost(pageUrl, absolute(link, pageUrl))) {
                 return@mapIndexedNotNull null
             }
@@ -3550,12 +3674,19 @@ class DeclarativeSource(
                 ?.trim()?.ifEmpty { null } ?: "Chapter ${index + 1}"
             // v1.3.2 (item 78): de-glue on this road too.
             val (cleanName, gluedDate) = cleanChapterName(rawName)
-            val name = cleanName + lockedSuffix(record, spec)
+            val name = cleanName + (
+                (record as?
+                    kotlinx.serialization.json.JsonObject)
+                    ?.let { lockedSuffix(it, spec) } ?: ""
+                )
             SourceChapter(
                 id = absolute(link, pageUrl),
                 name = name,
                 number = ChapterNumbers.parse(cleanName),
-                dateText = gluedDate
+                dateText = spec.jsonDateField?.let { field ->
+                    EmbeddedJson.stringAt(record, field)
+                        ?.trim()?.ifEmpty { null }
+                } ?: gluedDate
             )
         }
     }

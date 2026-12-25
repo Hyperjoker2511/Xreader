@@ -580,7 +580,13 @@ data class ChapterListSpec(
      * window of anchors statically while the payload carries
      * a longer list (novelbuddy: 21 anchors, latest 50 in
      * JSON). Null (every spec written before) = DOM rows only,
-     * exactly as before. */
+     * exactly as before.
+     * 1.9.13: a `script:<id>:<dot.path>` value reads the
+     * array from a NAMED JSON script block instead
+     * (Cyrisia's `<script id="ch-data">` tuple rows) —
+     * encoded in the path string so no schema field is
+     * added (a new field would move every fingerprint).
+     * Record fields may be numeric tuple indexes. */
     val jsonPath: String? = null,
     /** v1.3.0 delta (V120-CHECK 53): the chapter record's
      * release-timestamp field for JSON chapter endpoints
@@ -811,7 +817,30 @@ data class ChapterListPagination(
         bookUrl: String = ""
     ): String {
         val start = (page - 1) * pageSize + 1
-        return template
+        // 1.9.13: {powmod:<base>:bookId:<modulus>} — a
+        // chapter endpoint addressed by a modular-power
+        // tag of the book id (MVLEMPYR: WP posts tagged
+        // powmod(7, novelCode, 1999999997), proven live
+        // 2026-12-25). Encoded in the template string so
+        // no schema field is added. A non-numeric book
+        // id leaves the placeholder unexpanded — the
+        // request then fails honestly, never a guessed
+        // tag.
+        val powmodExpanded = Regex(
+            """\{powmod:(\d+):bookId:(\d+)}"""
+        ).replace(template) { match ->
+            val exponent = bookId.trim().toLongOrNull()
+            if (exponent == null || exponent < 0) {
+                match.value
+            } else {
+                java.math.BigInteger(match.groupValues[1])
+                    .modPow(
+                        java.math.BigInteger.valueOf(exponent),
+                        java.math.BigInteger(match.groupValues[2])
+                    ).toString()
+            }
+        }
+        return powmodExpanded
             .replace("{bookUrl}", bookUrl.trimEnd('/'))
             .replace("{bookId}", bookId)
             .replace("{bookSlug}", bookSlug)

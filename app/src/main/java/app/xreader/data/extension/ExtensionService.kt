@@ -448,6 +448,9 @@ class ExtensionService(
                 config.backupHosts.forEach {
                     DeclarativeImageBridge.registerWalledHost(it)
                 }
+                config.extraDomains.forEach {
+                    DeclarativeImageBridge.registerWalledHost(it)
+                }
             }
         }
         val context: SourceContext = contextFactory.contextFor(

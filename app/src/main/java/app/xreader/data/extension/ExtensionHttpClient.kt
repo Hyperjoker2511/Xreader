@@ -586,7 +586,10 @@ class ExtensionHttpClient(
                                 title = PageShapeLog.titleOf(parsed),
                                 markers = PageShapeLog.markersIn(parsed),
                                 host = CookieParsing.hostOf(currentUrl) ?: host,
-                                atMs = System.currentTimeMillis()
+                                atMs = System.currentTimeMillis(),
+                                bodyBytes = parsed.length,
+                                anchorCount =
+                                    PageShapeLog.anchorCountIn(parsed)
                             )
                         )
                     }

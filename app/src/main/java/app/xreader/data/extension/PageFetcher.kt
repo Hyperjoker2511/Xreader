@@ -563,7 +563,9 @@ class EscalatingPageFetcher(
                 markers = PageShapeLog.markersIn(body),
                 host = CookieParsing.hostOf(result.value.finalUrl)
                     ?: CookieParsing.hostOf(url) ?: "",
-                atMs = System.currentTimeMillis()
+                atMs = System.currentTimeMillis(),
+                bodyBytes = body.length,
+                anchorCount = PageShapeLog.anchorCountIn(body)
             )
         )
         if (SiteCheck.isChallengePage(body)) {

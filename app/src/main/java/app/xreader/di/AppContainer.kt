@@ -1708,7 +1708,35 @@ class AppContainer(
     private suspend fun walledCoverFetch(url: String): ByteArray? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val request = Request.Builder().url(url).build()
+                // 1.9.13 (Empire black posters): a managed
+                // challenge is the INTERACTIVE class — the
+                // interceptor cannot auto-solve it, so the
+                // cover lives or dies by the saved session
+                // presented exactly as earned. Cookies ride
+                // the jar (same merge), but the UA must be
+                // the MINTING UA (1.9.12's identity rule,
+                // which this client missed: it sent only
+                // the pinned WebView UA, a different
+                // visitor to the wall). Referer = the
+                // cover's own origin, the hotlink shape
+                // same-host covers expect.
+                val host = runCatching {
+                    java.net.URI(url).host
+                }.getOrNull()
+                val identity = host?.let {
+                    runCatching {
+                        ImageSessionClient.identityFromSessions(
+                            sessionStore, keyVault, it
+                        )
+                    }.getOrNull()
+                }
+                val builder = Request.Builder().url(url)
+                identity?.second?.takeIf { it.isNotBlank() }
+                    ?.let { builder.header("User-Agent", it) }
+                host?.let {
+                    builder.header("Referer", "https://$it/")
+                }
+                val request = builder.build()
                 walledCoverClient.newCall(request).execute().use { response ->
                     if (response.isSuccessful) {
                         response.body?.bytes()
@@ -1870,6 +1898,12 @@ class AppContainer(
                         config.baseUrl
                     )
                     config.backupHosts.forEach {
+                        DeclarativeImageBridge.registerWalledHost(it)
+                    }
+                    // 1.9.13: cover-CDN hosts a walled
+                    // source declares claim the route too
+                    // (stored covers, no parse in sight).
+                    config.extraDomains.forEach {
                         DeclarativeImageBridge.registerWalledHost(it)
                     }
                 }

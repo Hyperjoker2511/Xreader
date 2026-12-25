@@ -1300,8 +1300,22 @@ class RepoManager(
             stampBundledEpoch(packageId, config.id)
             return BundledPassOutcome.INSTALLED
         }
+        // 1.9.13 (Xnovel same-list): a CURRENT stamp alone
+        // no longer proves the stored definition is the
+        // shipped one. A re-added source can carry a row
+        // stamped current over a STALE definition (the
+        // pre-removal shape), and this branch returned
+        // CURRENT without ever comparing fingerprints —
+        // the stale rules then served forever. The row's
+        // own sha256 column is the cheap proof (no file
+        // read, no parse): stamp current AND row
+        // fingerprint == shipped fingerprint = CURRENT;
+        // anything else falls through to the replace
+        // path below, which re-reads the definition file
+        // and replaces wholesale on mismatch.
         if (recordedBundledEpoch(packageId) >=
-            requiredBundledStamp(config.id)
+            requiredBundledStamp(config.id) &&
+            existing.sha256 == fingerprint
         ) {
             // v1.5.9 (Finding 2 §5.3): close the epoch gate's
             // permissions blind spot. The CURRENT verdict used
@@ -1362,6 +1376,17 @@ class RepoManager(
             )
         }
         if (storedFingerprint == fingerprint) {
+            // 1.9.13: definition file is right but the
+            // row's fingerprint column lagged — heal the
+            // column so the cheap CURRENT proof above can
+            // pass next launch.
+            if (existing.sha256 != fingerprint) {
+                extensionDao.update(
+                    existing.copy(
+                        sha256 = fingerprint, updatedAt = now
+                    )
+                )
+            }
             stampBundledEpoch(packageId, config.id)
             return BundledPassOutcome.CURRENT
         }

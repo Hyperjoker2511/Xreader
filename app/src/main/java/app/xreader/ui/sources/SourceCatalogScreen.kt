@@ -279,6 +279,14 @@ fun SourceCatalogScreen(
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
+        // 1.9.13 stale honesty (Nocturne): cached rows
+        // whose refresh failed say so plainly, with the
+        // retry door right there.
+        state.staleNotice?.let { notice ->
+            if (state.books.isNotEmpty() && !state.loading) {
+                StaleNoticeRow(notice) { viewModel.retry() }
+            }
+        }
         Spacer(Modifier.height(10.dp))
         // Hoisted before the null check (the #54 lesson): the
         // delegated state's nullable fields are read into locals
@@ -570,6 +578,24 @@ fun SourceCatalogScreen(
     androidx.compose.foundation.ExperimentalFoundationApi::class
 )
 @Composable
+/** 1.9.13: the stale-list label + retry, both faces. */
+@Composable
+private fun StaleNoticeRow(notice: String, onRetry: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            notice,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onRetry) { Text("Try again") }
+    }
+}
+
 private fun M3SourceCatalogue(
     state: CatalogUiState,
     viewModel: SourceCatalogViewModel,
@@ -726,6 +752,13 @@ private fun M3SourceCatalogue(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            // 1.9.13 stale honesty (M3): same plain label
+            // + retry as Nocturne — feature parity.
+            state.staleNotice?.let { notice ->
+                if (state.books.isNotEmpty() && !state.loading) {
+                    StaleNoticeRow(notice) { viewModel.retry() }
+                }
+            }
             val errorMessage = state.errorMessage
             when {
                 state.loading && state.books.isEmpty() -> {
