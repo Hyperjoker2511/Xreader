@@ -168,7 +168,7 @@ internal object BundledSingles {
             popular = listing,
             latest = listing.copy(
                 url = "https://fenrirealm.com/api/new/v2/series" +
-                    "?page={page}&per_page=24"
+                    "?page={page}&per_page=24&sort=updated"
             ),
             details = DetailsSpec(
                 // v1.5.3 (finding #3, fix A4.2): the series
@@ -1028,7 +1028,7 @@ internal object BundledSingles {
             needsRendering = true,
             renderWaitSelector = "li.card._story, " +
                 "ul#search-result-list > li, " +
-                "li.card._story, .story__summary, " +
+                "a[href*='/story/'], .story__summary, " +
                 "a.chapter-group__list-item-link, " +
                 "section#chapter-content",
             renderBudgetMs = 20_000,
@@ -1424,7 +1424,7 @@ internal object BundledSingles {
                     "div.main-head h1.novel-title, " +
                     "ul.chapter-list li a, " +
                     "div#content, div.chapter-content",
-            renderBudgetMs = 60_000,
+            renderBudgetMs = 35_000,
             // 1.9.2: Latest/Search pages use RANK rows,
             // not the genre cards — their own spec, cover
             // optional (rank rows may carry none). The
@@ -2034,7 +2034,7 @@ internal object BundledSingles {
             // challenge page has one; render settled on wall).
             renderWaitSelector = "div.row div.col, .col_home, " +
                 "div.chapter-content, a[href*='/novel/']",
-            renderBudgetMs = 60_000,
+            renderBudgetMs = 35_000,
             popular = grid,
             latest = ListSpec(
                 url = "https://www.empirenovel.com/?page={page}",
@@ -2122,7 +2122,7 @@ internal object BundledSingles {
             // building itself" after two renders.
             renderWaitSelector =
                 "[data-reader-prose], article, main, h1, pre",
-            renderBudgetMs = 60_000,
+            renderBudgetMs = 35_000,
             search = listing.copy(
                 url = "https://noveldex.io/api/ai/search" +
                     "?q={query}&limit=20&nsfw=exclude",
@@ -2296,6 +2296,7 @@ internal object BundledSingles {
             baseUrl = "https://bunkobon.moe",
             extraDomains = listOf("images.ranobedb.org"),
             needsRendering = false,
+            renderWaitSelector = "#content p, #content, pre",
             renderBudgetMs = 20_000,
             search = catalogue(
                 "$api?q={query}&limit=40&offset=0"
@@ -2323,7 +2324,7 @@ internal object BundledSingles {
                 )
             ),
             chapter = ChapterSpec(
-                content = "body",
+                content = "#content || body",
                 remove = listOf(
                     "script", "style", "nav", "header", "footer"
                 )
@@ -2382,7 +2383,7 @@ internal object BundledSingles {
             search = listing.copy(
                 url = "https://chap.heliosarchive.online" +
                     "/wp-json/wp/v2/mvl-novels" +
-                    "?per_page=15000",
+                    "?per_page=2000&orderby=date&order=desc",
                 localFilter = true
             ),
             popular = listing,

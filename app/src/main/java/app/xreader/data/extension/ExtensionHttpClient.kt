@@ -756,7 +756,7 @@ class ExtensionHttpClient(
 
     private fun readBody(response: HttpTransport.Response): String? {
         val stream = response.body ?: return ""
-        val builder = StringBuilder()
+        val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32 * 1024)
         var total = 0L
         stream.use { input ->
@@ -765,10 +765,10 @@ class ExtensionHttpClient(
                 if (read < 0) break
                 total += read
                 if (total > MAX_BODY_BYTES) return null
-                builder.append(String(buffer, 0, read, Charsets.UTF_8))
+                out.write(buffer, 0, read)
             }
         }
-        return builder.toString()
+        return out.toString(Charsets.UTF_8.name())
     }
 
     companion object {

@@ -144,12 +144,20 @@ data class SessionData(
 class SessionStore(private val vault: KeyVault) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, CacheEntry>()
+
+    private class CacheEntry(val data: SessionData?)
 
     suspend fun load(sessionKey: String): SessionData? {
-        val raw = vault.get(KeyVault.sessionCookies(sessionKey)) ?: return null
-        return runCatching {
-            json.decodeFromString(SessionData.serializer(), raw)
-        }.getOrNull()
+        cache[sessionKey]?.let { return it.data }
+        val raw = vault.get(KeyVault.sessionCookies(sessionKey))
+        val decoded = raw?.let {
+            runCatching {
+                json.decodeFromString(SessionData.serializer(), it)
+            }.getOrNull()
+        }
+        cache[sessionKey] = CacheEntry(decoded)
+        return decoded
     }
 
     suspend fun save(sessionKey: String, data: SessionData) {
@@ -157,6 +165,7 @@ class SessionStore(private val vault: KeyVault) {
             KeyVault.sessionCookies(sessionKey),
             json.encodeToString(SessionData.serializer(), data)
         )
+        cache[sessionKey] = CacheEntry(data)
     }
 
     /** 1.9.9: true only for a session holding real cookies
@@ -166,6 +175,7 @@ class SessionStore(private val vault: KeyVault) {
 
     suspend fun clear(sessionKey: String) {
         vault.remove(KeyVault.sessionCookies(sessionKey))
+        cache[sessionKey] = CacheEntry(null)
     }
 
     /** Move a provisional session (link-add probing) to its real key. */
@@ -173,6 +183,8 @@ class SessionStore(private val vault: KeyVault) {
         val raw = vault.get(KeyVault.sessionCookies(fromKey)) ?: return
         vault.put(KeyVault.sessionCookies(toKey), raw)
         vault.remove(KeyVault.sessionCookies(fromKey))
+        cache[fromKey] = CacheEntry(null)
+        cache.remove(toKey)
     }
 
     /** Merge freshly captured cookies (from a Set-Cookie capture or

@@ -180,7 +180,7 @@ object BundledDefaults {
      * first source pack overriding them in place, not by
      * touching inbuilt definitions.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 14 // 1.9.7 owner: inbuilt broken fixes in app (Chikari/MTL Popular, FaqWiki poster hosts, Asia paging, Empire wait+cover, Bright paging, Scribble plain-first posters, LNT cover rewrite removed, ReadHive Popular fragment); good sources unchanged
+    const val BUNDLED_DEFINITIONS_EPOCH = 15 // 1.9.17: FenrirRealm sort=updated, FreeWebNovel/LibRead pageSize=200+totalChapters, MVLEMPYR search payload under 8 MB, AsiaNovel selector, Bunkobon #content wait, clamped 35 s render budgets
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

@@ -35,6 +35,7 @@ import java.net.URI
 // Code 121 (W4): the scratch-M3 (R23) branch's components.
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.TextButton
@@ -125,10 +126,25 @@ fun LoginScreen(
     // override is introduced here, so the flow's UA stays
     // consistent start to finish.
     val effectiveUrl = request.targetUrl ?: request.url
+    var loadError by remember(request.sessionKey, effectiveUrl) {
+        mutableStateOf<String?>(null)
+    }
+    var webProgress by remember(request.sessionKey, effectiveUrl) {
+        mutableStateOf(0)
+    }
+    val injectTokenHook = remember(effectiveUrl) {
+        val lower = effectiveUrl.lowercase()
+        "fenrirealm" in lower || "/series/" in lower && request.mode == LoginMode.SITE_CHECK
+    }
     val webView = remember(request.sessionKey, effectiveUrl) {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.databaseEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportMultipleWindows(false)
+            settings.javaScriptCanOpenWindowsAutomatically = false
             settings.allowFileAccess = SanctionedScreenSpec.ALLOW_FILE_ACCESS
             settings.allowContentAccess =
                 SanctionedScreenSpec.ALLOW_CONTENT_ACCESS
@@ -140,33 +156,55 @@ fun LoginScreen(
             // scrolling stays enabled so a low-anchored check
             // widget can always be brought into view.
             isVerticalScrollBarEnabled = true
-            // v1.5.5 (§3.3): the read-token harvest hook rides
-            // the sanctioned page — when the site's own reader
-            // page fires its /api/read-token mint DURING the
-            // solve, the hook clones the answer into the
-            // process sink, and the post-save chapter fetch
-            // adopts that token instead of minting twice. The
-            // bridge is the same app-owned, results-only
-            // interface the rendered fetcher uses; the hook is
-            // injected at page start (the old-WebView fallback
-            // for document-start injection).
-            val tokenBridge =
-                app.xreader.data.extension.InContextBridge.Bridge()
-            addJavascriptInterface(
-                tokenBridge,
-                app.xreader.data.extension.InContextBridge.INTERFACE_NAME
-            )
+            if (injectTokenHook) {
+                val tokenBridge =
+                    app.xreader.data.extension.InContextBridge.Bridge()
+                addJavascriptInterface(
+                    tokenBridge,
+                    app.xreader.data.extension.InContextBridge.INTERFACE_NAME
+                )
+            }
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    webProgress = newProgress
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(
                     view: WebView?,
                     url: String?,
                     favicon: android.graphics.Bitmap?
                 ) {
-                    view?.evaluateJavascript(
-                        app.xreader.data.extension.InContextBridge
-                            .tokenHarvestHookScript(),
-                        null
-                    )
+                    loadError = null
+                    if (injectTokenHook) {
+                        view?.evaluateJavascript(
+                            app.xreader.data.extension.InContextBridge
+                                .tokenHarvestHookScript(),
+                            null
+                        )
+                    }
+                }
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    error: android.webkit.WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        loadError = error?.description?.toString()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Couldn't load this page"
+                    }
+                }
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: android.webkit.WebResourceRequest?,
+                    errorResponse: android.webkit.WebResourceResponse?
+                ) {
+                    if (request?.isForMainFrame == true &&
+                        (errorResponse?.statusCode ?: 200) >= 500
+                    ) {
+                        loadError = "The site answered HTTP ${errorResponse?.statusCode}"
+                    }
                 }
                 // v1.5.1 (item 2, adopted steer): if the
                 // renderer process dies under the sanctioned
@@ -186,9 +224,7 @@ fun LoginScreen(
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             // 1.9.9: load is deferred to the effect below,
-            // which first seeds the saved session (cookies +
-            // their UA) so this screen is the same visitor
-            // the source's fetches are.
+            // which first seeds the saved session cookies.
         }
     }
     var unlockStarted by remember(request.sessionKey, effectiveUrl) {
@@ -222,9 +258,9 @@ fun LoginScreen(
             }
         }
         manager.flush()
-        val ua = session?.userAgent?.takeIf { it.isNotBlank() }
-            ?: app.xreader.data.extension.PinnedUserAgent.current()
-        ua?.let { webView.settings.userAgentString = it }
+        // Keep the WebView engine's authentic UA (avoids mismatched
+        // Sec-CH-UA / TLS fingerprints that trigger blank screens or
+        // Cloudflare loops on AsiaNovel, Bunkobon, and Empire Novel).
         webView.loadUrl(effectiveUrl)
     }
     // 1.9.9: the Done tap's true-pass guard — if the page
@@ -290,15 +326,19 @@ fun LoginScreen(
     // only, never the password). Under Nocturne the shipped
     // screen renders byte-identically.
     if (isM3Design()) {
-        var pageLoading by remember(webView) { mutableStateOf(true) }
-        LaunchedEffect(webView) {
-            while (true) {
-                pageLoading = webView.progress < 100
-                delay(300)
-            }
-        }
+        val pageLoading = webProgress in 1..99 || (webProgress == 0 && loadError == null)
         Column(Modifier.fillMaxSize()) {
             TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = {
+                        if (webView.canGoBack()) webView.goBack() else onCancel()
+                    }) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
                 title = {
                     Text(
                         if (request.mode == LoginMode.SITE_CHECK) {
@@ -310,6 +350,15 @@ fun LoginScreen(
                     )
                 },
                 actions = {
+                    IconButton(onClick = {
+                        loadError = null
+                        webView.reload()
+                    }) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "Reload"
+                        )
+                    }
                     IconButton(onClick = onCancel) {
                         Icon(
                             Icons.Filled.Close,
@@ -320,6 +369,27 @@ fun LoginScreen(
             )
             if (pageLoading) {
                 LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+            }
+            if (loadError != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = loadError.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        loadError = null
+                        webView.loadUrl(effectiveUrl)
+                    }) {
+                        Text("Retry")
+                    }
+                }
             }
             AndroidView(
                 factory = { webView },

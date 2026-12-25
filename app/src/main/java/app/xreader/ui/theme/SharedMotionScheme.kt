@@ -48,32 +48,4 @@ import app.xreader.core.motion.toSpec
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun sharedMotionScheme(expressive: Boolean): MotionScheme =
-    object : MotionScheme {
-        override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> =
-            if (expressive) {
-                SpringMotionEngine.Spatial.toSpec()
-            } else {
-                specFor(
-                    SpringMotionEngine.Spatial,
-                    SpringMotionEngine.MassClass.Heavy
-                )
-            }
-
-        override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> =
-            specFor(
-                SpringMotionEngine.Spatial,
-                SpringMotionEngine.MassClass.Light
-            )
-
-        override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> =
-            SpringMotionEngine.Sheet.toSpec()
-
-        override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> =
-            fadeTween()
-
-        override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> =
-            axisFadeSpec()
-
-        override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> =
-            progressTween()
-    }
+    if (expressive) MotionScheme.expressive() else MotionScheme.standard()

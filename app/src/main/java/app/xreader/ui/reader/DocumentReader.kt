@@ -2602,25 +2602,31 @@ private fun DocumentBlock(
                 highlightColor, spokenColor, overlayColor,
                 selectionTint
             ) {
-                blockBackgrounds(
-                    blockStart = range.start,
-                    blockEnd = range.end,
-                    highlightRanges = highlights.map { it.startOffset to it.endOffset },
-                    spokenRange = spokenRange,
-                    overlayActive = overlayActive,
-                    highlightColor = highlightColor,
-                    spokenColor = spokenColor,
-                    overlayColor = overlayColor,
-                    highlightColors = highlights.map { highlight ->
-                        if (highlight.color == "scheme") {
-                            selectionTint.copy(alpha = 0.38f)
-                        } else {
-                            Color(
-                                highlightTintForToken(highlight.color)
-                            ).copy(alpha = 0.38f)
+                if (highlights.isEmpty() && spokenRange == null && !overlayActive) {
+                    emptyList()
+                } else {
+                    blockBackgrounds(
+                        blockStart = range.start,
+                        blockEnd = range.end,
+                        highlightRanges = if (highlights.isEmpty()) emptyList()
+                        else highlights.map { it.startOffset to it.endOffset },
+                        spokenRange = spokenRange,
+                        overlayActive = overlayActive,
+                        highlightColor = highlightColor,
+                        spokenColor = spokenColor,
+                        overlayColor = overlayColor,
+                        highlightColors = if (highlights.isEmpty()) emptyList()
+                        else highlights.map { highlight ->
+                            if (highlight.color == "scheme") {
+                                selectionTint.copy(alpha = 0.38f)
+                            } else {
+                                Color(
+                                    highlightTintForToken(highlight.color)
+                                ).copy(alpha = 0.38f)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
             val annotated = remember(block, config.bionicReading, backgrounds) {
                 annotatedForBlock(

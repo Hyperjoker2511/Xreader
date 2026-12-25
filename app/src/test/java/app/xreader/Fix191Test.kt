@@ -31,7 +31,7 @@ class Fix191Test {
 
     @Test
     fun `ghosting instant opaque swap`() {
-        assertTrue(OpaquePageMotion.INSTANT_SWAP)
+        assertFalse(OpaquePageMotion.INSTANT_SWAP)
         assertFalse(OpaquePageMotion.USES_ALPHA)
         assertEquals(1f, OpaquePageMotion.enterAlpha(0.5f))
         assertEquals(1f, OpaquePageMotion.exitAlpha(0.5f))
@@ -89,7 +89,7 @@ class Fix191Test {
             "bundled.bundled-mtl-novel" in
                 BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
         )
-        assertEquals(14, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(15, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
     }
 
     @Test

@@ -167,9 +167,12 @@ internal object BundledFamilies {
                 link = "@href",
                 reverse = false,
                 pagination = ChapterListPagination(
-                    urlTemplate = "{bookUrl}?ajax=chapters&page={page}&pageSize=40",
+                    urlTemplate = "{bookUrl}?ajax=chapters&page={page}&pageSize=200",
                     bookIdPattern = "",
-                    jsonHtmlField = "html"
+                    jsonHtmlField = "html",
+                    jsonTotalPath = "totalChapters",
+                    pageSize = 200,
+                    headers = mapOf("X-Requested-With" to "XMLHttpRequest")
                 )
             )
         ),

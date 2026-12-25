@@ -294,33 +294,63 @@ object OpaquePageMotion {
     /** Alpha is never animated on a page transition. */
     const val USES_ALPHA = false
 
-    /** 1.9.1 ghosting fix (owner verdict on 1.9.0): page
-     * transitions are an INSTANT opaque swap. 1.9.0 removed
-     * the fade legs but kept partial-width slide + scale
-     * with both pages alive in the NavHost, so the old
-     * page's text showed around the scaled, sliding new
-     * page — ghost text everywhere. No slide, no scale,
-     * no fade: the arriving page (opaque root) simply IS
-     * there, and the leaving page is gone in the same
-     * frame. Both pages are never on stage together. */
-    const val INSTANT_SWAP = true
+    /** Smooth Material 3 Expressive transitions enabled (no instant swap). */
+    const val INSTANT_SWAP = false
 
     /** Both pages stay fully opaque for the whole flight. */
     fun enterAlpha(progress: Float): Float = 1f
     fun exitAlpha(progress: Float): Float = 1f
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun sharedAxisXEnter(reduceMotion: Boolean): EnterTransition =
-    EnterTransition.None
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { width -> width / 4 } + fadeIn(
+        animationSpec = tween(
+            durationMillis = TAB_FADE_MS,
+            delayMillis = TAB_ENTER_DELAY_MS,
+            easing = EmphasizedDecelerateEasing
+        )
+    )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun sharedAxisXExit(reduceMotion: Boolean): ExitTransition =
-    ExitTransition.None
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { width -> -width / 4 } + fadeOut(
+        animationSpec = tween(
+            durationMillis = TAB_EXIT_FADE_MS,
+            easing = EmphasizedAccelerateEasing
+        )
+    )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun sharedAxisXPopEnter(reduceMotion: Boolean): EnterTransition =
-    EnterTransition.None
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { width -> -width / 4 } + fadeIn(
+        animationSpec = tween(
+            durationMillis = TAB_FADE_MS,
+            delayMillis = TAB_ENTER_DELAY_MS,
+            easing = EmphasizedDecelerateEasing
+        )
+    )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
-    ExitTransition.None
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { width -> width / 4 } + fadeOut(
+        animationSpec = tween(
+            durationMillis = TAB_EXIT_FADE_MS,
+            easing = EmphasizedAccelerateEasing
+        )
+    )
 
 // --- Nav stack (v1.0.4, D8; geometry retuned by Patch 8, Orion
 // --- piece 2; curve superseded by the ColorOS motion pass,
@@ -344,8 +374,12 @@ fun sharedAxisXPopExit(reduceMotion: Boolean): ExitTransition =
  * width) + fade. Fix batch (2026-12-01): the fade is the M3
  * emphasized-decelerate enter ([stackEnterFadeSpec]) — the
  * geometry and the spring travel are unchanged. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun stackEnter(reduceMotion: Boolean): EnterTransition =
-    EnterTransition.None
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { fullWidth -> fullWidth }
 
 /** Screen being covered: parallax drift to the engine's offset
  * (width/24 after Patch 8) + fade. Fix batch: the fade is
@@ -353,20 +387,32 @@ fun stackEnter(reduceMotion: Boolean): EnterTransition =
  * shorter than the enter, so the covered screen leaves
  * decisively instead of dissolving through the arriving
  * one (the stack half of the transition smear). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun stackExit(reduceMotion: Boolean): ExitTransition =
-    ExitTransition.None
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { fullWidth -> -fullWidth / 5 }
 
 /** Screen being returned to: starts at the engine's parallax
  * offset (width/24 after Patch 8) + fade (fix batch: the
  * emphasized-decelerate enter fade, as [stackEnter]). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun stackPopEnter(reduceMotion: Boolean): EnterTransition =
-    EnterTransition.None
+    if (reduceMotion) EnterTransition.None
+    else slideInHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { fullWidth -> -fullWidth / 5 }
 
 /** Popped screen leaving: short slide out to the right — 1/6 of
  * the width (Patch 8) + fade (fix batch: the
  * emphasized-accelerate exit fade, as [stackExit]). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun stackPopExit(reduceMotion: Boolean): ExitTransition =
-    ExitTransition.None
+    if (reduceMotion) ExitTransition.None
+    else slideOutHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().defaultSpatialSpec()
+    ) { fullWidth -> fullWidth }
 
 /**
  * Tab-to-tab — the owner's ColorOS 17 transition, adopted
@@ -393,8 +439,19 @@ fun stackPopExit(reduceMotion: Boolean): ExitTransition =
  * at the call site). Under [reduceMotion] the pair stays
  * the symmetric crossfade it has always been.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition =
-    EnterTransition.None
+    if (reduceMotion) EnterTransition.None
+    else fadeIn(
+        animationSpec = tween(
+            durationMillis = TAB_FADE_MS,
+            delayMillis = TAB_ENTER_DELAY_MS,
+            easing = EmphasizedDecelerateEasing
+        )
+    ) + scaleIn(
+        initialScale = 0.96f,
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().fastSpatialSpec()
+    )
 
 /** Tab-to-tab exit (code 133; fade leg retimed in code
  * 142, Item 2): the outgoing tab travels to a fifth
@@ -405,7 +462,13 @@ fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition
  * screen's fade begins. Under [reduceMotion] the exit
  * keeps the symmetric crossfade, unchanged. */
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
-    ExitTransition.None
+    if (reduceMotion) ExitTransition.None
+    else fadeOut(
+        animationSpec = tween(
+            durationMillis = TAB_EXIT_FADE_MS,
+            easing = EmphasizedAccelerateEasing
+        )
+    )
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):
@@ -420,13 +483,36 @@ fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
  * [direction] comes from the pure
  * LibrarySplit.switchDirection.
  */
-fun sideSwitchEnter(direction: Int, reduceMotion: Boolean): EnterTransition =
-    EnterTransition.None
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+fun sideSwitchEnter(direction: Int, reduceMotion: Boolean): EnterTransition {
+    if (reduceMotion) return EnterTransition.None
+    val sign = if (direction < 0) -1 else 1
+    return slideInHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().fastSpatialSpec()
+    ) { width -> sign * (width / 8) } + fadeIn(
+        animationSpec = tween(
+            durationMillis = TAB_FADE_MS,
+            delayMillis = TAB_ENTER_DELAY_MS,
+            easing = EmphasizedDecelerateEasing
+        )
+    )
+}
 
 /** Side-switch exit: the leaving side slides out against
  * the travel, opaque — see [sideSwitchEnter]. */
-fun sideSwitchExit(direction: Int, reduceMotion: Boolean): ExitTransition =
-    ExitTransition.None
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+fun sideSwitchExit(direction: Int, reduceMotion: Boolean): ExitTransition {
+    if (reduceMotion) return ExitTransition.None
+    val sign = if (direction < 0) 1 else -1
+    return slideOutHorizontally(
+        animationSpec = androidx.compose.material3.MotionScheme.expressive().fastSpatialSpec()
+    ) { width -> sign * (width / 8) } + fadeOut(
+        animationSpec = tween(
+            durationMillis = TAB_EXIT_FADE_MS,
+            easing = EmphasizedAccelerateEasing
+        )
+    )
+}
 
 /** Shared Axis Y for sheets: rises on the Sheet (heavy) spring. */
 fun sharedAxisYEnter(reduceMotion: Boolean): EnterTransition =
@@ -553,11 +639,15 @@ fun listPlacementSpec(): SpringSpec<IntOffset> = SpringMotionEngine.Spatial.toSp
  * placement spring still glides rows to their slots. A
  * fading hero over a page that is itself mid-transition
  * was one of the ghost's layers. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun itemEnter(reduceMotion: Boolean): EnterTransition =
-    EnterTransition.None
+    if (reduceMotion) EnterTransition.None
+    else fadeIn(animationSpec = androidx.compose.material3.MotionScheme.expressive().fastEffectsSpec())
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun itemExit(reduceMotion: Boolean): ExitTransition =
-    ExitTransition.None
+    if (reduceMotion) ExitTransition.None
+    else fadeOut(animationSpec = androidx.compose.material3.MotionScheme.expressive().fastEffectsSpec())
 
 // --- Gooey nav (Liquid Glass, piece 4) ---------------------------------
 

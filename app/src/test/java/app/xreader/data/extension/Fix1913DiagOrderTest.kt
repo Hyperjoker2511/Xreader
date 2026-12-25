@@ -243,7 +243,7 @@ class Fix1913DiagOrderTest {
             17, SourceIsolation.inbuiltDefinitionVersion("mvlempyr")
         )
         assertTrue("localFilter", mv.search!!.localFilter)
-        assertTrue("per_page", "per_page=15000" in mv.search!!.url)
+        assertTrue("per_page", "per_page=2000" in mv.search!!.url)
         assertFalse("search=" in mv.search!!.url)
         val catalogue = """
             [{"name":"Shadow Slave","slug":"shadow-slave","novel-code":5001},
