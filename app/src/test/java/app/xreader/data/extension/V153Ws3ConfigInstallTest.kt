@@ -6,6 +6,7 @@ import app.xreader.data.FakeInstalledExtensionDao
 import app.xreader.data.FakeTransport
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -234,10 +235,10 @@ class V153Ws3ConfigInstallTest {
     @Test
     fun `brightNovel declares the inertia wire shapes`() {
         val config = bundled("bundled-brightnovel")
-        assertTrue(config.needsRendering)
+        assertFalse(config.needsRendering) // 1.9.13 plain-first
         assertEquals("div#app[data-page]", config.renderWaitSelector)
         val popular = config.popular!!
-        assertEquals("https://supernovanovels.com/series?page={page}", popular.url)
+        assertEquals("https://supernovanovels.com/series?sort=trending&page={page}", popular.url)
         assertEquals("props.seriesList.data", popular.jsonPath)
         assertEquals("title", popular.title)
         assertEquals("slug", popular.link)

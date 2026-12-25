@@ -57,7 +57,7 @@ class V154BrightNovelUpgradeTest {
     private companion object {
         const val PACKAGE_ID = "bundled.bundled-brightnovel"
         const val SOURCE_ID = "bundled-brightnovel"
-        const val SERIES_URL = "https://supernovanovels.com/series?page=1"
+        const val SERIES_URL = "https://supernovanovels.com/series?sort=trending&page=1"
         /** The epoch sidecar's on-disk name — a storage-format
          * fact the rollback simulations below must clear to
          * represent a pre-epoch (≤ v1.5.3) install. */
@@ -212,14 +212,16 @@ class V154BrightNovelUpgradeTest {
             row.sha256
         )
         assertEquals(
-            "the epoch sidecar must be stamped with the spec epoch " +
-                "(BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)",
-            // v1.5.9 (E-3): read the constant itself — this
-            // expectation is coupled to
-            // BundledDefaults.BUNDLED_DEFINITIONS_EPOCH by
-            // construction, so an epoch bump can never strand
-            // a hard-coded literal here again.
-            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH.toString(),
+            "the stamp sidecar carries the required stamp: " +
+                "max(epoch, per-source definition version)",
+            // 1.9.13: BrightNovel promoted to version 15,
+            // so its required stamp is 15, above the
+            // frozen epoch 14.
+            maxOf(
+                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH,
+                SourceIsolation
+                    .inbuiltDefinitionVersion("brightnovel") ?: 0
+            ).toString(),
             epochFile().readText().trim()
         )
         assertCatalogueRows(brightNovelSource())

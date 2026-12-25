@@ -242,8 +242,8 @@ class Fix1913DiagOrderTest {
         assertEquals(
             17, SourceIsolation.inbuiltDefinitionVersion("mvlempyr")
         )
-        assertTrue(mv.search!!.localFilter)
-        assertTrue("per_page=15000" in mv.search!!.url)
+        assertTrue("localFilter", mv.search!!.localFilter)
+        assertTrue("per_page", "per_page=15000" in mv.search!!.url)
         assertFalse("search=" in mv.search!!.url)
         val catalogue = """
             [{"name":"Shadow Slave","slug":"shadow-slave","novel-code":5001},
@@ -290,6 +290,8 @@ class Fix1913DiagOrderTest {
             )
         )
         assertTrue(
+            "powmod posts request; saw " +
+                transport.requests.map { it.url },
             transport.requests.any {
                 "tags=1515971392" in it.url
             }

@@ -128,7 +128,8 @@ class Fix1911AsiaBrightSynopsisTest {
               <div>The Widower Counterattack</div></a>
             <a href="/genre/romance/">Romance</a>
             <ul><li class="card _story">
-              <a href="/story/1111/">Old Card Book</a>
+              <h3 class="card__title"><a href="/story/1111/">Old Card Book</a></h3>
+              <img src="/covers/old.jpg">
             </li></ul>
             </body></html>
         """.trimIndent()

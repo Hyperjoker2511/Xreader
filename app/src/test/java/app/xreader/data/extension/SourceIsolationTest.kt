@@ -138,17 +138,19 @@ class SourceIsolationTest {
             )
         )
         // Legacy pack (no per-source version, e.g. Source
-        // Pack v3): the 1.9.8 base-epoch rule, unchanged.
+        // Pack v3): applies only while its base epoch is
+        // at least the source's own version (1.9.13:
+        // BrightNovel v15, so an epoch-14 legacy pack no
+        // longer overlays it — the promotion retires it).
         assertTrue(
             SourceIsolation.packOverrideApplies(
-                "brightnovel", 0,
-                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+                "brightnovel", 0, inbuilt
             )
         )
         assertFalse(
             SourceIsolation.packOverrideApplies(
                 "brightnovel", 0,
-                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH - 1
+                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
             )
         )
         // A pack-only source has no inbuilt definition to
