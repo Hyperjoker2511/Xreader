@@ -1537,8 +1537,11 @@ class RepoManager(
                     val document = SourcePackCodec.parseDocument(
                         raw, spec.configId
                     ) ?: continue
-                    if (document.baseEpoch <
-                        BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+                    if (!SourceIsolation.packOverrideApplies(
+                            spec.configId,
+                            document.definitionVersion,
+                            document.baseEpoch
+                        )
                     ) {
                         // 1.9.8: an outdated pack never
                         // overlays the shipped inbuilt
@@ -1565,7 +1568,15 @@ class RepoManager(
                     }
                     if (applySourcePackOverlayOnIo(
                             document.config, null,
-                            document.baseEpoch
+                            if (document.definitionVersion > 0) {
+                                maxOf(
+                                    document.baseEpoch,
+                                    BundledDefaults
+                                        .BUNDLED_DEFINITIONS_EPOCH
+                                )
+                            } else {
+                                document.baseEpoch
+                            }
                         )
                     ) {
                         replaced++

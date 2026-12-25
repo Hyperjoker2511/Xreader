@@ -79,7 +79,14 @@ data class PackSource(
     val name: String,
     val lang: String = "en",
     val baseUrl: String,
-    val config: DeclarativeConfig
+    val config: DeclarativeConfig,
+    /** 1.9.10: this source's own definition version
+     * (SourceIsolation). An override applies only when
+     * this beats the inbuilt version for the same
+     * source. 0 = undeclared (legacy packs, e.g. Source
+     * Pack v3): the pack's baseEpoch rule decides, as
+     * before. */
+    val definitionVersion: Int = 0
 )
 
 object ProviderPackCodec {
@@ -208,27 +215,24 @@ object ProviderPackCodec {
             if (metaHost.isBlank() || metaHost != configHost) {
                 return reject("a source in that pack points two ways at once")
             }
-            // Beyond parsing: the selectors a source cannot
-            // work without must actually be present.
-            // 1.9.2: Popular and Latest must not be the
-            // same list wearing two labels.
-            val popUrl = config.popular?.url
-            val latUrl = config.latest?.url
-            if (popUrl != null && popUrl == latUrl) {
-                return reject(
-                    "a source in that pack lists the same " +
-                        "books as Popular and Latest"
-                )
+            if (source.definitionVersion < 0) {
+                return reject("that pack's version is misshapen")
             }
-            // Chapter name may be blank (Empire Novel's
-            // inbuilt recipe: the engine derives the name
-            // from the chapter link) — list/link/content
-            // are the load-bearing selectors.
-            if (config.details.chapters.list.isBlank() ||
-                config.details.chapters.link.isBlank() ||
-                config.chapter.content.isBlank()
-            ) {
-                return reject("a source in that pack is missing its reading rules")
+            // 1.9.10: the per-source contract (SourceIsolation)
+            // — identity, a real host, a catalogue door,
+            // Popular/Latest not the same list (a fragment
+            // difference does not count), chapter rules
+            // present. Chapter name may be blank (Empire
+            // Novel's inbuilt recipe: the engine derives
+            // the name from the chapter link).
+            val violations =
+                SourceIsolation.contractViolations(config)
+            if (violations.isNotEmpty()) {
+                return reject(
+                    "a source in that pack breaks the " +
+                        "source rules: " +
+                        violations.joinToString("; ")
+                )
             }
         }
         return AppResult.Ok(pack)
@@ -390,9 +394,29 @@ class ProviderPackManager(
      * inbuilt sources can be — a pack that only adds its
      * own sources has nothing to be outdated against. */
     private fun isOutdated(pack: ProviderPack): Boolean =
-        pack.baseEpoch <
-            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH &&
-            pack.sources.any { overrideConfigId(it.id) != null }
+        pack.sources.any { source ->
+            val configId = overrideConfigId(source.id)
+            configId != null && !SourceIsolation
+                .packOverrideApplies(
+                    configId,
+                    source.definitionVersion,
+                    pack.baseEpoch
+                )
+        }
+
+    /** 1.9.10: is this one pack source an outdated
+     * override? Precedence is per source now: one stale
+     * override never blocks the pack's other sources. */
+    private fun isOutdatedOverride(
+        pack: ProviderPack,
+        source: PackSource
+    ): Boolean {
+        val configId = overrideConfigId(source.id)
+            ?: return false
+        return !SourceIsolation.packOverrideApplies(
+            configId, source.definitionVersion, pack.baseEpoch
+        )
+    }
 
     /** One pack's live state, for its pack row. */
     fun info(packId: String = PACK_ID): PackInfo? {
@@ -439,8 +463,10 @@ class ProviderPackManager(
             if (sourceId in state.activeSourceIds) {
                 val parsed = ProviderPackCodec.parse(raw)
                 if (parsed is AppResult.Ok &&
-                    isOutdated(parsed.value) &&
-                    overrideConfigId(sourceId) != null
+                    parsed.value.sources.any {
+                        it.id == sourceId &&
+                            isOutdatedOverride(parsed.value, it)
+                    }
                 ) {
                     return "Pack outdated · inbuilt in use"
                 }
@@ -451,9 +477,10 @@ class ProviderPackManager(
             // the source still carries the plain state.
             val parsed = ProviderPackCodec.parse(raw)
             if (parsed is AppResult.Ok &&
-                isOutdated(parsed.value) &&
-                parsed.value.sources.any { it.id == sourceId } &&
-                overrideConfigId(sourceId) != null
+                parsed.value.sources.any {
+                    it.id == sourceId &&
+                        isOutdatedOverride(parsed.value, it)
+                }
             ) {
                 return "Pack outdated · inbuilt in use"
             }
@@ -577,11 +604,15 @@ class ProviderPackManager(
                 )
             )
         }
-        // 1.9.8: an outdated pack's inbuilt overrides must
-        // never overlay the shipped definitions. Refuse it
-        // plainly; the inbuilt sources stay in use and a
-        // newer pack is the way forward.
-        if (isOutdated(pack)) {
+        // 1.9.8/1.9.10: an outdated override must never
+        // overlay the shipped definition. Precedence is
+        // per source: a mixed pack still applies its
+        // current sources and names the outdated ones in
+        // the report. Refuse plainly only when NOTHING in
+        // the pack would apply.
+        if (pack.sources.isNotEmpty() &&
+            pack.sources.all { isOutdatedOverride(pack, it) }
+        ) {
             return AppResult.Err(
                 AppError.ParseFailed(
                     "provider pack",
@@ -868,7 +899,6 @@ class ProviderPackManager(
         val skipped = mutableListOf<String>()
         val outdatedOverrides = mutableListOf<String>()
         val appliedIds = mutableListOf<String>()
-        val packOutdated = isOutdated(pack)
         val previousPackSources = state.activeRaw?.let { raw ->
             when (val parsed = ProviderPackCodec.parse(raw)) {
                 is AppResult.Ok -> parsed.value.sources
@@ -881,7 +911,9 @@ class ProviderPackManager(
             val config = source.config
             MirrorHosts.register(config.baseUrl, config.backupHosts)
             val overrideId = overrideConfigId(config.id)
-            if (overrideId != null && packOutdated) {
+            if (overrideId != null &&
+                isOutdatedOverride(pack, source)
+            ) {
                 // 1.9.8: an outdated pack never overlays an
                 // inbuilt source (rollback to an old pack
                 // lands here; a fresh outdated install is
@@ -941,9 +973,22 @@ class ProviderPackManager(
                     SourcePackCodec.parseDocument(it, overrideId)
                         ?.config
                 }
+                // 1.9.10: a per-source version that beats
+                // inbuilt is current by definition; the
+                // seam's epoch gate sees it as current.
+                val effectiveBaseEpoch =
+                    if (source.definitionVersion > 0) {
+                        maxOf(
+                            pack.baseEpoch,
+                            BundledDefaults
+                                .BUNDLED_DEFINITIONS_EPOCH
+                        )
+                    } else {
+                        pack.baseEpoch
+                    }
                 val moved = applyBundledOverlay?.invoke(
                     overlayConfig, previousOverlay,
-                    pack.baseEpoch
+                    effectiveBaseEpoch
                 ) ?: false
                 // Already exactly this pack's rules also reads
                 // as not-moved; tell the two apart by the
@@ -977,7 +1022,8 @@ class ProviderPackManager(
                     store.writeText(
                         store.sourcePackFile(overrideId),
                         SourcePackCodec.encodeDocument(
-                            overlayConfig, pack.baseEpoch
+                            overlayConfig, pack.baseEpoch,
+                            source.definitionVersion
                         )
                     )
                     appliedIds += config.id

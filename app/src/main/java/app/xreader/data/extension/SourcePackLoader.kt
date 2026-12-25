@@ -128,13 +128,17 @@ class SourcePackLoader(
         val raw = http.getText(packUrl(configId)) ?: return
         val document = SourcePackCodec.parseDocument(raw, configId)
             ?: return
-        // 1.9.8: a pack written against an older inbuilt
-        // definitions epoch never overlays a newer inbuilt
-        // definition (the sticky-overlay regression). It is
-        // not stored either, so it cannot re-apply on a
-        // later launch; the inbuilt definition stands.
-        if (document.baseEpoch <
-            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+        // 1.9.8/1.9.10: precedence is per source — a pack
+        // definition applies only when its own version
+        // beats inbuilt (legacy packs: base epoch at
+        // least the shipped epoch). An outdated document
+        // is not stored either, so it cannot re-apply on
+        // a later launch; the inbuilt definition stands.
+        if (!SourceIsolation.packOverrideApplies(
+                configId,
+                document.definitionVersion,
+                document.baseEpoch
+            )
         ) {
             return
         }
@@ -148,7 +152,17 @@ class SourcePackLoader(
         // fails, the stored pack and the live definition are
         // still the same (previous) generation, and a later
         // pass retries from a consistent state.
-        applyPack(pack, previous, document.baseEpoch)
+        applyPack(
+            pack, previous,
+            if (document.definitionVersion > 0) {
+                maxOf(
+                    document.baseEpoch,
+                    BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+                )
+            } else {
+                document.baseEpoch
+            }
+        )
         if (previousRaw != raw) {
             // ExtensionStore.writeText writes a temp file and
             // renames it over the target, so a torn write can
@@ -223,16 +237,22 @@ object SourcePackCodec {
      * definition again. */
     data class Document(
         val baseEpoch: Int,
-        val config: DeclarativeConfig
+        val config: DeclarativeConfig,
+        /** 1.9.10: the source's own definition version;
+         * 0 = legacy document, base-epoch rule decides. */
+        val definitionVersion: Int = 0
     )
 
     /** Serialise an overlay document in the wrapper shape
-     * [parseDocument] reads: {"baseEpoch":N,"config":{…}}. */
+     * [parseDocument] reads:
+     * {"baseEpoch":N,"definitionVersion":V,"config":{…}}. */
     fun encodeDocument(
         config: DeclarativeConfig,
-        baseEpoch: Int
+        baseEpoch: Int,
+        definitionVersion: Int = 0
     ): String = buildJsonObject {
         put("baseEpoch", baseEpoch)
+        put("definitionVersion", definitionVersion)
         put(
             "config",
             json.encodeToJsonElement(
@@ -250,6 +270,7 @@ object SourcePackCodec {
         }.getOrNull() ?: return null
         val wrapped = root["config"] as? JsonObject
         val baseEpoch: Int
+        var definitionVersion = 0
         val configRaw: String
         if (wrapped != null) {
             val prim = root["baseEpoch"] as? JsonPrimitive
@@ -257,6 +278,14 @@ object SourcePackCodec {
             if (prim.isString) return null
             baseEpoch = prim.content.toIntOrNull()
                 ?.takeIf { it >= 0 } ?: return null
+            val versionPrim =
+                root["definitionVersion"] as? JsonPrimitive
+            if (versionPrim != null) {
+                if (versionPrim.isString) return null
+                definitionVersion =
+                    versionPrim.content.toIntOrNull()
+                        ?.takeIf { it >= 0 } ?: return null
+            }
             configRaw = wrapped.toString()
         } else {
             // Legacy bare config: no epoch was ever recorded.
@@ -265,7 +294,7 @@ object SourcePackCodec {
         }
         val config = parseAndValidate(configRaw, expectedId)
             ?: return null
-        return Document(baseEpoch, config)
+        return Document(baseEpoch, config, definitionVersion)
     }
 
     fun parseAndValidate(

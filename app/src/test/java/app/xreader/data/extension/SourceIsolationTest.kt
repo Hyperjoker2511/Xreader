@@ -1,0 +1,299 @@
+package app.xreader.data.extension
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/**
+ * 1.9.10 QuickNovel-shaped source isolation contracts.
+ *
+ * - One registry module per inbuilt source, 1:1 with the
+ *   bundled Specs: a source cannot join or leave silently.
+ * - Fingerprint snapshot: every inbuilt definition's
+ *   canonical hash is pinned in
+ *   `source-fingerprints.txt`. A builder, family-template
+ *   or selector edit changes exactly the fingerprints it
+ *   touches and this gate names them. Changing a source
+ *   on purpose = update its snapshot line AND bump only
+ *   its definition version in SourceIsolation, same
+ *   commit. "Good sources untouched" is checked, never
+ *   claimed.
+ * - Per-source pack precedence, with the legacy
+ *   base-epoch rule preserved for packs that declare no
+ *   per-source version (Source Pack v3).
+ * - The per-source contract: no fake Popular/Latest tab
+ *   (fragment-only differences count as the same list),
+ *   one honest tab stays legal.
+ */
+class SourceIsolationTest {
+
+    @Test
+    fun registryIsOneModulePerInbuiltSource() {
+        val specIds = BundledDefaults.SPECS.map { it.configId }
+        val moduleIds = SourceIsolation.MODULES.map { it.configId }
+        assertEquals(
+            "one SourceModule per bundled Spec, same order",
+            specIds, moduleIds
+        )
+        assertEquals(
+            "no duplicate source modules",
+            moduleIds.size, moduleIds.toSet().size
+        )
+        for (module in SourceIsolation.MODULES) {
+            assertTrue(
+                "${module.configId} version must be positive",
+                module.definitionVersion > 0
+            )
+        }
+    }
+
+    @Test
+    fun inbuiltFingerprintsMatchSnapshot() {
+        val actual = BundledDefaults.configs()
+            .associate { config ->
+                config.id.removePrefix("bundled-") to
+                    SourceIsolation.fingerprint(config)
+            }
+        val snapshotText = javaClass.classLoader
+            ?.getResourceAsStream("source-fingerprints.txt")
+            ?.bufferedReader()?.readText()
+            ?: fail(
+                "source-fingerprints.txt missing; actual:\n" +
+                    actual.entries.sortedBy { it.key }
+                        .joinToString("\n") {
+                            "${it.key} ${it.value}"
+                        }
+            ).let { "" }
+        val snapshot = snapshotText.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .associate { line ->
+                val parts = line.split(Regex("\\s+"))
+                parts[0] to parts[1]
+            }
+        if (snapshot != actual) {
+            val changed = (snapshot.keys + actual.keys)
+                .filter { snapshot[it] != actual[it] }
+                .sorted()
+            fail(
+                "source definitions changed: $changed\n" +
+                    "If this change is the approved fix for " +
+                    "exactly those sources, update their " +
+                    "snapshot lines and bump only their " +
+                    "definition versions in SourceIsolation. " +
+                    "Actual fingerprints:\n" +
+                    actual.entries.sortedBy { it.key }
+                        .joinToString("\n") {
+                            "${it.key} ${it.value}"
+                        }
+            )
+        }
+    }
+
+    @Test
+    fun everyInbuiltSourceHoldsTheContract() {
+        for (config in BundledDefaults.configs()) {
+            val violations =
+                SourceIsolation.contractViolations(config)
+            assertTrue(
+                "${config.id} breaks the source contract: " +
+                    violations.joinToString("; "),
+                violations.isEmpty()
+            )
+        }
+    }
+
+    @Test
+    fun packPrecedenceIsPerSource() {
+        val inbuilt = SourceIsolation
+            .inbuiltDefinitionVersion("brightnovel")!!
+        // A newer per-source version applies even when the
+        // pack's base epoch is old: precedence is the
+        // source's own version now.
+        assertTrue(
+            SourceIsolation.packOverrideApplies(
+                "brightnovel", inbuilt + 1, baseEpoch = 0
+            )
+        )
+        // Same version = already promoted into inbuilt;
+        // the pack override retires by itself.
+        assertFalse(
+            SourceIsolation.packOverrideApplies(
+                "brightnovel", inbuilt,
+                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+            )
+        )
+        // Older per-source version never overlays, whatever
+        // the pack epoch says.
+        assertFalse(
+            SourceIsolation.packOverrideApplies(
+                "brightnovel", inbuilt - 1,
+                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH + 5
+            )
+        )
+        // Legacy pack (no per-source version, e.g. Source
+        // Pack v3): the 1.9.8 base-epoch rule, unchanged.
+        assertTrue(
+            SourceIsolation.packOverrideApplies(
+                "brightnovel", 0,
+                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+            )
+        )
+        assertFalse(
+            SourceIsolation.packOverrideApplies(
+                "brightnovel", 0,
+                BundledDefaults.BUNDLED_DEFINITIONS_EPOCH - 1
+            )
+        )
+        // A pack-only source has no inbuilt definition to
+        // override.
+        assertFalse(
+            SourceIsolation.packOverrideApplies(
+                "noveldex", 99, 99
+            )
+        )
+    }
+
+    private fun config(
+        popularUrl: String?,
+        latestUrl: String?
+    ): DeclarativeConfig {
+        fun shelf(url: String?) = url?.let {
+            ListSpec(
+                url = it,
+                results = "div.card",
+                title = "a.t",
+                link = "a.t@href",
+                cover = "img@src"
+            )
+        }
+        return DeclarativeConfig(
+            id = "pack-test",
+            name = "Pack Test",
+            baseUrl = "https://novels.example",
+            popular = shelf(popularUrl),
+            latest = shelf(latestUrl),
+            details = DetailsSpec(
+                chapters = ChapterListSpec(
+                    list = "li.chap",
+                    name = "a@text",
+                    link = "a@href"
+                )
+            ),
+            chapter = ChapterSpec(content = "div.text")
+        )
+    }
+
+    @Test
+    fun contractRejectsFakeSecondTab() {
+        // Same URL under two labels.
+        assertTrue(
+            SourceIsolation.contractViolations(
+                config(
+                    "https://novels.example/list",
+                    "https://novels.example/list"
+                )
+            ).isNotEmpty()
+        )
+        // Fragment-only difference: fragments never reach
+        // the server, so it is the same list (ReadHive).
+        assertTrue(
+            SourceIsolation.contractViolations(
+                config(
+                    "https://novels.example/list#popular",
+                    "https://novels.example/list#latest"
+                )
+            ).isNotEmpty()
+        )
+        // Real distinct shelves pass; one honest tab passes.
+        assertTrue(
+            SourceIsolation.contractViolations(
+                config(
+                    "https://novels.example/popular",
+                    "https://novels.example/latest"
+                )
+            ).isEmpty()
+        )
+        assertTrue(
+            SourceIsolation.contractViolations(
+                config(null, "https://novels.example/latest")
+            ).isEmpty()
+        )
+        // No catalogue door at all fails.
+        assertTrue(
+            SourceIsolation.contractViolations(
+                config(null, null)
+            ).isNotEmpty()
+        )
+    }
+
+    @Test
+    fun packCodecCarriesPerSourceVersionAndContract() {
+        val good = ProviderPack(
+            id = "test-pack",
+            version = 1,
+            date = "2026-12-25",
+            baseEpoch = 0,
+            formatVersion =
+                ProviderPackCodec.FORMAT_VERSION_STORAGE,
+            sources = listOf(
+                PackSource(
+                    id = "bundled-brightnovel",
+                    name = "BrightNovel",
+                    baseUrl = "https://novels.example",
+                    config = config(
+                        "https://novels.example/popular",
+                        "https://novels.example/latest"
+                    ).copy(id = "bundled-brightnovel"),
+                    definitionVersion = 15
+                )
+            )
+        )
+        val parsed = ProviderPackCodec.parse(
+            ProviderPackCodec.encode(good)
+        )
+        assertTrue(parsed is app.xreader.core.error.AppResult.Ok)
+        val pack = (parsed as
+            app.xreader.core.error.AppResult.Ok).value
+        assertEquals(15, pack.sources[0].definitionVersion)
+
+        // A fake-tab source rejects the whole pack.
+        val fake = good.copy(
+            sources = listOf(
+                good.sources[0].copy(
+                    config = config(
+                        "https://novels.example/list#popular",
+                        "https://novels.example/list#latest"
+                    ).copy(id = "bundled-brightnovel")
+                )
+            )
+        )
+        assertTrue(
+            ProviderPackCodec.parse(
+                ProviderPackCodec.encode(fake)
+            ) is app.xreader.core.error.AppResult.Err
+        )
+    }
+
+    @Test
+    fun overlayDocumentCarriesPerSourceVersion() {
+        val cfg = config(
+            "https://novels.example/popular",
+            "https://novels.example/latest"
+        ).copy(id = "brightnovel")
+        val raw = SourcePackCodec.encodeDocument(cfg, 0, 15)
+        val document = SourcePackCodec.parseDocument(
+            raw, "brightnovel"
+        )
+        assertEquals(15, document?.definitionVersion)
+        // Legacy documents without the field read as 0.
+        val legacy = SourcePackCodec.parseDocument(
+            SourcePackCodec.encodeDocument(cfg, 14),
+            "brightnovel"
+        )
+        assertEquals(0, legacy?.definitionVersion)
+        assertEquals(14, legacy?.baseEpoch)
+    }
+}
