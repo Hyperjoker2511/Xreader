@@ -2,9 +2,9 @@
  "format": "xreader-provider-pack",
  "formatVersion": 2,
  "id": "xreader-sources",
- "version": 3,
+ "version": 4,
  "baseEpoch": 14,
- "date": "2026-12-24",
+ "date": "2026-12-25",
  "sources": [
   {
    "id": "bundled-noveldex",
@@ -549,36 +549,38 @@
    "lang": "en",
    "baseUrl": "https://www.asianovel.net",
    "config": {
-    "needsRendering": true,
-    "renderWaitSelector": "li.card._story, .story__summary, a.chapter-group__list-item-link, section#chapter-content",
+    "renderWaitSelector": "a[href*='/story/'], li.card._story, .story__summary, a.chapter-group__list-item-link, section#chapter-content",
     "renderBudgetMs": 20000,
     "search": {
      "url": "https://www.asianovel.net/?s={query}&post_type=fcn_story",
-     "results": "li.card._story",
-     "title": ".card__title a",
-     "link": ".card__title a@href",
-     "cover": "img@src"
+     "results": "li.card._story || a[href*='/story/']",
+     "title": ".card__title a || h3 || h2 || img@alt || @title || @text",
+     "link": ".card__title a@href || @href",
+     "cover": "img@data-src || img@data-lazy-src || img@src",
+     "linkPattern": "/story/[^/]+$"
     },
     "popular": {
      "url": "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
-     "results": "li.card._story",
-     "title": ".card__title a",
-     "link": ".card__title a@href",
-     "cover": "img@src"
+     "results": "li.card._story || a[href*='/story/']",
+     "title": ".card__title a || h3 || h2 || img@alt || @title || @text",
+     "link": ".card__title a@href || @href",
+     "cover": "img@data-src || img@data-lazy-src || img@src",
+     "linkPattern": "/story/[^/]+$"
     },
     "latest": {
      "url": "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=modified",
-     "results": "li.card._story",
-     "title": ".card__title a",
-     "link": ".card__title a@href",
-     "cover": "img@src"
+     "results": "li.card._story || a[href*='/story/']",
+     "title": ".card__title a || h3 || h2 || img@alt || @title || @text",
+     "link": ".card__title a@href || @href",
+     "cover": "img@data-src || img@data-lazy-src || img@src",
+     "linkPattern": "/story/[^/]+$"
     },
     "details": {
      "title": "h1",
      "author": ".author",
      "description": ".story__summary",
      "chapters": {
-      "list": "a.chapter-group__list-item-link",
+      "list": "a.chapter-group__list-item-link || a[href*='/chapter/']",
       "name": "@text",
       "link": "@href"
      }
@@ -589,7 +591,8 @@
     "id": "bundled-asianovel",
     "name": "AsiaNovel",
     "baseUrl": "https://www.asianovel.net"
-   }
+   },
+   "definitionVersion": 15
   },
   {
    "id": "bundled-lnt",

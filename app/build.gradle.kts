@@ -60,8 +60,8 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 154
-        versionName = "1.9.10"
+        versionCode = 155
+        versionName = "1.9.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -554,7 +554,7 @@ val copySourcePackApk = tasks.register<Copy>(
             .dir("outputs/apk/release")
     ) {
         include("*.apk")
-        rename { "Xreader-SourcePack-v3.apk" }
+        rename { "Xreader-SourcePack-v4.apk" }
     }
     into(layout.buildDirectory.dir("outputs/apk/release"))
 }

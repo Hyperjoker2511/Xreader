@@ -4296,6 +4296,21 @@ class DeclarativeSource(
                 candidates += data
             }
         }
+        // 1.9.11 (BrightNovel, owner: no synopsis on any
+        // details page): an Inertia page carries its whole
+        // model in the div#app[data-page] ATTRIBUTE, not a
+        // script tag — the ladder scanned scripts only, so
+        // props.series.synopsis was never read and every
+        // BrightNovel book stored a blank description.
+        // Attribute carriers join the same candidate scan.
+        for (el in doc.select("[data-page]")) {
+            val data = el.attr("data-page")
+            if (data.contains("description") ||
+                data.contains("synopsis")
+            ) {
+                candidates += data
+            }
+        }
         var best: String? = null
         for (text in candidates) {
             for (key in listOf("description", "synopsis")) {

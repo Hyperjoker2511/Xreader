@@ -1823,6 +1823,23 @@ class BookDetailViewModel(
                 healHeadOnce()
             }
         }
+        // 1.9.11: blank-synopsis heal (see SynopsisHealPolicy)
+        // — one details-carrying refresh per book per
+        // process, so a stored blank description heals on
+        // open instead of waiting for a manual Refresh.
+        viewModelScope.launch {
+            state.first { it.book != null && it.chapters.isNotEmpty() }
+            val current = state.value
+            val book = current.book ?: return@launch
+            if (SynopsisHealPolicy.shouldHeal(
+                    book.sourceType,
+                    book.description,
+                    current.chapters.size
+                ) && SynopsisHealPolicy.claim(book.id)
+            ) {
+                refreshChapters()
+            }
+        }
     }
 
     /** v1.5.7 (Finding 5): one automatic head heal per page

@@ -585,8 +585,10 @@ private fun EditorialBookDetailContent(
     // the filter-empty item stays uncounted, as before — it
     // renders only when the filtered list is empty, in
     // which case no jump position exists to scroll to.
-    val chapterRowPrefixCount = 7 +
-        (if (!book.description.isNullOrBlank()) 1 else 0) +
+    // 1.9.11: the synopsis item ALWAYS renders (empty
+    // state + Find option, Nocturne parity) — counted
+    // unconditionally now.
+    val chapterRowPrefixCount = 8 +
         (if (book.sourceType == SourceType.LOCAL_FILE &&
             book.documentUri == null && book.filePath == null &&
             localOutline.isEmpty()
@@ -1301,26 +1303,54 @@ private fun EditorialBookDetailContent(
             }
 
             // ── Synopsis ───────────────────────────────────────
-            if (!book.description.isNullOrBlank()) {
-                item(key = "synopsis") {
-                    Column(
-                        Modifier.padding(
-                            start = 20.dp, end = 20.dp, top = 28.dp
-                        )
-                    ) {
+            // 1.9.11 (owner: all details no synopsis no
+            // option nothing): this face hid the whole
+            // section when the description was blank, with
+            // no empty state and no way to fetch one —
+            // Nocturne parity now: always show, plain
+            // empty words, visible Find option.
+            item(key = "synopsis") {
+                Column(
+                    Modifier.padding(
+                        start = 20.dp, end = 20.dp, top = 28.dp
+                    )
+                ) {
+                    Text(
+                        "About this book",
+                        fontFamily = FrauncesSerif,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 19.sp,
+                        color = colors.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (book.description.isNotBlank()) {
                         Text(
-                            "About this book",
-                            fontFamily = FrauncesSerif,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 19.sp,
-                            color = colors.onSurface
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            book.description!!.trim(),
+                            book.description.trim(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
                         )
+                    } else {
+                        Text(
+                            "No synopsis yet for this book.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                        if (book.sourceType == SourceType.EXTENSION) {
+                            TextButton(
+                                onClick = {
+                                    viewModel.findDetailsFromSources()
+                                }
+                            ) {
+                                Text("Find details from a source")
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.refreshChapters()
+                                }
+                            ) {
+                                Text("Refresh from source")
+                            }
+                        }
                     }
                 }
             }
