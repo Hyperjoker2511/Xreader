@@ -199,18 +199,13 @@ object BundledDefaults {
      * installed" — ExtensionService.resolveBookSource).
      */
     val RETIRED_BUNDLED_PACKAGE_IDS: Set<String> = setOf(
-        "bundled.bundled-xnovel",
         "bundled.bundled-mtl-novel",
         // 1.9.4: Ranovel removed on owner's word; books
         // stay in Library/History (see retirement pass).
-        "bundled.bundled-ranovel",
-        // 1.9.6: the three 1.9.5 candidates leave inbuilt
-        // (owner: new sources come as a source pack).
-        // Books stay; the pack re-adds them under the same
-        // source ids as pack rows.
-        "bundled.bundled-noveldex",
-        "bundled.bundled-cyrisia",
-        "bundled.bundled-bunkobon"
+        "bundled.bundled-ranovel"
+        // 1.9.11: Xnovel, NovelDex, Cyrisia and Bunkobon
+        // are inbuilt again (owner: app build, not pack)
+        // — their retirement entries are gone.
     )
 
     /** The instantiated configs (maintainer verification is

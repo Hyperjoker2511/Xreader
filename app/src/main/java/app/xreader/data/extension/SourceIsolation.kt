@@ -81,7 +81,7 @@ object SourceIsolation {
         SourceModule("wntl"),
         SourceModule("mtlnovel"),
         SourceModule("nobadnovel"),
-        SourceModule("asianovel"),
+        SourceModule("asianovel", 15),
         SourceModule("woopread"),
         SourceModule("noveli"),
         SourceModule("novelarchive"),
@@ -98,7 +98,12 @@ object SourceIsolation {
         SourceModule("brightnovel"),
         SourceModule("syosetu"),
         SourceModule("thenovel"),
-        SourceModule("empirenovel")
+        SourceModule("empirenovel"),
+        SourceModule("noveldex", 15),
+        SourceModule("cyrisia", 15),
+        SourceModule("bunkobon", 15),
+        SourceModule("xnovel", 15),
+        SourceModule("mvlempyr", 15)
     )
 
     private val versions: Map<String, Int> =

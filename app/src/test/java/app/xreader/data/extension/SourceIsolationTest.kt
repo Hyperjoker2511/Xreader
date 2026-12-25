@@ -158,7 +158,7 @@ class SourceIsolationTest {
         // override.
         assertFalse(
             SourceIsolation.packOverrideApplies(
-                "noveldex", 99, 99
+                "pack-only-example", 99, 99
             )
         )
     }

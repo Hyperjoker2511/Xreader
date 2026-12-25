@@ -350,13 +350,30 @@ object BundledWave1 {
         BundledDefaults.Spec("empirenovel", "Empire Novel") { id, name ->
             BundledSingles.empireNovel(id, name)
         },
-        // 1.9.6: NovelDex, Cyrisia and Bunkobon are NOT
-        // inbuilt any more (owner direction: new sources
-        // arrive as a source pack, inbuilt changes very
-        // slowly). Their stored rows retire via
-        // BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS;
-        // library books stay, and the first source pack
-        // brings them back as pack sources keeping their
-        // ids. Empire Novel is the last inbuilt spec.
+        // 1.9.11 (owner correction: not pack, app build):
+        // NovelDex, Cyrisia and Bunkobon return inbuilt
+        // with their Source Pack v3 shapes; Xnovel returns
+        // inbuilt on its KnownSites q-data recipe;
+        // MVLEMPYR joins owner-added. All five carry
+        // definition version 15 so a legacy pack cannot
+        // overlay them. Phone proof decides each leg.
+        BundledDefaults.Spec("noveldex", "NovelDex") { id, name ->
+            BundledSingles.novelDex(id, name)
+        },
+        BundledDefaults.Spec("cyrisia", "Cyrisia") { id, name ->
+            BundledSingles.cyrisia(id, name)
+        },
+        BundledDefaults.Spec("bunkobon", "Bunkobon") { id, name ->
+            BundledSingles.bunkobon(id, name)
+        },
+        BundledDefaults.Spec("xnovel", "Xnovel") { id, name ->
+            val entry = KnownSites.entryFor("xnovel.me")
+                ?: error("xnovel lane entry missing")
+            KnownSites.fullConfig(entry, id, name, "https://xnovel.me")
+                ?: error("xnovel lane config missing")
+        },
+        BundledDefaults.Spec("mvlempyr", "MVLEMPYR") { id, name ->
+            BundledSingles.mvlempyr(id, name)
+        }
     )
 }

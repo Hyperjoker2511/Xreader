@@ -417,31 +417,21 @@ SOURCES.append(source(
             "lockedJsonPath": "props.chapter.is_premium",
             "unlockedJsonPath": "props.isUnlocked"}}))
 
-# AsiaNovel pack v4 (2026-12-25, owner video 1.9.10):
-# Unlock WebView loads All Stories cards, Done session
-# saved, native Popular retries empty in ~2 s. The site
-# template no longer matches li.card._story alone and
-# the render strike sends fetches to the bridge, whose
-# HTML the old selector reads as zero rows. Fix, Asia
-# only, definitionVersion 15: plain road first (saved
-# session cookies + UA ride it; block/shell/zero-row
-# still escalate to render/bridge), catalogue rows are
-# the story anchors themselves with the old card shape
-# first in the chain, wait hint names the anchors.
+# AsiaNovel: wall/render candidate. Real WP pagination
+# shape /stories/page/{page}/ (index-proven) replaces
+# the page-less URLs that refetched the identical heavy
+# page as page 2.
 asia = spec(
     "https://www.asianovel.net/stories/page/{page}/"
     "?order=desc&orderby=comment_count",
-    "a[href*='/story/']",
-    ".card__title a || h3 || h2 || img@alt || @title || @text",
-    ".card__title a@href || @href",
-    cover="img@data-src || img@data-lazy-src || img@src",
-    linkPattern="/story/[^/]+$")
+    "li.card._story", ".card__title a",
+    ".card__title a@href", cover="img@src")
 SOURCES.append(source(
     "bundled-asianovel", "AsiaNovel",
     "https://www.asianovel.net", {
+        "needsRendering": True,
         "renderWaitSelector":
-            "a[href*='/story/'], li.card._story, "
-            ".story__summary, "
+            "li.card._story, .story__summary, "
             "a.chapter-group__list-item-link, "
             "section#chapter-content",
         "renderBudgetMs": 20000,
@@ -456,10 +446,9 @@ SOURCES.append(source(
             "title": "h1", "author": ".author",
             "description": ".story__summary",
             "chapters": {
-                "list": "a[href*='/chapter/']",
+                "list": "a.chapter-group__list-item-link",
                 "name": "@text", "link": "@href"}},
-        "chapter": {"content": "section#chapter-content"}},
-    definition_version=15))
+        "chapter": {"content": "section#chapter-content"}}))
 
 
 # ── 1.9.7 pack v2 additions (full builder transcriptions) ──
@@ -710,9 +699,9 @@ PACK = {
     "format": "xreader-provider-pack",
     "formatVersion": 2,
     "id": "xreader-sources",
-    "version": 4,
+    "version": 3,
     "baseEpoch": 14,
-    "date": "2026-12-25",
+    "date": "2026-12-24",
     "sources": SOURCES,
 }
 

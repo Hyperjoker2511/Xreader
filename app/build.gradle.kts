@@ -554,7 +554,7 @@ val copySourcePackApk = tasks.register<Copy>(
             .dir("outputs/apk/release")
     ) {
         include("*.apk")
-        rename { "Xreader-SourcePack-v4.apk" }
+        rename { "Xreader-SourcePack-v3.apk" }
     }
     into(layout.buildDirectory.dir("outputs/apk/release"))
 }

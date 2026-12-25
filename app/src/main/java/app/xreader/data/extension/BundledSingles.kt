@@ -980,12 +980,25 @@ internal object BundledSingles {
      * is dead) — a Fictioneer WordPress site: story cards,
      * inline chapter-group list, text in section#chapter-content. */
     fun asiaNovel(id: String, name: String): DeclarativeConfig {
+        // 1.9.11 (owner video): Unlock WebView loads All
+        // Stories cards, session saved, native Popular
+        // empty in ~2 s — template no longer matches
+        // li.card._story and the render strike sent
+        // fetches to the bridge, whose HTML the old
+        // selector read as zero rows. Plain road first
+        // (saved session cookies + UA ride it; block /
+        // shell / zero-row still escalate), rows are the
+        // story anchors themselves (chained selectors are
+        // first-match-wins, so one old card would block a
+        // fallback chain; anchors cover both templates).
         val cards = ListSpec(
             url = "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
-            results = "li.card._story",
-            title = ".card__title a",
-            link = ".card__title a@href",
-            cover = "img@src"
+            results = "a[href*='/story/']",
+            title = ".card__title a || h3 || h2 || " +
+                "img@alt || @title || @text",
+            link = ".card__title a@href || @href",
+            cover = "img@data-src || img@data-lazy-src || img@src",
+            linkPattern = "/story/[^/]+$"
         )
         return DeclarativeConfig(
             id = id,
@@ -1000,12 +1013,12 @@ internal object BundledSingles {
             // every rendered leg, and a cards-only hint
             // would stall book/chapter renders to the
             // 25 s hint cap.
-            needsRendering = true,
-            renderWaitSelector = "li.card._story, " +
-                ".story__summary, " +
+            needsRendering = false,
+            renderWaitSelector = "a[href*='/story/'], " +
+                "li.card._story, .story__summary, " +
                 "a.chapter-group__list-item-link, " +
                 "section#chapter-content",
-            renderBudgetMs = 60_000,
+            renderBudgetMs = 20_000,
             search = cards.copy(
                 url = "https://www.asianovel.net/?s={query}&post_type=fcn_story"
             ),
@@ -1018,7 +1031,7 @@ internal object BundledSingles {
                 author = ".author",
                 description = ".story__summary",
                 chapters = ChapterListSpec(
-                    list = "a.chapter-group__list-item-link",
+                    list = "a[href*='/chapter/']",
                     name = "@text",
                     link = "@href",
                     reverse = false
@@ -2061,9 +2074,10 @@ internal object BundledSingles {
             baseUrl = "https://noveldex.io",
             extraDomains = listOf("media.noveldex.io"),
             contentRating = ContentRating.MIXED,
-            // Candidate: chapter text only exists in the
-            // rendered reader page (see above).
-            needsRendering = true,
+            // 1.9.11 promoted from Source Pack v3 shape:
+            // catalogue legs are plain JSON API answers;
+            // only chapter text renders (escalation).
+            needsRendering = false,
             // The hint rides EVERY leg: catalogue/search/
             // details/chapters are JSON API answers (the
             // rendered page is one <pre>), only the chapter
@@ -2129,12 +2143,15 @@ internal object BundledSingles {
      * selector candidates for phone proof. MIXED: the
      * catalogue carries adult series. */
     fun cyrisia(id: String, name: String): DeclarativeConfig {
+        // 1.9.11 promoted from Source Pack v3 shape:
+        // /updates rows are a.up-item > div.up-name +
+        // img.up-cover (live-checked 1.9.6).
         val latest = ListSpec(
             url = "https://cyrisia.com/updates",
-            results = "a[href*='/series/']",
-            title = "@text",
+            results = "a.up-item",
+            title = "div.up-name",
             link = "@href",
-            cover = "img@src",
+            cover = "img.up-cover@src",
             linkPattern = "/series/.+"
         )
         return DeclarativeConfig(
@@ -2144,7 +2161,7 @@ internal object BundledSingles {
             contentRating = ContentRating.MIXED,
             needsRendering = true,
             renderWaitSelector =
-                "a[href*='/series/'], a[href*='/read/'], h1",
+                "a.up-item, a[href*='/read/']",
             renderBudgetMs = 60_000,
             search = latest.copy(localFilter = true),
             popular = null,
@@ -2199,13 +2216,14 @@ internal object BundledSingles {
             name = name,
             baseUrl = "https://bunkobon.moe",
             extraDomains = listOf("images.ranobedb.org"),
-            // Candidate: volume text only exists in the
-            // rendered book page (see above).
-            needsRendering = true,
+            // 1.9.11 promoted from Source Pack v3 shape:
+            // catalogue is a plain JSON file; volume text
+            // escalates if it shape-misses.
+            needsRendering = false,
             renderBudgetMs = 60_000,
             search = catalogue.copy(localFilter = true),
             popular = null,
-            latest = catalogue,
+            latest = catalogue.copy(jsonSortField = "date"),
             details = DetailsSpec(
                 jsonCover = "books.0.image.filename",
                 jsonCoverTemplate =
@@ -2224,6 +2242,72 @@ internal object BundledSingles {
             ),
             chapter = ChapterSpec(
                 content = "body",
+                remove = listOf(
+                    "script", "style", "nav", "header", "footer"
+                )
+            )
+        )
+    }
+
+    /** MVLEMPYR (mvlempyr.com) — 1.9.11 owner-added.
+     * Catalogue/search ride the site's WordPress JSON API
+     * (chap.heliosarchive.online mvl-novels records:
+     * name/slug/novel-code; covers on assets.mvlempyr.app
+     * by novel-code). Popular orders by comment_count
+     * (WP REST enum), Latest by modified — candidate
+     * orders, phone proof decides. Details read the
+     * novel page (h1.novel-title, div.synopsis,
+     * img.novel-image, /chapter/ anchors); chapter text
+     * is #chapter > span. MIXED catalogue. */
+    fun mvlempyr(id: String, name: String): DeclarativeConfig {
+        val listing = ListSpec(
+            url = "https://chap.heliosarchive.online" +
+                "/wp-json/wp/v2/mvl-novels?per_page=20" +
+                "&page={page}&orderby=comment_count&order=desc",
+            results = "",
+            title = "name",
+            link = "slug",
+            cover = "novel-code",
+            jsonPath = "",
+            jsonLinkTemplate =
+                "https://www.mvlempyr.com/novel/{value}",
+            jsonCoverTemplate =
+                "https://assets.mvlempyr.app/images/600/" +
+                    "{value}.webp"
+        )
+        return DeclarativeConfig(
+            id = id,
+            name = name,
+            baseUrl = "https://www.mvlempyr.com",
+            extraDomains = listOf(
+                "chap.heliosarchive.online",
+                "assets.mvlempyr.app"
+            ),
+            contentRating = ContentRating.MIXED,
+            search = listing.copy(
+                url = "https://chap.heliosarchive.online" +
+                    "/wp-json/wp/v2/mvl-novels?per_page=20" +
+                    "&page={page}&search={query}"
+            ),
+            popular = listing,
+            latest = listing.copy(
+                url = "https://chap.heliosarchive.online" +
+                    "/wp-json/wp/v2/mvl-novels?per_page=20" +
+                    "&page={page}&orderby=modified&order=desc"
+            ),
+            details = DetailsSpec(
+                title = "h1.novel-title",
+                description = "div.synopsis",
+                cover = "img.novel-image@src",
+                chapters = ChapterListSpec(
+                    list = "a[href*='/chapter/']",
+                    name = "@text",
+                    link = "@href",
+                    reverse = false
+                )
+            ),
+            chapter = ChapterSpec(
+                content = "#chapter > span || #chapter || body",
                 remove = listOf(
                     "script", "style", "nav", "header", "footer"
                 )

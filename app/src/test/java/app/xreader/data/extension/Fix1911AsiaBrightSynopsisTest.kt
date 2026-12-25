@@ -16,10 +16,12 @@ import org.junit.rules.TemporaryFolder
 /**
  * 1.9.11 — owner proof round 2026-12-25:
  *  - AsiaNovel: Unlock WebView loads All Stories, session
- *    saved, native Popular retries empty. Pack v4 changes
- *    Asia only (definitionVersion 15, plain road first,
- *    story-anchor rows); every other pack source stays
- *    byte-identical to v3 (hash-checked at build time).
+ *    saved, native Popular retries empty. Owner
+ *    correction: app build, not pack — Asia fix and the
+ *    new sources (NovelDex/Cyrisia/Bunkobon back inbuilt,
+ *    Xnovel back, MVLEMPYR new) ship inbuilt at
+ *    definition version 15; Source Pack stays v3
+ *    byte-identical and cannot overlay them.
  *  - BrightNovel: no synopsis on any details page. Its
  *    Inertia payload rides div#app[data-page]; the
  *    synopsis ladder scanned script tags only.
@@ -45,52 +47,71 @@ class Fix1911AsiaBrightSynopsisTest {
     }
 
     @Test
-    fun packV4AsiaOnlyDefinitionVersion15PlainFirstAnchors() {
+    fun appOnlyAsiaAndNewSourcesInbuiltPackV3Unchanged() {
+        // Owner correction: fixes/new sources in the APP
+        // build, no pack delivery. Pack stays v3 exactly;
+        // legacy pack cannot overlay version-15 inbuilt.
         val pack = shippedPack()
-        assertEquals(4, pack.version)
+        assertEquals(3, pack.version)
         assertEquals(17, pack.sources.size)
-        val asia = pack.sources.single {
-            it.id == "bundled-asianovel"
+        assertTrue(
+            pack.sources.all { it.definitionVersion == 0 }
+        )
+        val inbuilt = BundledDefaults.configs()
+            .associateBy { it.id }
+        for (id in listOf(
+            "bundled-asianovel", "bundled-noveldex",
+            "bundled-cyrisia", "bundled-bunkobon",
+            "bundled-xnovel", "bundled-mvlempyr",
+            "bundled-brightnovel", "bundled-novelfire"
+        )) {
+            val config = inbuilt[id]
+                ?: error("$id must be inbuilt")
+            assertTrue(
+                "$id contract: " +
+                    SourceIsolation.contractViolations(config),
+                SourceIsolation.contractViolations(config)
+                    .isEmpty()
+            )
         }
-        assertEquals(15, asia.definitionVersion)
+        for (id in listOf(
+            "asianovel", "noveldex", "cyrisia",
+            "bunkobon", "xnovel", "mvlempyr"
+        )) {
+            assertEquals(
+                15,
+                SourceIsolation.inbuiltDefinitionVersion(id)
+            )
+            assertFalse(
+                "legacy pack v3 must not overlay $id",
+                SourceIsolation.packOverrideApplies(id, 0, 14)
+            )
+        }
+        val asia = inbuilt.getValue("bundled-asianovel")
         assertFalse(
             "plain road first; escalation still renders",
-            asia.config.needsRendering
+            asia.needsRendering
         )
-        val popular = asia.config.popular!!
-        // Anchor rows only: chained selectors are
-        // first-match-wins, one old card would block a
-        // fallback chain (fresh-review catch).
-        assertEquals("a[href*='/story/']", popular.results)
-        assertEquals("/story/[^/]+$", popular.linkPattern)
-        assertTrue(
-            asia.config.renderWaitSelector!!
-                .contains("a[href*='/story/']")
+        assertEquals(
+            "a[href*='/story/']", asia.popular!!.results
         )
-        // Popular and Latest stay different lists.
-        assertTrue(
-            popular.url != asia.config.latest!!.url
+        assertEquals(
+            "/story/[^/]+$", asia.popular!!.linkPattern
         )
-        // No other source declares a definition version:
-        // Asia is the only changed definition in v4.
-        assertTrue(
-            pack.sources.filter { it.id != "bundled-asianovel" }
-                .all { it.definitionVersion == 0 }
+        assertTrue(asia.popular!!.url != asia.latest!!.url)
+        // NovelFire checked: still inbuilt, not removed.
+        assertTrue(inbuilt.containsKey("bundled-novelfire"))
+        assertFalse(
+            BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
+                .contains("bundled.bundled-novelfire")
         )
-        // BrightNovel definition untouched by the pack:
-        // its synopsis fix is the app payload ladder.
-        val bright = pack.sources.single {
-            it.id == "bundled-brightnovel"
-        }
-        assertEquals(0, bright.definitionVersion)
     }
 
     @Test
     fun asiaAnchorRowsParseNewTemplateCards() = runBlocking {
-        val pack = shippedPack()
-        val asia = pack.sources.single {
+        val asia = BundledDefaults.configs().single {
             it.id == "bundled-asianovel"
-        }.config
+        }
         val html = """
             <html><body>
             <h1>All Stories</h1><p>1,970 results</p>
@@ -127,10 +148,9 @@ class Fix1911AsiaBrightSynopsisTest {
 
     @Test
     fun brightSynopsisReadFromDataPagePayload() = runBlocking {
-        val pack = shippedPack()
-        val bright = pack.sources.single {
+        val bright = BundledDefaults.configs().single {
             it.id == "bundled-brightnovel"
-        }.config
+        }
         val synopsis = "Gu Wenyue was the youngest son of the " +
             "prestigious Gu family, an elegant and refined " +
             "young gentleman who transmigrated into a modern " +
