@@ -159,7 +159,16 @@ class Fix1916Test {
         while (i < text.length) {
             val c = text[i]
             if (c == '\\' && i + 1 < text.length) {
-                out.append(c).append(text[i + 1])
+                // Decode the Kotlin escape so the judged
+                // text is the pattern itself: "\\{" in
+                // source is the escaped brace \{, legal
+                // in ICU, not a bare brace.
+                when (val next = text[i + 1]) {
+                    'n' -> out.append('\n')
+                    't' -> out.append('\t')
+                    'r' -> out.append('\r')
+                    else -> out.append(next)
+                }
                 i += 2
                 continue
             }
@@ -248,7 +257,7 @@ class Fix1916Test {
     fun chikariChaptersKeepTitlesBesideLangAndTextOpens() {
         val transport = FakeTransport { request ->
             when {
-                "/chapters/1/read" in request.url ->
+                "/read" in request.url ->
                     FakeTransport.ok(
                         """{"title":"Chapter 1 - 1: Nightmare Begins","locked":false,"body":"A frail-looking young man with pale skin and dark circles under his eyes appeared particularly weak.\n\nHe was sitting on a bench in a park."}"""
                     )
