@@ -226,8 +226,9 @@ fun BookDetailScreen(
      * (solve the check / sign in) as its primary action. */
     onSessionHandoff: (
         extensionId: Long,
-        kind: app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = { _, _ -> },
+        kind: app.xreader.data.extension.SessionNeed.Kind,
+        targetUrl: String?
+    ) -> Unit = { _, _, _ -> },
     /** Patch 3: long-press the poster background → Change
      * redirects to Customise scoped to this book. */
     onChangePosterBackground: (bookId: Long) -> Unit = {}
@@ -1843,7 +1844,7 @@ fun BookDetailScreen(
                                     )
                                 }
                                 Text(
-                                    book.description,
+                                    app.xreader.domain.reader.SynopsisText.cleanHtml(book.description),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme
                                         .onSurfaceVariant,
@@ -2608,7 +2609,7 @@ fun BookDetailScreen(
                                     },
                                     onClick = {
                                         book.extensionId?.let {
-                                            onSessionHandoff(it, need)
+                                            onSessionHandoff(it, need, section.sourcePageUrl)
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth()

@@ -2600,8 +2600,8 @@ internal fun XreaderNavHost(
                     }
                 },
                 // v1.3.2 (scope A2): the session hand-off.
-                onSessionHandoff = { extId, kind ->
-                    openSessionHandoff(extId, kind, null)
+                onSessionHandoff = { extId, kind, targetUrl ->
+                    openSessionHandoff(extId, kind, targetUrl)
                 },
                 // Patch 3: long-press background → Change
                 // redirects to Customise scoped to THIS book.

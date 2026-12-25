@@ -280,9 +280,17 @@ object CatalogueCopy {
         classifiedNeed:
             app.xreader.data.extension.SessionNeed.Kind?,
         sourceOff: Boolean,
-        timedOut: Boolean
+        timedOut: Boolean,
+        detail: String? = null
     ): app.xreader.data.extension.SessionNeed.Kind? {
         if (sourceOff) return null
+        // 1.9.12 (MVLEMPYR): an API invalid-parameter error
+        // is OUR request bug — no sign-in can fix it, and
+        // offering Unlock opened raw JSON. Never offer.
+        val lowerDetail = detail?.lowercase().orEmpty()
+        if ("rest_invalid_param" in lowerDetail ||
+            "invalid parameter" in lowerDetail
+        ) return null
         if (classification?.rateLimited == true) return null
         if (classification?.kind ==
             app.xreader.data.extension.FetchClassification
@@ -350,6 +358,17 @@ object CatalogueCopy {
             CatalogMode.SEARCH -> config.search
         } ?: return config.baseUrl.takeIf { it.isNotBlank() }
         if (spec.method.equals("POST", ignoreCase = true)) {
+            return config.baseUrl.takeIf { it.isNotBlank() }
+        }
+        // 1.9.12 (owner screenshot, MVLEMPYR): an API/JSON
+        // list URL opened in the Unlock WebView shows raw
+        // JSON (the site's rest_invalid_param error), never
+        // a human check. API-list sources unlock on the
+        // site's own page; the retried list leg is the proof.
+        val lowerUrl = spec.url.lowercase()
+        if ("/wp-json/" in lowerUrl || "/api/" in lowerUrl ||
+            lowerUrl.substringBefore('?').endsWith(".json")
+        ) {
             return config.baseUrl.takeIf { it.isNotBlank() }
         }
         val filled = spec.url
@@ -914,7 +933,8 @@ class SourceCatalogViewModel(
                                     ),
                             sourceOff = result.error.detail
                                 ?.contains("switched off") == true,
-                            timedOut = false
+                            timedOut = false,
+                            detail = result.error.detail
                         )
                     } else {
                         _state.value.sessionNeed

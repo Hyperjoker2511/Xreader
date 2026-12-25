@@ -768,7 +768,15 @@ class DeclarativeSource(
             if (rawTitle.isEmpty() || rawLink.isEmpty()) {
                 return@mapNotNull null
             }
+            // 1.9.12: {valueEncoded} for records keyed by a
+            // human name with spaces (Cyrisia series names) —
+            // {value} stays raw for path-shaped values.
             val link = spec.jsonLinkTemplate
+                ?.replace(
+                    "{valueEncoded}",
+                    java.net.URLEncoder.encode(rawLink, "UTF-8")
+                        .replace("+", "%20")
+                )
                 ?.replace("{value}", rawLink) ?: rawLink
             if (!linkShapeAllows(spec, absolute(link, pageUrl))) {
                 return@mapNotNull null
@@ -800,6 +808,12 @@ class DeclarativeSource(
                         raw
                     } else {
                         spec.jsonCoverTemplate
+                            ?.replace(
+                                "{valueEncoded}",
+                                java.net.URLEncoder.encode(
+                                    raw, "UTF-8"
+                                ).replace("+", "%20")
+                            )
                             ?.replace("{value}", raw) ?: raw
                     }
                     deniedCover(absolute(expanded, pageUrl))
@@ -6409,10 +6423,21 @@ class DeclarativeSource(
         // a lazy-attribute read — a `data:` value sitting in
         // the lazy attribute itself is the same placeholder,
         // never the cover.
+        // 1.9.12 (Empire/LNT posters): a placeholder FILE
+        // in src (blank/loading/no-image/default-cover)
+        // also counts blank when a lazy/srcset alternative
+        // exists — it used to win over the real cover and
+        // paint black title cards.
+        val placeholderFile = resolved != null && isImg &&
+            PLACEHOLDER_IMAGE.containsMatchIn(resolved) &&
+            (LAZY_IMAGE_ATTRS.any {
+                element.attr(it).isNotBlank()
+            } || element.attr("srcset").isNotBlank())
         val placeholder = resolved != null &&
             (requested == "src" || lazyRead) &&
             isImg &&
-            resolved.startsWith("data:", ignoreCase = true)
+            (resolved.startsWith("data:", ignoreCase = true) ||
+                placeholderFile)
         if (resolved != null && !placeholder) return resolved
         // v1.3.3 (V132-CHECK 2, scope S2): LAZY COVERS. Image
         // hosts in the NovelFire family ship the cover in a
@@ -6438,6 +6463,7 @@ class DeclarativeSource(
             if (requested == "src") {
                 for (lazy in LAZY_IMAGE_ATTRS) {
                     val raw = element.attr(lazy).ifBlank { null } ?: continue
+                    if (raw.startsWith("data:", ignoreCase = true)) continue
                     return element.absUrl(lazy).ifBlank { raw }
                 }
             } else {
@@ -6450,6 +6476,7 @@ class DeclarativeSource(
                 for (lazy in LAZY_IMAGE_ATTRS) {
                     if (lazy == requested) continue
                     val raw = element.attr(lazy).ifBlank { null } ?: continue
+                    if (raw.startsWith("data:", ignoreCase = true)) continue
                     return element.absUrl(lazy).ifBlank { raw }
                 }
             }
@@ -6469,6 +6496,14 @@ class DeclarativeSource(
          * the order sites actually populate them. */
         private val LAZY_IMAGE_ATTRS = listOf(
             "data-src", "data-original", "data-lazy-src", "data-url"
+        )
+
+        /** Placeholder image filenames sites park in src
+         * until lazy scripts swap the real cover in. */
+        private val PLACEHOLDER_IMAGE = Regex(
+            "(?i)(placeholder|blank|no[-_]?image|no[-_]?cover|" +
+                "default[-_]?(cover|image|thumb)|loading|spacer|" +
+                "transparent|1x1)"
         )
 
         /** v1.3.3 (scope S3): the labels a table of contents

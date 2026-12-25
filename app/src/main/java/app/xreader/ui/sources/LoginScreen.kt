@@ -211,7 +211,7 @@ fun LoginScreen(
                 cookies.forEach { (name, value) ->
                     manager.setCookie(
                         "https://$host/",
-                        "$name=$value; Domain=$host; Path=/"
+                        "$name=$value; Domain=$host; Path=/; Secure"
                     )
                 }
             }

@@ -601,7 +601,7 @@ class WebViewRenderedFetcher(
             // its subdomains — SessionData.cookieHeaderFor).
             val (url, host) = seedCookieTarget(domain) ?: continue
             for ((name, value) in cookies) {
-                manager.setCookie(url, "$name=$value; Domain=$host; Path=/")
+                manager.setCookie(url, "$name=$value; Domain=$host; Path=/; Secure")
             }
         }
         manager.flush()

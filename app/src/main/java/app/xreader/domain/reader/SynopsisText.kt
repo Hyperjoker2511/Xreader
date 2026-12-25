@@ -48,15 +48,73 @@ object SynopsisText {
 
     /** [text] with a leading boilerplate prefix removed;
      * unchanged when there is none (or when stripping would
-     * leave nothing). */
+     * leave nothing). HTML markup is cleaned first
+     * ([cleanHtml]) so a payload synopsis carrying
+     * `<p><strong>…</strong></p>` never stores or shows
+     * raw tags (1.9.12, owner screenshot: BrightNovel
+     * About showed literal p/strong tags). */
     fun stripBoilerplate(text: String): String {
-        val trimmed = text.trim()
+        val trimmed = cleanHtml(text)
         for (pattern in BOILERPLATE_PREFIXES) {
             val match = pattern.find(trimmed) ?: continue
             val rest = trimmed.substring(match.range.last + 1).trim()
             if (rest.isNotEmpty()) return rest
         }
-        return text
+        return trimmed
+    }
+
+    private val BLOCK_TAG = Regex(
+        "(?i)</?(?:p|div|li|ul|ol|br|h[1-6]|blockquote|tr)[^>]*>"
+    )
+    private val ANY_TAG = Regex("(?i)</?[a-z][^>]*>")
+    private val ENTITY = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
+
+    /** A synopsis as plain readable text: block tags become
+     * paragraph breaks, inline tags (strong/em/a/span…)
+     * vanish keeping their words, entities decode. Text
+     * without markup passes through (trimmed, blank lines
+     * collapsed). Applied at extraction AND at display, so
+     * books stored with raw HTML heal on screen. */
+    fun cleanHtml(text: String): String {
+        if (!text.contains('<') && !text.contains('&')) {
+            return text.trim()
+        }
+        var out = BLOCK_TAG.replace(text, "\n\n")
+        out = ANY_TAG.replace(out, "")
+        out = ENTITY.replace(out) { match ->
+            val body = match.groupValues[1]
+            when {
+                body.startsWith("#x", ignoreCase = true) ->
+                    body.drop(2).toIntOrNull(16)
+                        ?.let { Character.toChars(it).concatToString() }
+                        ?: match.value
+                body.startsWith("#") ->
+                    body.drop(1).toIntOrNull()
+                        ?.let { Character.toChars(it).concatToString() }
+                        ?: match.value
+                else -> when (body.lowercase()) {
+                    "amp" -> "&"
+                    "lt" -> "<"
+                    "gt" -> ">"
+                    "quot" -> "\""
+                    "apos" -> "'"
+                    "nbsp" -> " "
+                    "hellip" -> "…"
+                    "mdash" -> "—"
+                    "ndash" -> "–"
+                    "lsquo" -> "‘"
+                    "rsquo" -> "’"
+                    "ldquo" -> "“"
+                    "rdquo" -> "”"
+                    else -> match.value
+                }
+            }
+        }
+        return out.lines()
+            .map { it.trim().replace(Regex("[ \\t]+"), " ") }
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
     }
 
     /** True when a configured description selector reads a

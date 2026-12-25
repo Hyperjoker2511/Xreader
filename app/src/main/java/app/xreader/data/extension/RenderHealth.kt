@@ -100,6 +100,15 @@ object RenderHealth {
         states[key]?.lastFailureAtMs = 0L
     }
 
+    /** 1.9.12 (universal Unlock): a freshly saved session
+     * clears strike AND attempt window — the post-Unlock
+     * retry must render immediately with the new clearance,
+     * not pay a bridge delay for the old failure. */
+    @Synchronized
+    fun clear(key: String) {
+        states.remove(key)
+    }
+
     /** Test seam: forget everything. */
     @Synchronized
     fun reset() {

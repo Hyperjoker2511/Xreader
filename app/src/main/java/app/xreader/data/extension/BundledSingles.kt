@@ -571,7 +571,12 @@ internal object BundledSingles {
             // posters). Escalation keeps wait+budget below.
             renderWaitSelector = "div.search_main_box, " +
                 ".fic_title, li.toc_w, div#chp_raw",
-            renderBudgetMs = 60_000,
+            // 1.9.12 (owner: taking so much time to load):
+            // plain-first sources escape the 1.9.8 wall cap,
+            // so the declared 60 s escalation budget (paid
+            // twice on the settled re-render) was the load
+            // time. 20 s like the wall road.
+            renderBudgetMs = 20_000,
             // 1.9.5 candidate: covers serve from the CDN
             // host (whitelist refused them); the site's
             // no-image placeholder is not a cover.
@@ -980,6 +985,11 @@ internal object BundledSingles {
      * is dead) — a Fictioneer WordPress site: story cards,
      * inline chapter-group list, text in section#chapter-content. */
     fun asiaNovel(id: String, name: String): DeclarativeConfig {
+        // 1.9.12: render-first again — cf_clearance is bound
+        // to the WebView TLS/UA, plain OkHttp cannot replay
+        // it (owner: Unlock page loads, native list empty).
+        // Session cookies+UA seed the render; challenge
+        // evidence now surfaces instead of a second render.
         // 1.9.11 (owner video): Unlock WebView loads All
         // Stories cards, session saved, native Popular
         // empty in ~2 s — template no longer matches
@@ -993,8 +1003,10 @@ internal object BundledSingles {
         // fallback chain; anchors cover both templates).
         val cards = ListSpec(
             url = "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
-            results = "a[href*='/story/']",
-            title = ".card__title a || h3 || h2 || " +
+            results = "li.card._story || " +
+                "ul#search-result-list > li || " +
+                "a[href*='/story/']",
+            title = ".card__title a || h3.card__title a || h3 || h2 || " +
                 "img@alt || @title || @text",
             link = ".card__title a@href || @href",
             cover = "img@data-src || img@data-lazy-src || img@src",
@@ -1013,8 +1025,9 @@ internal object BundledSingles {
             // every rendered leg, and a cards-only hint
             // would stall book/chapter renders to the
             // 25 s hint cap.
-            needsRendering = false,
-            renderWaitSelector = "a[href*='/story/'], " +
+            needsRendering = true,
+            renderWaitSelector = "li.card._story, " +
+                "ul#search-result-list > li, " +
                 "li.card._story, .story__summary, " +
                 "a.chapter-group__list-item-link, " +
                 "section#chapter-content",
@@ -1027,11 +1040,14 @@ internal object BundledSingles {
                 url = "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=modified"
             ),
             details = DetailsSpec(
-                title = "h1",
-                author = ".author",
-                description = ".story__summary",
+                title = "h1.story__identity-title || h1",
+                author = "div.story__identity-meta a.author || .author",
+                description = "section.story__summary || .story__summary",
+                cover = ".story__thumbnail img@src || " +
+                    "meta[property='og:image']@content",
                 chapters = ChapterListSpec(
-                    list = "a[href*='/chapter/']",
+                    list = "section.story__chapters li > a || " +
+                        "a[href*='/chapter/']",
                     name = "@text",
                     link = "@href",
                     reverse = false
@@ -1766,7 +1782,8 @@ internal object BundledSingles {
             results = "article.read_list-story-item",
             title = "h3 a",
             link = "h3 a@href",
-            cover = "div.item_thumb img@src"
+            cover = "div.item_thumb img@data-src || " +
+                "div.item_thumb img@src || img@data-src || img@src"
         )
         return DeclarativeConfig(
             id = id, name = name,
@@ -1988,7 +2005,9 @@ internal object BundledSingles {
             results = ".novellist_item, div.row div.col",
             title = "h2.fs-6.fw-bold",
             link = "a[href*='/novel/']@href",
-            cover = "img.lazyload@data-src || img@data-src || img.lazyload@src || img@src",
+            cover = "img.lazyload@data-src || img@data-src || " +
+                    "img@data-lazy-src || img@data-original || " +
+                    "img.lazyload@src || img@src",
             nextPage = "ul.pagination a.page-link"
         )
         return DeclarativeConfig(
@@ -2007,7 +2026,9 @@ internal object BundledSingles {
                 results = ".home_release .col_home, div.col_home",
                 title = "h4 a[href*='/novel/']",
                 link = "a[href*='/novel/']@href",
-                cover = "img.lazyload@data-src || img@data-src || img.lazyload@src || img@src"
+                cover = "img.lazyload@data-src || img@data-src || " +
+                    "img@data-lazy-src || img@data-original || " +
+                    "img.lazyload@src || img@src"
             ),
             search = grid.copy(
                 url = "https://www.empirenovel.com/novels-list?search={query}&page={page}"
@@ -2130,42 +2151,41 @@ internal object BundledSingles {
         )
     }
 
-    /** Cyrisia (cyrisia.com) — 1.9.5 NEW CANDIDATE,
-     * owner-added, NOT phone-proven. Rendered Latest only
-     * (the site's /updates page; no proven Popular route,
-     * so no fake Popular tab) with local-filter search
-     * over that same updates list — search therefore only
-     * covers recently-updated series until a site search
-     * is proven, and says so by its results. Details read
-     * the series page (h1 + og: cover/description) and its
-     * /read/ chapter anchors; chapter text is the
-     * rendered body with site chrome stripped — all
-     * selector candidates for phone proof. MIXED: the
-     * catalogue carries adult series. */
+    /** Cyrisia (cyrisia.com) — 1.9.12 root fix. The site
+     * is a JS shell; its catalogue is the public JSON
+     * bookshelf (/api/bookshelf, popularity order, fields
+     * name/kind/count/updated — site facts, own code).
+     * Popular = shelf order, Latest = same shelf sorted
+     * by `updated`, search = local filter over the whole
+     * shelf (the site's own client-side search). No
+     * account for catalogue/details/text; sign-in only
+     * gates some volume downloads on the site itself.
+     * Posters ride /api/cover?series=<name>. Details read
+     * the series page; chapter text is #ch-text. */
     fun cyrisia(id: String, name: String): DeclarativeConfig {
-        // 1.9.11 promoted from Source Pack v3 shape:
-        // /updates rows are a.up-item > div.up-name +
-        // img.up-cover (live-checked 1.9.6).
-        val latest = ListSpec(
-            url = "https://cyrisia.com/updates",
-            results = "a.up-item",
-            title = "div.up-name",
-            link = "@href",
-            cover = "img.up-cover@src",
-            linkPattern = "/series/.+"
+        val shelf = ListSpec(
+            url = "https://cyrisia.com/api/bookshelf",
+            results = "",
+            title = "name",
+            link = "name",
+            cover = "name",
+            jsonPath = "",
+            jsonLinkTemplate =
+                "https://cyrisia.com/series/{valueEncoded}",
+            jsonCoverTemplate =
+                "https://cyrisia.com/api/cover" +
+                    "?series={valueEncoded}"
         )
         return DeclarativeConfig(
             id = id,
             name = name,
             baseUrl = "https://cyrisia.com",
             contentRating = ContentRating.MIXED,
-            needsRendering = true,
-            renderWaitSelector =
-                "a.up-item, a[href*='/read/']",
-            renderBudgetMs = 60_000,
-            search = latest.copy(localFilter = true),
-            popular = null,
-            latest = latest,
+            needsRendering = false,
+            renderBudgetMs = 20_000,
+            search = shelf.copy(localFilter = true),
+            popular = shelf,
+            latest = shelf.copy(jsonSortField = "updated"),
             details = DetailsSpec(
                 title = "h1",
                 description =
@@ -2179,7 +2199,7 @@ internal object BundledSingles {
                 )
             ),
             chapter = ChapterSpec(
-                content = "body",
+                content = "#ch-text || body",
                 remove = listOf(
                     "script", "style", "nav", "header", "footer"
                 )
@@ -2187,43 +2207,49 @@ internal object BundledSingles {
         )
     }
 
-    /** Bunkobon (bunkobon.moe) — 1.9.5 NEW CANDIDATE,
-     * owner-added, NOT phone-proven (held since the
-     * 2026-11-25 research: metadata proven, volume text
-     * never observed — this candidate is how the phone
-     * proof finally answers it). Latest/search ride the
-     * whole-catalogue JSON file (catalog.json; search is
-     * the site's own client-side filter, hence
-     * localFilter); a book is the series JSON record
-     * (data/series/<ranobedbId>.json), its cover the
-     * first volume's RanobeDB image, its chapter list
-     * the volumes (books[]) linking book.html?id=…;
-     * volume text is the rendered body — the unproven
-     * leg, candidate-labelled. No Popular: the catalogue
-     * file carries no popularity order. */
+    /** Bunkobon (bunkobon.moe) — 1.9.12 root fix. The
+     * site is a JS shell over a public JSON catalogue
+     * (/api/catalog?sort=&cat=&limit=&offset=&q=, items[]
+     * with title/ranobedbId/cat — site facts, own code).
+     * Popular = all-time sort=popular (official-English
+     * class), Latest = sort=newest, search = q= across
+     * all classes (en/ut/jp). Posters are the series
+     * cover file /data/official/covers/<id>.webp — the
+     * catalogue rows carried none before, hence no
+     * posters. A book stays the series JSON record
+     * (data/series/<ranobedbId>.json); volume text is
+     * the rendered body, still candidate-labelled. */
     fun bunkobon(id: String, name: String): DeclarativeConfig {
-        val catalogue = ListSpec(
-            url = "https://bunkobon.moe/data/catalog.json",
+        fun catalogue(url: String) = ListSpec(
+            url = url,
             results = "",
             title = "title",
             link = "ranobedbId",
-            jsonPath = "",
+            cover = "ranobedbId",
+            jsonPath = "items",
             jsonLinkTemplate =
-                "https://bunkobon.moe/data/series/{value}.json"
+                "https://bunkobon.moe/data/series/{value}.json",
+            jsonCoverTemplate =
+                "https://bunkobon.moe/data/official/covers" +
+                    "/{value}.webp"
         )
+        val api = "https://bunkobon.moe/api/catalog"
         return DeclarativeConfig(
             id = id,
             name = name,
             baseUrl = "https://bunkobon.moe",
             extraDomains = listOf("images.ranobedb.org"),
-            // 1.9.11 promoted from Source Pack v3 shape:
-            // catalogue is a plain JSON file; volume text
-            // escalates if it shape-misses.
             needsRendering = false,
-            renderBudgetMs = 60_000,
-            search = catalogue.copy(localFilter = true),
-            popular = null,
-            latest = catalogue.copy(jsonSortField = "date"),
+            renderBudgetMs = 20_000,
+            search = catalogue(
+                "$api?q={query}&limit=40&offset=0"
+            ),
+            popular = catalogue(
+                "$api?sort=popular&cat=en&limit=40&offset=0"
+            ),
+            latest = catalogue(
+                "$api?sort=newest&limit=40&offset=0"
+            ),
             details = DetailsSpec(
                 jsonCover = "books.0.image.filename",
                 jsonCoverTemplate =
@@ -2253,9 +2279,11 @@ internal object BundledSingles {
      * Catalogue/search ride the site's WordPress JSON API
      * (chap.heliosarchive.online mvl-novels records:
      * name/slug/novel-code; covers on assets.mvlempyr.app
-     * by novel-code). Popular orders by comment_count
-     * (WP REST enum), Latest by modified — candidate
-     * orders, phone proof decides. Details read the
+     * by novel-code). 1.9.12: comment_count is NOT a WP
+     * REST orderby (owner screenshot rest_invalid_param,
+     * Unlock opened raw JSON). Popular orders by date
+     * (newest added), Latest by modified — distinct valid
+     * shelves; true popularity order unproven. Details read the
      * novel page (h1.novel-title, div.synopsis,
      * img.novel-image, /chapter/ anchors); chapter text
      * is #chapter > span. MIXED catalogue. */
@@ -2263,7 +2291,7 @@ internal object BundledSingles {
         val listing = ListSpec(
             url = "https://chap.heliosarchive.online" +
                 "/wp-json/wp/v2/mvl-novels?per_page=20" +
-                "&page={page}&orderby=comment_count&order=desc",
+                "&page={page}&orderby=date&order=desc",
             results = "",
             title = "name",
             link = "slug",
@@ -2287,7 +2315,8 @@ internal object BundledSingles {
             search = listing.copy(
                 url = "https://chap.heliosarchive.online" +
                     "/wp-json/wp/v2/mvl-novels?per_page=20" +
-                    "&page={page}&search={query}"
+                    "&page={page}&search={query}" +
+                    "&orderby=relevance&order=desc"
             ),
             popular = listing,
             latest = listing.copy(

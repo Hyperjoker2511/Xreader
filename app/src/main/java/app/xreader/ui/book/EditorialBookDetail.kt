@@ -166,8 +166,9 @@ fun EditorialBookDetail(
     onOpenSourceDetails: (Long) -> Unit = {},
     onSiteCheck: (Long) -> Unit = {},
     onSessionHandoff: (
-        Long, app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = { _, _ -> },
+        Long, app.xreader.data.extension.SessionNeed.Kind,
+        String?
+    ) -> Unit = { _, _, _ -> },
     /** Patch 3: long-press background → Customise, this book. */
     onChangePosterBackground: (bookId: Long) -> Unit = {}
 ) {
@@ -256,8 +257,9 @@ private fun EditorialBookDetailContent(
     onOpenSourceDetails: (Long) -> Unit = {},
     onSiteCheck: (Long) -> Unit = {},
     onSessionHandoff: (
-        Long, app.xreader.data.extension.SessionNeed.Kind
-    ) -> Unit = { _, _ -> },
+        Long, app.xreader.data.extension.SessionNeed.Kind,
+        String?
+    ) -> Unit = { _, _, _ -> },
     onChangePosterBackground: (bookId: Long) -> Unit = {}
 ) {
     // Patch 3: poster background from already-loaded
@@ -1325,7 +1327,7 @@ private fun EditorialBookDetailContent(
                     Spacer(Modifier.height(8.dp))
                     if (book.description.isNotBlank()) {
                         Text(
-                            book.description.trim(),
+                            app.xreader.domain.reader.SynopsisText.cleanHtml(book.description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant
                         )
@@ -2189,7 +2191,7 @@ private fun EditorialBookDetailContent(
                                     enabled = true,
                                     onClick = {
                                         book.extensionId?.let {
-                                            onSessionHandoff(it, need)
+                                            onSessionHandoff(it, need, section.sourcePageUrl)
                                         }
                                     }
                                 )

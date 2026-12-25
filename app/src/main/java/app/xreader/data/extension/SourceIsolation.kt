@@ -63,7 +63,7 @@ object SourceIsolation {
         SourceModule("novelbuddy"),
         SourceModule("chikari"),
         SourceModule("royalroad"),
-        SourceModule("scribblehub"),
+        SourceModule("scribblehub", 15),
         SourceModule("novelbin"),
         SourceModule("novellume"),
         SourceModule("novgo"),
@@ -81,7 +81,7 @@ object SourceIsolation {
         SourceModule("wntl"),
         SourceModule("mtlnovel"),
         SourceModule("nobadnovel"),
-        SourceModule("asianovel", 15),
+        SourceModule("asianovel", 16),
         SourceModule("woopread"),
         SourceModule("noveli"),
         SourceModule("novelarchive"),
@@ -92,18 +92,18 @@ object SourceIsolation {
         SourceModule("readhive"),
         SourceModule("wuxiaclick"),
         SourceModule("faqwiki"),
-        SourceModule("lnt"),
+        SourceModule("lnt", 15),
         SourceModule("novelfire"),
         SourceModule("novelphoenix"),
         SourceModule("brightnovel"),
         SourceModule("syosetu"),
         SourceModule("thenovel"),
-        SourceModule("empirenovel"),
+        SourceModule("empirenovel", 15),
         SourceModule("noveldex", 15),
-        SourceModule("cyrisia", 15),
-        SourceModule("bunkobon", 15),
+        SourceModule("cyrisia", 16),
+        SourceModule("bunkobon", 16),
         SourceModule("xnovel", 15),
-        SourceModule("mvlempyr", 15)
+        SourceModule("mvlempyr", 16)
     )
 
     private val versions: Map<String, Int> =

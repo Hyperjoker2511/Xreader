@@ -608,6 +608,12 @@ class EscalatingPageFetcher(
         val first = renderOnce(url, hint)
         if (hint == null || first !is AppResult.Ok) return first
         if (renderCarriesHint(first.value.body, url, hint)) return first
+        // 1.9.12 (universal Unlock): a challenge page has no
+        // waited-for content by definition. Re-rendering it
+        // destroys the evidence and burns the budget; hand
+        // it back so the caller stamps the challenge detail
+        // and the Unlock offer surfaces with the exact page.
+        if (SiteCheck.isChallengePage(first.value.body)) return first
         // v1.0.9.1: the render came back WITHOUT the content it
         // was told to wait for. That is a real outcome, not a
         // contradiction: the wait is capped (RenderSettle's
@@ -632,6 +638,7 @@ class EscalatingPageFetcher(
         val second = renderOnce(url, hint)
         if (second !is AppResult.Ok) return second
         if (renderCarriesHint(second.value.body, url, hint)) return second
+        if (SiteCheck.isChallengePage(second.value.body)) return second
         return AppResult.Err(
             AppError.ProviderDown(
                 "browser view",

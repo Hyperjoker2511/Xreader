@@ -68,12 +68,20 @@ object ImageSessionClient {
             .addInterceptor(Interceptor { chain ->
                 val request = chain.request()
                 val builder = request.newBuilder()
-                if (request.header("Cookie") == null) {
-                    sessionCookieHeader(appContext, request.url.host)
-                        ?.let { builder.header("Cookie", it) }
-                }
+                // 1.9.12 (universal Unlock): cookies ride
+                // with the UA they were minted under — a
+                // clearance presented under another UA is a
+                // different visitor and walled covers stay
+                // blank. No session: pinned WebView UA.
+                val identity = if (
+                    request.header("Cookie") == null
+                ) {
+                    sessionIdentity(appContext, request.url.host)
+                } else null
+                identity?.first?.let { builder.header("Cookie", it) }
                 if (request.header("User-Agent") == null) {
-                    webViewUserAgent(appContext)?.let {
+                    (identity?.second?.takeIf { it.isNotBlank() }
+                        ?: webViewUserAgent(appContext))?.let {
                         builder.header("User-Agent", it)
                     }
                 }
@@ -88,14 +96,43 @@ object ImageSessionClient {
      * failure (container not built yet, store unreadable)
      * reads as "no cookies": the request goes out anonymous
      * rather than failing. */
-    private fun sessionCookieHeader(
+    private fun sessionIdentity(
         appContext: Context,
         host: String
-    ): String? {
+    ): Pair<String, String?>? {
         val (store, vault) = sessionAuthority(appContext) ?: return null
         return runCatching {
-            runBlocking { cookieHeaderFromSessions(store, vault, host) }
+            runBlocking { identityFromSessions(store, vault, host) }
         }.getOrNull()
+    }
+
+    /** Cookie header + minting UA from saved sessions. */
+    internal suspend fun identityFromSessions(
+        store: SessionStore,
+        vault: KeyVault,
+        host: String
+    ): Pair<String, String?>? {
+        val prefix = KeyVault.sessionCookies("")
+        val sessionKeys = vault.presentKeys.value
+            .filter { it.startsWith(prefix) }
+            .map { it.removePrefix(prefix) }
+            .sorted()
+        if (sessionKeys.isEmpty()) return null
+        val merged = LinkedHashMap<String, String>()
+        var ua: String? = null
+        for (key in sessionKeys) {
+            val data = store.load(key) ?: continue
+            val header = data.cookieHeaderFor(host) ?: continue
+            CookieParsing.parseCookieHeader(header)
+                .forEach { (name, value) -> merged[name] = value }
+            if (data.userAgent?.isNotBlank() == true) {
+                ua = data.userAgent
+            }
+        }
+        if (merged.isEmpty()) return null
+        return merged.entries.joinToString("; ") {
+            "${it.key}=${it.value}"
+        } to ua
     }
 
     /** The app's session store + vault, reached through the

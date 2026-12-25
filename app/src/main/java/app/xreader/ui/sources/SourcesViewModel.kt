@@ -2422,6 +2422,9 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
             // catalogue, book page or reader that sent the
             // user here) retry their blocked action off the
             // container's bus.
+            // 1.9.12: new session, clean render slate.
+            app.xreader.data.extension.RenderHealth
+                .clear(sessionKey)
             container.notifySessionSaved(sessionKey)
             // 1.9.9: honest words — a zero-cookie capture is
             // not a saved sign-in. The waiting list still
