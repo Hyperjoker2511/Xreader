@@ -357,6 +357,17 @@ object CatalogueCopy {
         if ("rest_invalid_param" in lowerDetail ||
             "invalid parameter" in lowerDetail
         ) return null
+        // 1.9.15: our own code error (regex syntax, cast,
+        // null, index) — sign-in cannot fix it, never offer
+        // Unlock (WoopRead ICU regex crash showed the door).
+        if (listOf(
+                "syntax error in regexp", "patternsyntax",
+                "illegalargumentexception", "nullpointer",
+                "classcastexception", "indexoutofbounds",
+                "nosuchmethod", "nosuchfield",
+                "numberformatexception"
+            ).any { it in lowerDetail }
+        ) return null
         if (classification?.rateLimited == true) return null
         if (classification?.kind ==
             app.xreader.data.extension.FetchClassification

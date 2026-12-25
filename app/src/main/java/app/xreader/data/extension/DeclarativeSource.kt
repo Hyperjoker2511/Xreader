@@ -715,8 +715,11 @@ class DeclarativeSource(
         bookId: String? = null
     ): String? {
         var out = template
+        // 1.9.15: trailing brace MUST stay escaped —
+        // Android ICU rejects a bare } (WoopRead phone
+        // crash, syntax error index 31) though JVM accepts.
         val fieldPattern =
-            Regex("""\{(fieldEncoded|field):([^}]+)}""")
+            Regex("""\{(fieldEncoded|field):([^}]+)\}""")
         for (match in fieldPattern.findAll(template)) {
             val fieldValue = record?.let {
                 EmbeddedJson.stringAt(it, match.groupValues[2])
