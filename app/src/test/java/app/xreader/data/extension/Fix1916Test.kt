@@ -140,43 +140,62 @@ class Fix1916Test {
         )
     }
 
-    /** The first string literal after `Regex(` at [at]
-     * (raw or quoted, possibly concatenated — only the
-     * first segment is judged, which is where both
-     * historical offenders sat), or null when the pattern
+    /** The string literal after `Regex(` at [at] — raw,
+     * quoted, or a `+` concatenation of those (every
+     * segment judged, joined) — or null when the pattern
      * is not a literal. */
     private fun regexLiteralAt(text: String, at: Int): String? {
         var i = at + "Regex(".length
-        while (i < text.length && text[i].isWhitespace()) i++
-        if (text.startsWith("\"\"\"", i)) {
-            val end = text.indexOf("\"\"\"", i + 3)
-            if (end < 0) return null
-            return text.substring(i + 3, end)
-        }
-        if (i >= text.length || text[i] != '"') return null
         val out = StringBuilder()
-        i++
-        while (i < text.length) {
-            val c = text[i]
-            if (c == '\\' && i + 1 < text.length) {
-                // Decode the Kotlin escape so the judged
-                // text is the pattern itself: "\\{" in
-                // source is the escaped brace \{, legal
-                // in ICU, not a bare brace.
-                when (val next = text[i + 1]) {
-                    'n' -> out.append('\n')
-                    't' -> out.append('\t')
-                    'r' -> out.append('\r')
-                    else -> out.append(next)
+        var segments = 0
+        while (true) {
+            while (i < text.length && text[i].isWhitespace()) i++
+            if (text.startsWith("\"\"\"", i)) {
+                val end = text.indexOf("\"\"\"", i + 3)
+                if (end < 0) return null
+                out.append(text.substring(i + 3, end))
+                i = end + 3
+                segments++
+            } else if (i < text.length && text[i] == '"') {
+                i++
+                var closed = false
+                while (i < text.length) {
+                    val c = text[i]
+                    if (c == '\\' && i + 1 < text.length) {
+                        // Decode the Kotlin escape so the
+                        // judged text is the pattern itself:
+                        // "\\{" in source is the escaped
+                        // brace \{, legal in ICU, not a
+                        // bare brace.
+                        when (val next = text[i + 1]) {
+                            'n' -> out.append('\n')
+                            't' -> out.append('\t')
+                            'r' -> out.append('\r')
+                            else -> out.append(next)
+                        }
+                        i += 2
+                        continue
+                    }
+                    if (c == '"') {
+                        closed = true
+                        i++
+                        break
+                    }
+                    out.append(c)
+                    i++
                 }
-                i += 2
+                if (!closed) return null
+                segments++
+            } else {
+                return if (segments == 0) null else out.toString()
+            }
+            while (i < text.length && text[i].isWhitespace()) i++
+            if (i < text.length && text[i] == '+') {
+                i++
                 continue
             }
-            if (c == '"') return out.toString()
-            out.append(c)
-            i++
+            return out.toString()
         }
-        return null
     }
 
     private fun hasBareClosingBrace(pattern: String): Boolean {
