@@ -304,7 +304,7 @@ object OpaquePageMotion {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 private val M3Expressive: androidx.compose.material3.MotionScheme =
-    M3Expressive
+    androidx.compose.material3.MotionScheme.expressive()
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun sharedAxisXEnter(reduceMotion: Boolean): EnterTransition =
