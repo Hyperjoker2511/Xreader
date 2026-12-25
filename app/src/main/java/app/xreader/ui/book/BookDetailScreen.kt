@@ -4229,12 +4229,12 @@ internal fun ChaptersUnavailablePill(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = CircleShape,
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     ) {
         Column(
-            Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
                 title,
@@ -4244,7 +4244,9 @@ internal fun ChaptersUnavailablePill(
             Text(
                 reason,
                 style = MaterialTheme.typography.bodySmall,
-                color = errorTextColor()
+                color = errorTextColor(),
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
     }

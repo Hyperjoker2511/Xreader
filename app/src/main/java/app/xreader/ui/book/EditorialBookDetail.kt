@@ -3900,12 +3900,12 @@ private fun EditorialUnavailablePill(
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier,
-        shape = CircleShape,
+        shape = RoundedCornerShape(20.dp),
         color = colors.surfaceContainerHigh,
         contentColor = colors.onSurfaceVariant
     ) {
         Column(
-            Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Text(
                 title,
@@ -3915,7 +3915,9 @@ private fun EditorialUnavailablePill(
             Text(
                 reason,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.error
+                color = colors.error,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
     }
