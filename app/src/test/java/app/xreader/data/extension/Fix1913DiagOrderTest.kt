@@ -283,11 +283,20 @@ class Fix1913DiagOrderTest {
         val hits = src.search("shadow", 1)
         assertEquals(1, hits.books.size)
         assertEquals("Shadow Slave", hits.books[0].title)
+        val pagination = mv.details.chapters.pagination
+        assertTrue("pagination declared", pagination != null)
+        assertEquals(
+            "5001", pagination!!.bookIdIn(bookPage)
+        )
         val chapters = src.chapters(
             SourceBook(
                 id = "https://www.mvlempyr.com/novel/shadow-slave",
                 title = "Shadow Slave"
             )
+        )
+        assertTrue(
+            "chapters read: " + chapters.map { it.name },
+            chapters.isNotEmpty()
         )
         assertTrue(
             "powmod posts request; saw " +
