@@ -1424,7 +1424,7 @@ internal object BundledSingles {
                     "div.main-head h1.novel-title, " +
                     "ul.chapter-list li a, " +
                     "div#content, div.chapter-content",
-            renderBudgetMs = 35_000,
+            renderBudgetMs = 60_000,
             // 1.9.2: Latest/Search pages use RANK rows,
             // not the genre cards — their own spec, cover
             // optional (rank rows may carry none). The
