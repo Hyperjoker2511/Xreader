@@ -2323,7 +2323,7 @@ internal object BundledSingles {
                     jsonNameField = "title",
                     jsonLinkField = "id",
                     jsonLinkTemplate =
-                        "https://bunkobon.moe/book.html?id={value}"
+                        "https://bunkobon.moe/api/reader-epub?id={value}&lang=en"
                 )
             ),
             chapter = ChapterSpec(

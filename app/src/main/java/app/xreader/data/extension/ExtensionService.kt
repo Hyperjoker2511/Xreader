@@ -821,6 +821,23 @@ class ExtensionService(
         client.getBytes(url)
     }
 
+    /** Streams a binary file (e.g. an EPUB volume chapter) through
+     * the source's own guarded client with whitelist/cookies/limits. */
+    suspend fun downloadToFile(
+        handle: SourceHandle,
+        url: String,
+        target: java.io.File,
+        maxBytes: Long = ExtensionHttpClient.MAX_EPUB_BYTES
+    ): AppResult<java.io.File> = withContext(Dispatchers.IO) {
+        val permissions = ExtensionPermissions.parse(handle.extension.permissionsJson)
+        val client = contextFactory.sourceClientFor(
+            extensionRowId = handle.extension.id,
+            label = handle.extension.displayName,
+            permissions = permissions
+        )
+        client.downloadToFile(url, target, maxBytes)
+    }
+
     // ── v1.0.2 (R24): account bookshelf ─────────────────────────────
 
     /** The declarative rules behind a handle, when rule-based. */

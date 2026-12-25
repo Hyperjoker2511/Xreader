@@ -15,7 +15,9 @@ import app.xreader.data.download.UrlChapterFetcher
 import app.xreader.data.extension.player.MangaMemoHeal
 import app.xreader.data.extension.player.MihonSourceAdapter
 import app.xreader.data.files.BookStorage
+import app.xreader.data.parse.EpubParser
 import app.xreader.data.parse.ZipPaths
+import app.xreader.domain.content.ChapterBlock
 import app.xreader.domain.content.ChapterContent
 import android.graphics.BitmapFactory
 import app.xreader.extensionapi.SourceChapter
@@ -271,6 +273,9 @@ class ExtensionChapterFetcher(
             is app.xreader.core.error.AppResult.Err ->
                 return FetchOutcome.Failure(result.error)
             is app.xreader.core.error.AppResult.Ok -> result.value
+        }
+        if (isEpubChapterUrl(candidate.locator)) {
+            return fetchEpubChapter(handle, candidate.locator)
         }
         // v1.5.11 (transplant, Verdict 1 — hunks 2A/2B): the
         // chapter reference carries the chapter ROW's full
@@ -1235,6 +1240,117 @@ class ExtensionChapterFetcher(
             )
         }
         return cleaned
+    }
+
+    /** True for direct downloadable EPUB volume URLs (e.g. Bunkobon's
+     * `/api/reader-epub` endpoint or any `.epub` link). */
+    private fun isEpubChapterUrl(url: String): Boolean {
+        val noFrag = url.substringBefore('#').lowercase()
+        val path = noFrag.substringBefore('?')
+        return path.endsWith(".epub") || path.contains("/api/reader-epub")
+    }
+
+    /**
+     * Downloads an EPUB volume chapter through the source's guarded
+     * client ([ExtensionService.downloadToFile]), parses it with
+     * [EpubParser], copies its assets into the book's content dir
+     * under a locator-scoped `img-` prefix (so volumes never collide
+     * on `cover.jpg`/`001.jpg`), and flattens its spine chapters into
+     * one [ChapterContent].
+     */
+    private suspend fun fetchEpubChapter(
+        handle: SourceHandle,
+        url: String
+    ): FetchOutcome {
+        val store = storage ?: return FetchOutcome.Failure(
+            AppError.ExtensionFailed(
+                handle.extension.displayName,
+                "storage is unavailable for this EPUB volume"
+            )
+        )
+        val contentDir = store.contentDir(bookId).apply { mkdirs() }
+        val scope = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(url.toByteArray(Charsets.UTF_8))
+            .take(4)
+            .joinToString("") { "%02x".format(it) }
+        val epubFile = File(contentDir, ".tmp-epub-$scope.epub")
+        val workDir = File(contentDir, ".tmp-epub-work-$scope")
+        try {
+            when (val dl = service.downloadToFile(handle, url, epubFile)) {
+                is AppResult.Err -> return FetchOutcome.Failure(dl.error)
+                is AppResult.Ok -> Unit
+            }
+            workDir.deleteRecursively()
+            workDir.mkdirs()
+            val parsed = when (
+                val result = EpubParser().parse(epubFile, workDir)
+            ) {
+                is AppResult.Err -> return FetchOutcome.Failure(result.error)
+                is AppResult.Ok -> result.value
+            }
+            val assetNameMap = HashMap<String, String>()
+            parsed.assetsDir?.listFiles()?.forEach { asset ->
+                if (!asset.isFile) return@forEach
+                val scopedName = "ep$scope-${asset.name}"
+                val target = File(contentDir, "img-$scopedName")
+                if (!target.isFile || target.length() == 0L) {
+                    runCatching { asset.copyTo(target, overwrite = true) }
+                }
+                if (target.isFile && target.length() > 0L) {
+                    assetNameMap[asset.name] = scopedName
+                }
+            }
+            val chapterFiles = parsed.chaptersDir
+                .listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedBy { it.name }
+                .orEmpty()
+            val combined = ArrayList<ChapterBlock>()
+            for (chapterFile in chapterFiles) {
+                val decoded = runCatching {
+                    IMAGE_FAILURE_JSON.decodeFromString(
+                        ChapterContent.serializer(),
+                        chapterFile.readText(Charsets.UTF_8)
+                    )
+                }.getOrNull() ?: continue
+                if (decoded.blocks.isEmpty()) continue
+                if (combined.isNotEmpty()) {
+                    combined += ChapterBlock.Rule
+                }
+                for (block in decoded.blocks) {
+                    combined += remapEpubBlockImages(block, assetNameMap)
+                }
+            }
+            if (combined.isEmpty()) {
+                return FetchOutcome.Failure(
+                    AppError.ExtensionFailed(
+                        handle.extension.displayName,
+                        "this EPUB volume had no readable chapters"
+                    )
+                )
+            }
+            return FetchOutcome.Success(
+                applyCleaners(handle, ChapterContent(combined))
+            )
+        } finally {
+            runCatching { epubFile.delete() }
+            runCatching { workDir.deleteRecursively() }
+        }
+    }
+
+    private fun remapEpubBlockImages(
+        block: ChapterBlock,
+        nameMap: Map<String, String>
+    ): ChapterBlock = when (block) {
+        is ChapterBlock.Image -> {
+            val mapped = nameMap[block.fileName] ?: block.fileName
+            if (mapped == block.fileName) block else block.copy(fileName = mapped)
+        }
+        is ChapterBlock.FootnoteBox -> block.copy(
+            entries = block.entries.map { entry ->
+                entry.copy(blocks = entry.blocks.map { remapEpubBlockImages(it, nameMap) })
+            }
+        )
+        else -> block
     }
 
     private companion object {

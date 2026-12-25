@@ -205,6 +205,80 @@ class ExtensionHttpClient(
                 }
         }
 
+    /**
+     * Streams a binary response directly to [target] with a higher
+     * size cap than in-memory HTML/image fetches (e.g. downloadable
+     * EPUB volume chapters such as Bunkobon). Reuses the exact same
+     * domain whitelist, redirect checks, saved session, and rate limiter.
+     */
+    suspend fun downloadToFile(
+        url: String,
+        target: java.io.File,
+        maxBytes: Long = MAX_EPUB_BYTES,
+        headers: Map<String, String> = emptyMap()
+    ): AppResult<java.io.File> {
+        val temp = java.io.File(target.parentFile, "${target.name}.part")
+        val raw = requestRaw(
+            "GET", url, null, null, headers,
+            { resp -> streamBodyToFile(resp, temp, maxBytes) },
+            "the file was too large to load (over ${maxBytes / (1024 * 1024)} MB)",
+            recordShape = false,
+            limiter = byteLimiter
+        )
+        return when (raw) {
+            is AppResult.Err -> {
+                runCatching { temp.delete() }
+                raw
+            }
+            is AppResult.Ok ->
+                if (raw.value.status in 200..299 && temp.isFile && temp.length() > 0L) {
+                    if (target.exists()) target.delete()
+                    if (temp.renameTo(target)) {
+                        AppResult.Ok(target)
+                    } else {
+                        runCatching {
+                            temp.copyTo(target, overwrite = true)
+                            temp.delete()
+                        }
+                        if (target.isFile && target.length() > 0L) AppResult.Ok(target)
+                        else AppResult.Err(
+                            AppError.ExtensionFailed(label, "couldn't save the downloaded file")
+                        )
+                    }
+                } else {
+                    runCatching { temp.delete() }
+                    AppResult.Err(
+                        AppError.ExtensionFailed(
+                            label, "the site answered HTTP ${raw.value.status}"
+                        )
+                    )
+                }
+        }
+    }
+
+    private fun streamBodyToFile(
+        response: HttpTransport.Response,
+        target: java.io.File,
+        maxBytes: Long
+    ): Boolean? {
+        val stream = response.body ?: return false
+        target.parentFile?.mkdirs()
+        val buffer = ByteArray(32 * 1024)
+        var total = 0L
+        stream.use { input ->
+            target.outputStream().buffered().use { out ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) return null
+                    out.write(buffer, 0, read)
+                }
+            }
+        }
+        return total > 0L
+    }
+
     /** One fetched response with its body already read by the
      * caller's reader ([readBody] for pages, [readByteBody] for
      * files) — the loop below is shared so the whitelist, session
@@ -790,6 +864,7 @@ class ExtensionHttpClient(
         const val BYTE_MIN_INTERVAL_MS = 60L
 
         const val MAX_BODY_BYTES = 8L * 1024 * 1024
+        const val MAX_EPUB_BYTES = 64L * 1024 * 1024
         const val MAX_REDIRECTS = 5
         const val PAGE_TOO_LARGE_MESSAGE = "the page was too large to load (over 8 MB)"
         const val FILE_TOO_LARGE_MESSAGE = "the file was too large to load (over 8 MB)"
