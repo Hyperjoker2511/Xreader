@@ -471,6 +471,15 @@ class WebViewRenderedFetcher(
                             expanderClicked = true
                         } else if (RenderSettle.isSettled(samples)) {
                             break
+                        } else if (
+                            sample.readyState == "complete" &&
+                            sample.elapsedMs >= 5_000L &&
+                            samples.size % 4 == 0 &&
+                            isVisibleChallengeOnMain(view)
+                        ) {
+                            // Fail fast on interactive challenge walls so other
+                            // sources aren't queued behind a 25–35 s mutex stall.
+                            break
                         }
                     }
                 }
@@ -1230,6 +1239,20 @@ class WebViewRenderedFetcher(
             RenderProbeGuard.guarded { evaluate(view, script) }
         ) ?: return false
         return (decoded.toIntOrNull() ?: 0) > 0
+    }
+
+    private suspend fun isVisibleChallengeOnMain(view: WebView): Boolean {
+        val script = "(function(){var t=((document.title||'')+' '+" +
+            "(document.body?document.body.innerText.slice(0,800):'')).toLowerCase();" +
+            "return (t.indexOf('just a moment')>=0||" +
+            "t.indexOf('checking your browser')>=0||" +
+            "t.indexOf('verify you are human')>=0||" +
+            "t.indexOf('attention required')>=0||" +
+            "t.indexOf('please wait while we verify')>=0)?'1':'0';})()"
+        val decoded = decodeJsString(
+            RenderProbeGuard.guarded { evaluate(view, script) }
+        ) ?: return false
+        return decoded == "1"
     }
 
     /** v1.5.0 (A2): read the harvest observer's record out

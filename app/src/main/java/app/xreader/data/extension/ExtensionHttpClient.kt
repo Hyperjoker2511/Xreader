@@ -634,6 +634,18 @@ class ExtensionHttpClient(
                         }
                         continue
                     }
+                    val contentType = resp.headers.entries
+                        .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+                        ?.value?.lowercase().orEmpty()
+                    if (recordShape && "application/epub+zip" in contentType) {
+                        runCatching { resp.body?.close() }
+                        return AppResult.Err(
+                            AppError.ExtensionFailed(
+                                label,
+                                "this source serves downloadable EPUB files, not web chapters"
+                            )
+                        )
+                    }
                     // v1.3.1 (item 44): body reads run on IO,
                     // never on the caller's thread — on a
                     // trickling connection this loop is where a

@@ -229,6 +229,23 @@ object LinkInference {
      */
     fun isJsShell(doc: Document): Boolean {
         val body = doc.body() ?: return false
+        // Embedded-payload SPAs (Inertia.js like BrightNovel, Next.js Pages
+        // Router, Next.js App Router flight chunks like TheNovel) carry real
+        // server-rendered data with minimal visible DOM — never misclassify
+        // them as empty JS shells that need a slow WebView stall.
+        val inertiaPayload = doc.selectFirst("[data-page]")?.attr("data-page")
+        if (inertiaPayload != null && inertiaPayload.trim().length > 200) {
+            return false
+        }
+        val nextData = doc.selectFirst("script#__NEXT_DATA__")?.data()
+        if (nextData != null && nextData.trim().length > 200) {
+            return false
+        }
+        val hasNextFlight = doc.select("script").any { script ->
+            val data = script.data()
+            data.length > 1000 && "self.__next_f.push(" in data
+        }
+        if (hasNextFlight) return false
         if (body.text().trim().length >= 120) return false
         if (body.select("a[href]").size >= 5) return false
         val mount = doc.select("div, main, section").any { el ->

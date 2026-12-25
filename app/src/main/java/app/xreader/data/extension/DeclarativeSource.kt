@@ -2193,7 +2193,11 @@ class DeclarativeSource(
                 null
             }
 
-            val first = attempt()
+            var first = attempt()
+            if (first == null) {
+                kotlinx.coroutines.runBlocking { kotlinx.coroutines.delay(600L) }
+                first = attempt()
+            }
             // v1.5.0 (A7ii/A3 hand-off, mechanism): a POST
             // endpoint can never itself be rendered — but on a
             // render-backed source an interstitial-walled POST
