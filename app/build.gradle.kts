@@ -485,7 +485,7 @@ val gateAnnotations = tasks.register("gateAnnotations") {
                 failureLines.add(
                     m.groupValues[2].substringAfterLast('.') +
                         " :: " + m.groupValues[1] + " :: " +
-                        m.groupValues[3].take(160)
+                        m.groupValues[3].take(700)
                 )
             }
         }
