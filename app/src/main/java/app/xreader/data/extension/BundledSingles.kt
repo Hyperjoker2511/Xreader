@@ -1003,13 +1003,15 @@ internal object BundledSingles {
         // fallback chain; anchors cover both templates).
         val cards = ListSpec(
             url = "https://www.asianovel.net/stories/page/{page}/?order=desc&orderby=comment_count",
-            results = "li.card._story || " +
+            results = "article.fcv3-card || " +
+                "li.card._story || " +
                 "ul#search-result-list > li || " +
                 "a[href*='/story/']",
-            title = ".card__title a || h3.card__title a || h3 || h2 || " +
+            title = ".fcv3-card__title || .card__title a || h3.card__title a || h3 || h2 || " +
                 "img@alt || @title || @text",
-            link = ".card__title a@href || @href",
+            link = "a.fcv3-card__link@href || .card__title a@href || @href",
             cover = "img@data-src || img@data-lazy-src || img@src",
+            author = ".fcv3-card__author || .card__author",
             linkPattern = "/story/[^/]+$"
         )
         return DeclarativeConfig(
@@ -1026,7 +1028,8 @@ internal object BundledSingles {
             // would stall book/chapter renders to the
             // 25 s hint cap.
             needsRendering = true,
-            renderWaitSelector = "li.card._story, " +
+            renderWaitSelector = "article.fcv3-card, " +
+                "li.card._story, " +
                 "ul#search-result-list > li, " +
                 "a[href*='/story/'], .story__summary, " +
                 "a.chapter-group__list-item-link, " +
