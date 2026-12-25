@@ -1319,7 +1319,7 @@ class SourceCatalogViewModel(
         if (config.details.cover.isNullOrBlank()) return
         val targets = books.filter {
             it.coverUrl.isNullOrBlank() &&
-                it.id !in hydratedCovers &&
+                !hydratedCovers.containsKey(it.id) &&
                 it.id !in attemptedCovers
         }.take(24)
         if (targets.isEmpty()) return
