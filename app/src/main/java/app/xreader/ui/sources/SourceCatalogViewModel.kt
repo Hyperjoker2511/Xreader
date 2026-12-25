@@ -9,6 +9,9 @@ import app.xreader.data.extension.SourceHandle
 import app.xreader.di.AppContainer
 import app.xreader.extensionapi.SourceBook
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,8 +19,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 enum class CatalogMode { POPULAR, LATEST, SEARCH }
 
@@ -574,6 +580,10 @@ class SourceCatalogViewModel(
      * dropped, never painted over the new list. */
     @Volatile
     private var loadGeneration: Int = 0
+
+    private var coverHydrateJob: Job? = null
+    private val hydratedCovers = ConcurrentHashMap<String, String>()
+    private val attemptedCovers = ConcurrentHashMap.newKeySet<String>()
 
     /** K5: the player adapter behind the handle, when the
      * handle is one — the filter doors' way in. */
@@ -1136,7 +1146,15 @@ class SourceCatalogViewModel(
                     val newBooks = result.value.books
                         .distinctBy { it.id }
                         .filter { it.id !in knownIds }
-                    val merged = existing + newBooks
+                    val merged = (existing + newBooks).map { book ->
+                        if (book.coverUrl.isNullOrBlank()) {
+                            hydratedCovers[book.id]?.let { cover ->
+                                book.copy(coverUrl = cover)
+                            } ?: book
+                        } else {
+                            book
+                        }
+                    }
                     if (reset) {
                         CatalogueListingCache.put(
                             cacheKey, merged,
@@ -1271,7 +1289,72 @@ class SourceCatalogViewModel(
             }
             if (result is AppResult.Err && !reset) {
                 _messages.tryEmit(ErrorText.displayText(result.error))
+            } else if (result is AppResult.Ok) {
+                hydrateMissingCovers(
+                    current = current,
+                    books = _state.value.books,
+                    generation = generation,
+                    cacheKey = cacheKey
+                )
             }
+        }
+    }
+
+    /**
+     * Universal background cover hydration for listings whose API omits
+     * poster URLs (e.g. Cyrisia `/api/trending-month`, `/api/titles`,
+     * TheNovel `/updates`). Bounded to 4 concurrent plain-HTTP fetches
+     * and the first 24 missing items per page; skipped for WebView-gated
+     * sources so it never contends with the global renderer mutex.
+     */
+    private fun hydrateMissingCovers(
+        current: SourceHandle,
+        books: List<SourceBook>,
+        generation: Int,
+        cacheKey: String
+    ) {
+        if (container.extensionService.mihonAdapterOf(current) != null) return
+        val config = container.extensionService.declarativeConfigOf(current) ?: return
+        if (config.needsRendering) return
+        if (config.details.cover.isNullOrBlank()) return
+        val targets = books.filter {
+            it.coverUrl.isNullOrBlank() &&
+                it.id !in hydratedCovers &&
+                it.id !in attemptedCovers
+        }.take(24)
+        if (targets.isEmpty()) return
+        coverHydrateJob?.cancel()
+        coverHydrateJob = viewModelScope.launch {
+            val semaphore = Semaphore(4)
+            val resolved = targets.map { book ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        if (generation != loadGeneration) return@withPermit null
+                        if (!attemptedCovers.add(book.id)) return@withPermit null
+                        val cover = runCatching {
+                            when (
+                                val details = container.extensionService.guarded(current) { source ->
+                                    source.details(book)
+                                }
+                            ) {
+                                is AppResult.Ok -> details.value.coverUrl
+                                    ?.takeIf { it.isNotBlank() }
+                                is AppResult.Err -> null
+                            }
+                        }.getOrNull() ?: return@withPermit null
+                        hydratedCovers[book.id] = cover
+                        book.id to cover
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
+            if (resolved.isEmpty() || generation != loadGeneration) return@launch
+            val updated = _state.value.books.map { book ->
+                resolved[book.id]?.let { cover ->
+                    if (book.coverUrl.isNullOrBlank()) book.copy(coverUrl = cover) else book
+                } ?: book
+            }
+            _state.value = _state.value.copy(books = updated)
+            CatalogueListingCache.put(cacheKey, updated, _state.value.hasNext)
         }
     }
 
