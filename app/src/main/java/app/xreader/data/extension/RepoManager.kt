@@ -1297,11 +1297,11 @@ class RepoManager(
                 updatedAt = now
             )
             extensionDao.insert(row)
-            stampBundledEpoch(packageId)
+            stampBundledEpoch(packageId, config.id)
             return BundledPassOutcome.INSTALLED
         }
         if (recordedBundledEpoch(packageId) >=
-            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+            requiredBundledStamp(config.id)
         ) {
             // v1.5.9 (Finding 2 §5.3): close the epoch gate's
             // permissions blind spot. The CURRENT verdict used
@@ -1362,7 +1362,7 @@ class RepoManager(
             )
         }
         if (storedFingerprint == fingerprint) {
-            stampBundledEpoch(packageId)
+            stampBundledEpoch(packageId, config.id)
             return BundledPassOutcome.CURRENT
         }
         // Replace wholesale: the definition file is rewritten
@@ -1390,7 +1390,7 @@ class RepoManager(
             )
         )
         service.invalidate(existing.id)
-        stampBundledEpoch(packageId)
+        stampBundledEpoch(packageId, config.id)
         return BundledPassOutcome.REPLACED
     }
 
@@ -1421,12 +1421,29 @@ class RepoManager(
             File(store.packageDir(packageId), BUNDLED_EPOCH_FILE)
         )?.trim()?.toIntOrNull() ?: 0
 
-    /** Stamp the current definitions epoch beside a bundled
+    /** 1.9.10: the stamp one bundled source must carry to
+     * be current — the frozen epoch, or its own promoted
+     * definition version when that is newer. A per-source
+     * promotion (SourceIsolation version bump) therefore
+     * refreshes exactly that source on existing installs;
+     * every other row stays CURRENT, untouched. */
+    private fun requiredBundledStamp(configId: String): Int =
+        maxOf(
+            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH,
+            SourceIsolation.inbuiltDefinitionVersion(
+                configId.removePrefix("bundled-")
+            ) ?: BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+        )
+
+    /** Stamp the required epoch/version beside a bundled
      * package (see [recordedBundledEpoch]). */
-    private fun stampBundledEpoch(packageId: String) {
+    private fun stampBundledEpoch(
+        packageId: String,
+        configId: String
+    ) {
         store.writeText(
             File(store.packageDir(packageId), BUNDLED_EPOCH_FILE),
-            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH.toString()
+            requiredBundledStamp(configId).toString()
         )
     }
 
@@ -1464,7 +1481,7 @@ class RepoManager(
                 updatedAt = nowMs()
             )
         )
-        stampBundledEpoch(packageId)
+        stampBundledEpoch(packageId, bundled.id)
         service.invalidate(existing.id)
         DiagnosticLog.record(
             "source-pack",
@@ -1650,6 +1667,20 @@ class RepoManager(
                     "outdated (base epoch $baseEpoch < shipped " +
                     "${BundledDefaults.BUNDLED_DEFINITIONS_EPOCH}); " +
                     "inbuilt definition in use",
+                pack.id
+            )
+            return false
+        }
+        // 1.9.10: the per-source contract guards EVERY
+        // overlay road (quiet channel, storage pack,
+        // stored re-apply) — no caller can skip it.
+        val violations =
+            SourceIsolation.contractViolations(pack)
+        if (violations.isNotEmpty()) {
+            DiagnosticLog.record(
+                "source-pack",
+                "pack overlay refused for ${pack.id}: " +
+                    violations.joinToString("; "),
                 pack.id
             )
             return false

@@ -303,4 +303,43 @@ class SourceIsolationTest {
         assertEquals(0, legacy?.definitionVersion)
         assertEquals(14, legacy?.baseEpoch)
     }
+
+    @Test
+    fun shippedPackFilesPassTheContract() {
+        // The gate must prove the packs users already have
+        // installed stay parseable under the contract: a
+        // contract edit that rejects a shipped pack would
+        // strand it (no names, no rollback, no uninstall).
+        val candidates = listOf(
+            "../packs/novels.json",
+            "packs/novels.json",
+            "../sourcepack/src/main/assets/xreader-pack.json",
+            "sourcepack/src/main/assets/xreader-pack.json"
+        )
+        val found = candidates
+            .map { java.io.File(it) }
+            .filter { it.isFile }
+            .distinctBy { it.name }
+        assertEquals(
+            "both shipped pack files must be in the tree",
+            2, found.size
+        )
+        for (file in found) {
+            val parsed = ProviderPackCodec.parse(file.readText())
+            assertTrue(
+                "${file.path} must parse under the contract",
+                parsed is app.xreader.core.error.AppResult.Ok
+            )
+            val pack = (parsed as
+                app.xreader.core.error.AppResult.Ok).value
+            for (source in pack.sources) {
+                assertTrue(
+                    "${file.name}:${source.id} contract",
+                    SourceIsolation
+                        .contractViolations(source.config)
+                        .isEmpty()
+                )
+            }
+        }
+    }
 }

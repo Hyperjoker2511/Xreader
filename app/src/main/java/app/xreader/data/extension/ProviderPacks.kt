@@ -166,6 +166,26 @@ object ProviderPackCodec {
         if (pack.baseEpoch < 0) {
             return reject("that pack's version is misshapen")
         }
+        // 1.9.10: definitionVersion, when present on a
+        // source, is a bare integer token too — a quoted
+        // "15" must not coerce into a version.
+        val rawSources = root?.get("sources") as?
+            kotlinx.serialization.json.JsonArray
+        if (rawSources != null) {
+            for (element in rawSources) {
+                val obj = element as? kotlinx.serialization
+                    .json.JsonObject ?: continue
+                val prim = obj["definitionVersion"] as?
+                    JsonPrimitive ?: continue
+                if (prim.isString ||
+                    prim.content.toLongOrNull() == null
+                ) {
+                    return reject(
+                        "that pack's version is misshapen"
+                    )
+                }
+            }
+        }
 
         if (pack.format != FORMAT_TAG) {
             return reject("that file isn't an Xreader provider pack")
@@ -215,7 +235,13 @@ object ProviderPackCodec {
             if (metaHost.isBlank() || metaHost != configHost) {
                 return reject("a source in that pack points two ways at once")
             }
-            if (source.definitionVersion < 0) {
+            if (source.definitionVersion < 0 ||
+                source.definitionVersion >
+                SourceIsolation.BASELINE_DEFINITION_VERSION + 100
+            ) {
+                // A version far beyond any shipped baseline
+                // is a typo, not a fix: it could never be
+                // retired by inbuilt promotion.
                 return reject("that pack's version is misshapen")
             }
             // 1.9.10: the per-source contract (SourceIsolation)
@@ -341,7 +367,11 @@ data class PackInfo(
      * inbuilt epoch — its inbuilt overrides no longer
      * apply and the inbuilt definitions are in use.
      * Sources the pack itself added keep working. */
-    val outdated: Boolean = false
+    val outdated: Boolean = false,
+    /** 1.9.10: names of the overrides that did not apply
+     * because they are outdated for this Xreader — the
+     * pack row names them instead of vanishing them. */
+    val outdatedSourceNames: List<String> = emptyList()
 )
 
 sealed interface PackCheckOutcome {
@@ -433,6 +463,12 @@ class ProviderPackManager(
             is AppResult.Ok -> isOutdated(parsed.value)
             is AppResult.Err -> false
         }
+        val outdatedNames = when (parsed) {
+            is AppResult.Ok -> parsed.value.sources
+                .filter { isOutdatedOverride(parsed.value, it) }
+                .map { it.name }
+            is AppResult.Err -> emptyList()
+        }
         return PackInfo(
             packId = state.packId,
             version = state.activeVersion,
@@ -442,7 +478,8 @@ class ProviderPackManager(
             previousVersion = state.previousVersion,
             sourceNames = names,
             origin = state.origin,
-            outdated = outdated
+            outdated = outdated,
+            outdatedSourceNames = outdatedNames
         )
     }
 
@@ -625,10 +662,16 @@ class ProviderPackManager(
         val state = stateStore.load(pack.id)
         // Same version may re-apply only when the last
         // apply skipped a source (user-changed definition
-        // since reset) — applied ids fewer than pack ids.
+        // since reset). Outdated overrides are excluded
+        // from that count: a mixed pack re-picked must
+        // answer "already installed", never re-apply and
+        // destroy the stored previous version (rollback).
+        val applicableCount = pack.sources.count {
+            !isOutdatedOverride(pack, it)
+        }
         val retrySkipped = state.activeRaw != null &&
             pack.version == state.activeVersion &&
-            state.activeSourceIds.size < pack.sources.size
+            state.activeSourceIds.size < applicableCount
         if (state.activeRaw != null &&
             pack.version <= state.activeVersion &&
             !retrySkipped
@@ -1126,7 +1169,19 @@ class ProviderPackManager(
             removed += oldId
         }
 
-        val previousVersion = previousRaw?.let { raw ->
+        // 1.9.10: re-applying the SAME pack (same version,
+        // same document — the retry-skipped road) must not
+        // overwrite the stored previous version with
+        // itself; rollback would lose the real previous.
+        val samePackReapply =
+            pack.version == state.activeVersion &&
+                rawJson == state.activeRaw
+        val keptPreviousRaw = if (samePackReapply) {
+            state.previousRaw
+        } else {
+            previousRaw
+        }
+        val previousVersion = keptPreviousRaw?.let { raw ->
             when (val parsed = ProviderPackCodec.parse(raw)) {
                 is AppResult.Ok -> parsed.value.version
                 is AppResult.Err -> 0
@@ -1139,7 +1194,7 @@ class ProviderPackManager(
                 activeVersion = pack.version,
                 activeDate = pack.date,
                 activeSourceIds = appliedIds,
-                previousRaw = previousRaw,
+                previousRaw = keptPreviousRaw,
                 previousVersion = previousVersion,
                 lastCheckAtMs = state.lastCheckAtMs,
                 lastOutcome = "applied",

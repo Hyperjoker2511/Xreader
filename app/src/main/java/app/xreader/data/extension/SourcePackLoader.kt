@@ -318,6 +318,13 @@ object SourcePackCodec {
         ) {
             return null
         }
+        // 1.9.10: same per-source contract as the pack
+        // codec — the quiet road is not a side door.
+        if (SourceIsolation.contractViolations(config)
+                .isNotEmpty()
+        ) {
+            return null
+        }
         return config
     }
 }

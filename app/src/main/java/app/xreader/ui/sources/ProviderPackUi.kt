@@ -159,6 +159,13 @@ class ProviderPackViewModel(
                             parts += "${report.skipped.size} " +
                                 "kept as you set them"
                         }
+                        if (report.outdatedOverrides
+                                .isNotEmpty()
+                        ) {
+                            parts +=
+                                "${report.outdatedOverrides.size} " +
+                                "outdated, inbuilt in use"
+                        }
                         "Source pack installed" +
                             if (parts.isEmpty()) {
                                 " — already up to date."
@@ -537,9 +544,21 @@ fun SourcePacksCardM3(viewModel: ProviderPackViewModel) {
                 }
                 if (info.outdated) {
                     Text(
-                        "Pack outdated — inbuilt sources are " +
-                            "in use. Install a newer pack to " +
-                            "update them.",
+                        if (info.outdatedSourceNames
+                                .isNotEmpty()
+                        ) {
+                            "Outdated for this Xreader: " +
+                                info.outdatedSourceNames
+                                    .joinToString(", ") +
+                                " — inbuilt in use for " +
+                                "those. Install a newer " +
+                                "pack to update them."
+                        } else {
+                            "Pack outdated — inbuilt " +
+                                "sources are in use. " +
+                                "Install a newer pack to " +
+                                "update them."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )

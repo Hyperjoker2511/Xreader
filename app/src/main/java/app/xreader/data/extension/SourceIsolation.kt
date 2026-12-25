@@ -129,11 +129,17 @@ object SourceIsolation {
         packBaseEpoch: Int
     ): Boolean {
         val inbuilt = versions[configId] ?: return false
+        if (packDefinitionVersion < 0) return false
         if (packDefinitionVersion > 0) {
             return packDefinitionVersion > inbuilt
         }
-        return packBaseEpoch >=
-            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+        // Legacy: the pack must be at least as new as the
+        // shipped epoch AND this source's own version —
+        // a legacy pack written before a source was
+        // promoted inbuilt must not overlay the promotion.
+        return packBaseEpoch >= maxOf(
+            BundledDefaults.BUNDLED_DEFINITIONS_EPOCH, inbuilt
+        )
     }
 
     /** The canonical fingerprint of one source definition
@@ -210,9 +216,54 @@ object SourceIsolation {
      * POST shape can never collide with a GET shelf. */
     private fun catalogueKey(spec: ListSpec): String =
         spec.method.uppercase() + " " +
-            spec.url.substringBefore('#').trim() +
+            normaliseCatalogueUrl(spec.url) +
             " " + (spec.body ?: "") +
-            " " + spec.results +
+            " " + spec.results.trim() +
             " " + (spec.jsonPath ?: "") +
             " " + (spec.jsonSortField ?: "")
+
+    /** Cosmetic URL differences do not make a new list:
+     * fragment stripped, scheme/host lowercased, one
+     * trailing slash removed, query parameters sorted.
+     * Placeholders ({page} etc.) ride through untouched. */
+    private fun normaliseCatalogueUrl(raw: String): String {
+        val noFragment = raw.substringBefore('#').trim()
+        val queryStart = noFragment.indexOf('?')
+        val base = if (queryStart >= 0) {
+            noFragment.substring(0, queryStart)
+        } else {
+            noFragment
+        }
+        val query = if (queryStart >= 0) {
+            noFragment.substring(queryStart + 1)
+        } else {
+            ""
+        }
+        val schemeEnd = base.indexOf("://")
+        val normalisedBase = if (schemeEnd >= 0) {
+            val scheme = base.substring(0, schemeEnd).lowercase()
+            val rest = base.substring(schemeEnd + 3)
+            val pathStart = rest.indexOf('/')
+            val host = if (pathStart >= 0) {
+                rest.substring(0, pathStart)
+            } else {
+                rest
+            }
+            val path = if (pathStart >= 0) {
+                rest.substring(pathStart)
+            } else {
+                ""
+            }
+            scheme + "://" + host.lowercase() +
+                path.trimEnd('/')
+        } else {
+            base.trimEnd('/')
+        }
+        if (query.isBlank()) return normalisedBase
+        val sortedQuery = query.split('&')
+            .filter { it.isNotEmpty() }
+            .sorted()
+            .joinToString("&")
+        return "$normalisedBase?$sortedQuery"
+    }
 }
