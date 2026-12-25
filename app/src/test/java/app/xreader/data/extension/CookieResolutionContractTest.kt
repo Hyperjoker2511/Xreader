@@ -138,7 +138,12 @@ class CookieResolutionContractTest {
         // NOTHING from the record. This is the gap, pinned.
         val page = "https://www.site.com/read/1"
         val grouped = loginCookiesByOrigin(page, page, browserJar)
-        assertEquals(setOf("www.site.com"), grouped.keys)
+        // 1.9.14: bare+www counterpart capture files both
+        // spellings; the sibling api host still resolves
+        // nothing.
+        assertEquals(
+            setOf("www.site.com", "site.com"), grouped.keys
+        )
         val record = SessionData(cookies = grouped)
         assertNull(record.cookieHeaderFor("api.site.com"))
     }

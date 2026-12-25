@@ -437,7 +437,9 @@ class Fix1913DiagOrderTest {
             PageShape(
                 sessionKey = "k", status = 403,
                 markers = listOf("just a moment"), rows = 0,
-                bodyBytes = 5_000, anchorCount = 2
+                bodyBytes = 5_000, anchorCount = 2,
+                // 1.9.14: structural proof, not markers.
+                structuralChallenge = true
             ).classification()
         )
         assertEquals(

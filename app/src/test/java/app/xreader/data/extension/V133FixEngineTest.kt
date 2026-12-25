@@ -278,8 +278,14 @@ class V133FixEngineTest {
         // The evidence helper: markers on the received page,
         // or a challenge failure detail, are evidence; an
         // ordinary failure detail is not.
-        assertTrue(
+        // 1.9.14: cheap markers alone are not proof.
+        assertFalse(
             SessionNeed.challengeSeenIn(listOf("cf-turnstile"), null)
+        )
+        assertTrue(
+            SessionNeed.challengeSeenIn(
+                emptyList(), null, structuralChallenge = true
+            )
         )
         assertTrue(
             SessionNeed.challengeSeenIn(
