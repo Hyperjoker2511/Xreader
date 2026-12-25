@@ -114,7 +114,7 @@ class SourceIsolationTest {
         // source's own version now.
         assertTrue(
             SourceIsolation.packOverrideApplies(
-                "brightnovel", inbuilt + 1, baseEpoch = 0
+                "brightnovel", inbuilt + 1, packBaseEpoch = 0
             )
         )
         // Same version = already promoted into inbuilt;
@@ -235,7 +235,7 @@ class SourceIsolationTest {
             id = "test-pack",
             version = 1,
             date = "2026-12-25",
-            baseEpoch = 0,
+            packBaseEpoch = 0,
             formatVersion =
                 ProviderPackCodec.FORMAT_VERSION_STORAGE,
             sources = listOf(
