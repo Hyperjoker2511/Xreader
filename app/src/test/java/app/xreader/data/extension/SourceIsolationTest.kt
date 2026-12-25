@@ -90,11 +90,10 @@ class SourceIsolationTest {
                     "exactly those sources, update their " +
                     "snapshot lines and bump only their " +
                     "definition versions in SourceIsolation. " +
-                    "Actual fingerprints:\n" +
-                    actual.entries.sortedBy { it.key }
-                        .joinToString("\n") {
-                            "${it.key} ${it.value}"
-                        }
+                    "Changed fingerprints:\n" +
+                    changed.joinToString("\n") {
+                        "$it ${actual[it]}"
+                    }
             )
         }
     }

@@ -37,7 +37,8 @@ class Fix193Test {
             config("thenovel").latest!!.results
                 .contains("div.group")
         )
-        assertTrue(config("asianovel").needsRendering)
+        // 1.9.11: Asia plain-first (Unlock session road).
+        assertTrue(!config("asianovel").needsRendering)
         assertTrue(
             config("asianovel").latest!!.url
                 .contains("orderby=modified")
