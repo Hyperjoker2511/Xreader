@@ -1091,7 +1091,8 @@ fun LibraryScreen(
                 val bentoRows = visibleBooks.chunked(3)
                 items(
                     bentoRows,
-                    key = { row -> "bento-" + row.joinToString("-") { it.book.id.toString() } }
+                    key = { row -> "bento-" + row.joinToString("-") { it.book.id.toString() } },
+                    contentType = { "bento-row" }
                 ) { rowBooks ->
                     val bigFirst = bentoRows.indexOf(rowBooks) % 2 == 0
                     Row(
@@ -1145,7 +1146,8 @@ fun LibraryScreen(
             ) {
                 items(
                     visibleBooks.chunked(sideGridColumns),
-                    key = { row -> "gridrow-" + row.joinToString("-") { it.book.id.toString() } }
+                    key = { row -> "gridrow-" + row.joinToString("-") { it.book.id.toString() } },
+                    contentType = { "grid-row" }
                 ) { rowBooks ->
                     Row(
                         Modifier.fillMaxWidth(),
@@ -1179,7 +1181,11 @@ fun LibraryScreen(
                     }
                 }
             } else {
-                items(visibleBooks, key = { "book-${it.book.id}" }) { shelfBook ->
+                items(
+                    visibleBooks,
+                    key = { "book-${it.book.id}" },
+                    contentType = { "book-row" }
+                ) { shelfBook ->
                     ShelfRow(
                         shelfBook = shelfBook,
                         coverFile = coverFile,

@@ -72,7 +72,7 @@ fun PosterBackgroundLayer(
                                 scaleX = 1.25f
                                 scaleY = 1.25f
                             }
-                            .blur(48.dp)
+                            .blur(24.dp)
                     )
                     // Contrast overlay so title/poster stay
                     // readable over any poster.

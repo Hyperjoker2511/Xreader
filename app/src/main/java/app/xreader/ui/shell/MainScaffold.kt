@@ -957,7 +957,7 @@ private fun MeshBackdrop(
  */
 @Composable
 private fun GrainOverlay(intensity: Float, modifier: Modifier = Modifier) {
-    val tile = remember {
+    val shaderBrush = remember {
         val size = 144
         val bitmap = android.graphics.Bitmap.createBitmap(
             size, size, android.graphics.Bitmap.Config.ARGB_8888
@@ -969,19 +969,15 @@ private fun GrainOverlay(intensity: Float, modifier: Modifier = Modifier) {
             pixels[i] = android.graphics.Color.rgb(v, v, v)
         }
         bitmap.setPixels(pixels, 0, size, 0, 0, size, size)
-        bitmap.asImageBitmap()
+        val shader = android.graphics.BitmapShader(
+            bitmap,
+            android.graphics.Shader.TileMode.REPEAT,
+            android.graphics.Shader.TileMode.REPEAT
+        )
+        androidx.compose.ui.graphics.ShaderBrush(shader)
     }
     androidx.compose.foundation.Canvas(modifier.fillMaxSize()) {
-        val step = 144f
-        var x = 0f
-        while (x < size.width) {
-            var y = 0f
-            while (y < size.height) {
-                drawImage(tile, topLeft = Offset(x, y), alpha = intensity)
-                y += step
-            }
-            x += step
-        }
+        drawRect(brush = shaderBrush, alpha = intensity)
     }
 }
 

@@ -446,30 +446,48 @@ fun stackPopExit(reduceMotion: Boolean): ExitTransition =
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition =
     if (reduceMotion) EnterTransition.None
-    else fadeIn(
-        animationSpec = tween(
-            durationMillis = TAB_FADE_MS,
-            delayMillis = TAB_ENTER_DELAY_MS,
-            easing = EmphasizedDecelerateEasing
+    else {
+        val sign = when {
+            direction > 0 -> 1
+            direction < 0 -> -1
+            else -> 0
+        }
+        val fade = fadeIn(
+            animationSpec = tween(
+                durationMillis = TAB_FADE_MS,
+                easing = EmphasizedDecelerateEasing
+            )
         )
-    )
+        if (sign == 0) fade
+        else slideInHorizontally(
+            animationSpec = M3Expressive.defaultSpatialSpec()
+        ) { width -> sign * (width / 10) } + fade
+    }
 
 /** Tab-to-tab exit (code 133; fade leg retimed in code
- * 142, Item 2): the outgoing tab travels to a fifth
- * width against the travel direction and settles to
- * 0.96 scale on the 300 ms accelerate tween, while its
- * fade runs separately on [tabColorOsExitFadeSpec]
- * (150 ms) so it is fully gone before the incoming
- * screen's fade begins. Under [reduceMotion] the exit
- * keeps the symmetric crossfade, unchanged. */
+ * 142, Item 2): the outgoing tab travels a short distance
+ * opposite the travel direction and fades out smoothly
+ * with no dark blink gap. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
     if (reduceMotion) ExitTransition.None
-    else fadeOut(
-        animationSpec = tween(
-            durationMillis = TAB_EXIT_FADE_MS,
-            easing = EmphasizedAccelerateEasing
+    else {
+        val sign = when {
+            direction > 0 -> -1
+            direction < 0 -> 1
+            else -> 0
+        }
+        val fade = fadeOut(
+            animationSpec = tween(
+                durationMillis = TAB_EXIT_FADE_MS,
+                easing = EmphasizedAccelerateEasing
+            )
         )
-    )
+        if (sign == 0) fade
+        else slideOutHorizontally(
+            animationSpec = M3Expressive.defaultSpatialSpec()
+        ) { width -> sign * (width / 12) } + fade
+    }
 
 /**
  * The Library's Novels ↔ Manga side switch (fix round §D.3):
