@@ -1233,11 +1233,9 @@ class BookDetailViewModel(
                 return@launch
             }
             if (book.chapterListComplete) return@launch
-            if (!quiet) {
-                storyLocal.value = storyLocal.value.copy(
-                    chaptersLoading = true, chaptersError = null
-                )
-            }
+            storyLocal.value = storyLocal.value.copy(
+                chaptersLoading = true, chaptersError = null
+            )
             when (
                 val result = container.sourceBookSync.completeChapters(book)
             ) {
@@ -2041,9 +2039,11 @@ class BookDetailViewModel(
             if (book.sourceType != app.xreader.data.db.SourceType.EXTENSION) return@launch
             val before = container.database.chapterDao().forBook(bookId)
             val headWasMissing = ChapterListIntegrity.headMissing(before)
-            storyLocal.value = storyLocal.value.copy(
-                chaptersLoading = true, chaptersError = null
-            )
+            if (!quiet) {
+                storyLocal.value = storyLocal.value.copy(
+                    chaptersLoading = true, chaptersError = null
+                )
+            }
             // v1.5.39 (item 1): containment — a storage throw
             // out of the refresh lands in the SAME failed-
             // refresh state as an Err (noteChaptersError plus
