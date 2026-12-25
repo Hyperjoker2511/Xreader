@@ -573,11 +573,6 @@ fun SourceCatalogScreen(
  * (normalised titles, the global search's key) and the card
  * badges a book whose normalised title is in it.
  */
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    androidx.compose.foundation.ExperimentalFoundationApi::class
-)
-@Composable
 /** 1.9.13: the stale-list label + retry, both faces. */
 @Composable
 private fun StaleNoticeRow(notice: String, onRetry: () -> Unit) {
@@ -596,6 +591,11 @@ private fun StaleNoticeRow(notice: String, onRetry: () -> Unit) {
     }
 }
 
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class
+)
+@Composable
 private fun M3SourceCatalogue(
     state: CatalogUiState,
     viewModel: SourceCatalogViewModel,
