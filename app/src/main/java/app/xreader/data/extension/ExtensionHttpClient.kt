@@ -345,10 +345,13 @@ class ExtensionHttpClient(
 
     private fun isTransportFailure(error: AppError): Boolean = when (error) {
         is AppError.NoNetwork -> true
-        is AppError.ProviderDown -> error.detail
-            ?.contains(HttpTransport.TIMEOUT_DETAIL) == true
-        is AppError.Unknown -> error.detail
-            ?.contains("ConnectException") == true
+        // 1.9.14: timeout/TLS/connect are all retryable
+        // provider-down and may fail over to a mirror.
+        is AppError.ProviderDown -> error.retryable
+        is AppError.Unknown -> error.detail?.let {
+            "ConnectException" in it || "SSLException" in it ||
+                "SocketException" in it
+        } == true
         else -> false
     }
 
@@ -407,6 +410,9 @@ class ExtensionHttpClient(
         var currentMethod = method
         var currentBody = body
         var hops = 0
+        var forgetRetried = false
+        var cookiesRode = false
+        var sessionSavedAtMs = 0L
         while (true) {
             val host = CookieParsing.hostOf(currentUrl)
                 ?: return AppResult.Err(
@@ -437,11 +443,13 @@ class ExtensionHttpClient(
             // the wall, which is how a saved sign-in could
             // still fail on the plain road.
             val sessionCookiesRide = session?.cookieHeaderFor(host) != null
+            cookiesRode = sessionCookiesRide
+            sessionSavedAtMs = session?.savedAtMs ?: 0L
+            // 1.9.14: the session UA rides ONLY when its
+            // cookies ride — otherwise it is just a stale
+            // fingerprint presented to a stranger site.
             session?.userAgent?.takeIf { it.isNotBlank() }?.let { ua ->
-                val callerHasUa = requestHeaders.keys.any {
-                    it.equals("User-Agent", ignoreCase = true)
-                }
-                if (!callerHasUa || sessionCookiesRide) {
+                if (sessionCookiesRide) {
                     requestHeaders.keys.removeAll {
                         it.equals("User-Agent", ignoreCase = true)
                     }
@@ -530,12 +538,37 @@ class ExtensionHttpClient(
                     // transport's header map keeps one value per name,
                     // so this catches the common single-cookie case;
                     // the login WebView capture is the complete path.)
-                    val setCookies = resp.headers.entries
-                        .filter { it.key.equals("set-cookie", ignoreCase = true) }
-                        .mapNotNull { CookieParsing.parseSetCookie(it.value) }
-                        .toMap()
-                    if (setCookies.isNotEmpty()) {
-                        sessionStore.mergeCookies(sessionKey, host, setCookies)
+                    // 1.9.14: preserve EVERY Set-Cookie —
+                    // the collapsed header map kept one.
+                    val rawSetCookies = resp.headerValues
+                        .filter {
+                            it.first.equals(
+                                "set-cookie", ignoreCase = true
+                            )
+                        }
+                        .map { it.second }
+                        .ifEmpty {
+                            resp.headers.entries
+                                .filter {
+                                    it.key.equals(
+                                        "set-cookie",
+                                        ignoreCase = true
+                                    )
+                                }
+                                .map { it.value }
+                        }
+                    if (rawSetCookies.isNotEmpty()) {
+                        // Plain capture keeps the minting UA.
+                        sessionStore.mergeSetCookies(
+                            sessionKey, host, rawSetCookies,
+                            mintingUserAgent = requestHeaders
+                                .entries.firstOrNull {
+                                    it.key.equals(
+                                        "User-Agent",
+                                        ignoreCase = true
+                                    )
+                                }?.value
+                        )
                     }
                     val location = resp.headers.entries
                         .firstOrNull { it.key.equals("location", ignoreCase = true) }
@@ -589,9 +622,38 @@ class ExtensionHttpClient(
                                 atMs = System.currentTimeMillis(),
                                 bodyBytes = parsed.length,
                                 anchorCount =
-                                    PageShapeLog.anchorCountIn(parsed)
+                                    PageShapeLog.anchorCountIn(parsed),
+                                structuralChallenge =
+                                    SiteCheck.isChallengePage(parsed)
                             )
                         )
+                    }
+                    // 1.9.14 forget-retry once, plain road
+                    // only: cookies rode, answer is
+                    // 401/403 or a structural wall, solve
+                    // is >120 s old, at most 1 per 10 min.
+                    val structural = parsed is String &&
+                        SiteCheck.isChallengePage(parsed)
+                    if (!forgetRetried && shouldForgetRetry(
+                            cookiesRode = cookiesRode,
+                            status = resp.code,
+                            structuralChallenge = structural,
+                            savedAtMs = sessionSavedAtMs,
+                            nowMs = System.currentTimeMillis(),
+                            lastForgetRetryMs =
+                                lastForgetRetryByKey[sessionKey]
+                                    ?: 0L
+                        )
+                    ) {
+                        forgetRetried = true
+                        lastForgetRetryByKey[sessionKey] =
+                            System.currentTimeMillis()
+                        sessionStore.clear(sessionKey)
+                        currentUrl = url
+                        currentMethod = method
+                        currentBody = body
+                        hops = 0
+                        continue
                     }
                     return AppResult.Ok(
                         RawResponse(
@@ -687,6 +749,25 @@ class ExtensionHttpClient(
          * pause in as many words. */
         const val DEFAULT_429_COOLDOWN_SECONDS = 30L
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+
+        private val lastForgetRetryByKey =
+            java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /** 1.9.14 forget-retry bounds, pure. */
+        fun shouldForgetRetry(
+            cookiesRode: Boolean,
+            status: Int,
+            structuralChallenge: Boolean,
+            savedAtMs: Long,
+            nowMs: Long,
+            lastForgetRetryMs: Long
+        ): Boolean =
+            cookiesRode &&
+                (status == 401 || status == 403 ||
+                    structuralChallenge) &&
+                savedAtMs > 0 &&
+                nowMs - savedAtMs > 120_000L &&
+                nowMs - lastForgetRetryMs >= 600_000L
 
         /** Session key for an installed extension row. */
         fun sessionKeyFor(extensionRowId: Long): String = "ext-$extensionRowId"

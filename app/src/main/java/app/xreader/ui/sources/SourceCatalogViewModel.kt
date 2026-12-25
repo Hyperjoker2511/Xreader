@@ -79,6 +79,11 @@ data class CatalogUiState(
      * failure calls for — the failure card offers the
      * one-time solve/sign-in screen as its primary door. */
     val sessionNeed: app.xreader.data.extension.SessionNeed.Kind? = null,
+    /** 1.9.14: the UNPROVEN unlock option, kept separate
+     * from [sessionNeed] (proven evidence only). An offer
+     * may show the Sign in / Unlock door; it may never
+     * borrow human-check / sign-in copy. */
+    val offerUnlock: app.xreader.data.extension.SessionNeed.Kind? = null,
     /** v1.5.0 (A7ii): a saved session EXISTS for this source
      * — the empty catalogue state reads differently with one
      * (signed-in-but-still-empty) than without (never a
@@ -231,6 +236,17 @@ object CatalogueCopy {
             }
         }
         app.xreader.data.extension.FetchClassification
+            .Kind.SHAPE_MISS -> SHAPE_MISS_MESSAGE
+        app.xreader.data.extension.FetchClassification
+            .Kind.TOO_LARGE ->
+            "This source's page was too large to load — " +
+                "try again in a little while."
+        app.xreader.data.extension.FetchClassification
+            .Kind.BAD_JSON ->
+            "This source answered in a form the app " +
+                "couldn't read — try again, or open the " +
+                "source page if it keeps happening."
+        app.xreader.data.extension.FetchClassification
             .Kind.DNS_FAILURE ->
             "This source didn't answer: " +
                 app.xreader.data.extension.FetchClassification
@@ -238,6 +254,47 @@ object CatalogueCopy {
                 " — the name didn't resolve. Try again in a " +
                 "little while."
         else -> null
+    }
+
+    /** 1.9.14: ONE headline rule for both faces.
+     * Human-check words only on a proven SESSION_CHECK,
+     * sign-in words only on a proven SIGN_IN. An unproven
+     * unlock offer never reaches this function. */
+    fun failureHeadline(
+        classification:
+            app.xreader.data.extension.FetchClassification.Result?,
+        provenNeed:
+            app.xreader.data.extension.SessionNeed.Kind?,
+        errorMessage: String,
+        sourceOff: Boolean = false
+    ): String = when {
+        sourceOff ->
+            "This source is switched off, so it can't " +
+                "load its books."
+        classification?.kind ==
+            app.xreader.data.extension.FetchClassification
+                .Kind.SESSION_CHECK ||
+            (classification == null &&
+                provenNeed ==
+                app.xreader.data.extension.SessionNeed
+                    .Kind.SITE_CHECK) ->
+            "This site is showing a human check. Solve " +
+                "it once and Xreader keeps the session — " +
+                "after that, reading works as normal."
+        classification?.kind ==
+            app.xreader.data.extension.FetchClassification
+                .Kind.SIGN_IN ||
+            (classification == null &&
+                provenNeed ==
+                app.xreader.data.extension.SessionNeed
+                    .Kind.SIGN_IN) ->
+            "This site needs you to sign in before it " +
+                "will share its books. Sign in once on " +
+                "its own page; Xreader keeps only the " +
+                "session, never your password."
+        failureMessage(classification) != null ->
+            failureMessage(classification)!!
+        else -> "This source didn't answer. $errorMessage"
     }
 
     private fun retryWaitSuffix(seconds: Long?): String {
@@ -305,6 +362,17 @@ object CatalogueCopy {
             app.xreader.data.extension.FetchClassification
                 .Kind.DNS_FAILURE
         ) return null
+        // 1.9.14: typed reading/size/JSON failures are not
+        // walls — no unlock offer, no human-check copy.
+        if (classification?.kind in setOf(
+                app.xreader.data.extension.FetchClassification
+                    .Kind.SHAPE_MISS,
+                app.xreader.data.extension.FetchClassification
+                    .Kind.TOO_LARGE,
+                app.xreader.data.extension.FetchClassification
+                    .Kind.BAD_JSON
+            )
+        ) return null
         if (classifiedNeed != null) return classifiedNeed
         // A locked-content verdict is not a sign-in problem.
         if (classification?.kind ==
@@ -334,7 +402,10 @@ object CatalogueCopy {
         if (config == null) return null
         val evidence = challengeSeen || hasSession ||
             config.needsRendering || config.signInNeeded
-        if (isSearch && !evidence) return null
+        // 1.9.14: an empty list alone is not evidence —
+        // no offer without a reason to believe a session
+        // could change the answer.
+        if (!evidence) return null
         return if (config.signInNeeded) {
             app.xreader.data.extension.SessionNeed.Kind.SIGN_IN
         } else {
@@ -789,6 +860,7 @@ class SourceCatalogViewModel(
             // updating progress line rides alongside rows.
             staleNotice = null,
             sessionNeed = if (reset) null else snapshot.sessionNeed,
+            offerUnlock = if (reset) null else snapshot.offerUnlock,
             fetchClassification = if (reset) {
                 null
             } else {
@@ -870,16 +942,36 @@ class SourceCatalogViewModel(
                     } else {
                         null
                     },
+                    // 1.9.14: a backstop timeout is
+                    // TEMPORARILY_UNAVAILABLE, never a
+                    // human check. The unlock door may
+                    // ride along as an unproven offer.
                     fetchClassification = if (reset) {
-                        null
+                        app.xreader.data.extension
+                            .FetchClassification.Result(
+                                app.xreader.data.extension
+                                    .FetchClassification.Kind
+                                    .TEMPORARILY_UNAVAILABLE
+                            )
                     } else {
                         _state.value.fetchClassification
                     },
                     hasSession = timeoutHasSession,
-                    sessionNeed = if (reset && !keepCached) {
+                    sessionNeed = if (reset) {
+                        null
+                    } else {
+                        _state.value.sessionNeed
+                    },
+                    offerUnlock = if (reset && !keepCached) {
                         CatalogueCopy.unlockOfferForFailure(
                             config = timeoutConfig,
-                            classification = null,
+                            classification =
+                                app.xreader.data.extension
+                                    .FetchClassification.Result(
+                                        app.xreader.data.extension
+                                            .FetchClassification.Kind
+                                            .TEMPORARILY_UNAVAILABLE
+                                    ),
                             classifiedNeed = null,
                             sourceOff = false,
                             timedOut = true
@@ -887,7 +979,7 @@ class SourceCatalogViewModel(
                     } else if (reset) {
                         null
                     } else {
-                        _state.value.sessionNeed
+                        _state.value.offerUnlock
                     },
                     unlockTargetUrl = if (reset && !keepCached) {
                         CatalogueCopy.catalogueUnlockUrl(
@@ -963,28 +1055,41 @@ class SourceCatalogViewModel(
                     // 1.9.9: classified need first; otherwise
                     // the plain unlock OPTION (never for
                     // 429/DNS/switched-off — see CatalogueCopy).
+                    // 1.9.14: sessionNeed = proven only;
+                    // offerUnlock = the unproven option.
                     sessionNeed = if (reset) {
-                        val config = container.extensionService
-                            .declarativeConfigOf(current)
-                        CatalogueCopy.unlockOfferForFailure(
-                            config = config,
-                            classification =
-                                app.xreader.data.extension
-                                    .FetchClassification.classify(
-                                        config, result.error
-                                    ),
-                            classifiedNeed =
-                                app.xreader.data.extension
-                                    .SessionNeed.classify(
-                                        config, result.error
-                                    ),
-                            sourceOff = result.error.detail
-                                ?.contains("switched off") == true,
-                            timedOut = false,
-                            detail = result.error.detail
-                        )
+                        app.xreader.data.extension.SessionNeed
+                            .classify(
+                                container.extensionService
+                                    .declarativeConfigOf(current),
+                                result.error
+                            )
                     } else {
                         _state.value.sessionNeed
+                    },
+                    offerUnlock = if (reset) {
+                        val config = container.extensionService
+                            .declarativeConfigOf(current)
+                        val proven = app.xreader.data.extension
+                            .SessionNeed.classify(
+                                config, result.error
+                            )
+                        if (proven != null) null else
+                            CatalogueCopy.unlockOfferForFailure(
+                                config = config,
+                                classification =
+                                    app.xreader.data.extension
+                                        .FetchClassification.classify(
+                                            config, result.error
+                                        ),
+                                classifiedNeed = null,
+                                sourceOff = result.error.detail
+                                    ?.contains("switched off") == true,
+                                timedOut = false,
+                                detail = result.error.detail
+                            )
+                    } else {
+                        _state.value.offerUnlock
                     },
                     unlockTargetUrl = if (reset) {
                         CatalogueCopy.catalogueUnlockUrl(
@@ -1085,17 +1190,47 @@ class SourceCatalogViewModel(
                                 .data.extension.SessionNeed
                                 .challengeSeenIn(
                                     shape?.markers.orEmpty(),
-                                    _state.value.errorMessage
+                                    _state.value.errorMessage,
+                                    shape?.structuralChallenge
+                                        ?: false
                                 )
-                            // 1.9.9: evidence-based need first,
-                            // then the plain unlock option —
-                            // including re-offering when a
-                            // saved session still returns
-                            // empty (it may have expired).
                             app.xreader.data.extension.SessionNeed
                                 .forEmptyCatalogue(
                                     config, hasSession, challengeSeen
-                                ) ?: CatalogueCopy.unlockOfferForEmpty(
+                                )
+                        } else if (reset) {
+                            null
+                        } else {
+                            _state.value.sessionNeed
+                        },
+                        offerUnlock = if (
+                            reset && merged.isEmpty()
+                        ) {
+                            val config = container.extensionService
+                                .declarativeConfigOf(current)
+                            val sessionKey =
+                                app.xreader.data.extension
+                                    .ExtensionHttpClient
+                                    .sessionKeyFor(extensionId)
+                            val hasSession = withContext(Dispatchers.IO) {
+                                container.sessionStore.has(sessionKey)
+                            }
+                            val shape = app.xreader.data.extension
+                                .PageShapeLog.lastFor(sessionKey)
+                            val challengeSeen = app.xreader
+                                .data.extension.SessionNeed
+                                .challengeSeenIn(
+                                    shape?.markers.orEmpty(),
+                                    _state.value.errorMessage,
+                                    shape?.structuralChallenge
+                                        ?: false
+                                )
+                            val proven = app.xreader.data.extension
+                                .SessionNeed.forEmptyCatalogue(
+                                    config, hasSession, challengeSeen
+                                )
+                            if (proven != null) null else
+                                CatalogueCopy.unlockOfferForEmpty(
                                     config = config,
                                     isSearch = snapshot.mode ==
                                         CatalogMode.SEARCH,
@@ -1105,7 +1240,7 @@ class SourceCatalogViewModel(
                         } else if (reset) {
                             null
                         } else {
-                            _state.value.sessionNeed
+                            _state.value.offerUnlock
                         },
                         unlockTargetUrl = if (
                             reset && merged.isEmpty()
@@ -1200,12 +1335,12 @@ class SourceCatalogViewModel(
          * above the transport's own per-fetch budgets (75 s
          * standard / 105 s rendered), so it fires only when
          * every layer below has already had its full chance. */
-        const val CATALOGUE_LOAD_TIMEOUT_MS = 150_000L
+        const val CATALOGUE_LOAD_TIMEOUT_MS = 50_000L
 
         /** 1.9.8: catalogue bound for wall/render sources
          * (and plain sources declaring a render budget) —
          * the fetcher caps near 20 s; this is its slack. */
-        const val CATALOGUE_RENDER_TIMEOUT_MS = 25_000L
+        const val CATALOGUE_RENDER_TIMEOUT_MS = 35_000L
 
         fun factory(
             container: AppContainer,

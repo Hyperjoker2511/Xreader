@@ -157,7 +157,7 @@ class SourcePackLoader(
             if (document.definitionVersion > 0) {
                 maxOf(
                     document.baseEpoch,
-                    BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+                    BundledDefaults.BUNDLED_DEFINITIONS_EPOCH + 1
                 )
             } else {
                 document.baseEpoch

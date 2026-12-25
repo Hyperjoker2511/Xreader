@@ -18,8 +18,23 @@ import java.net.URI
 data class SessionData(
     /** host (or parent domain) → cookie name → value. */
     val cookies: Map<String, Map<String, String>> = emptyMap(),
-    val userAgent: String? = null
+    val userAgent: String? = null,
+    /** 1.9.14: host → cookie name → expiry epoch ms.
+     * Absent = no known expiry (legacy records decode
+     * unchanged — backward compatible). Expired cookies
+     * are neither sent nor counted as a session. */
+    val cookieExpiresAtMs: Map<String, Map<String, Long>> =
+        emptyMap(),
+    /** 1.9.14: when this session was last saved/solved —
+     * the forget-retry bound reads it. 0 = legacy. */
+    val savedAtMs: Long = 0L
 ) {
+    fun isExpired(host: String, name: String, nowMs: Long): Boolean {
+        val exp = cookieExpiresAtMs[host.normaliseHost()]
+            ?.get(name) ?: return false
+        return exp <= nowMs
+    }
+
     /** The Cookie header for [host]: exact-host jars first, then any
      * parent-domain jars (a cookie saved for example.com applies to
      * www.example.com, like a browser). Code 134 (item 3) adds one
@@ -27,7 +42,10 @@ data class SessionData(
      * (lowest precedence), so a session earned on the www host —
      * the host pages are actually fetched from — also answers a
      * request to the bare domain, whose covers may live there. */
-    fun cookieHeaderFor(host: String): String? {
+    fun cookieHeaderFor(
+        host: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): String? {
         val h = host.normaliseHost()
         val pairs = LinkedHashMap<String, String>()
         // Code 134 (item 3): the www jar merges first for a
@@ -37,7 +55,11 @@ data class SessionData(
         // any other shape (subdomains, deep hosts) are
         // untouched: siblings still never share.
         if (h.count { it == '.' } == 1) {
-            cookies["www.$h"]?.let { pairs.putAll(it) }
+            cookies["www.$h"]?.let { jar ->
+                jar.filterKeys {
+                    !isExpired("www.$h", it, nowMs)
+                }.let { pairs.putAll(it) }
+            }
         }
         // Parent domains first so exact-host values win on collision.
         val chain = generateSequence(h) { current ->
@@ -46,7 +68,11 @@ data class SessionData(
             else current.substring(dot + 1)
         }.toList().asReversed()
         for (domain in chain) {
-            cookies[domain]?.let { pairs.putAll(it) }
+            cookies[domain]?.let { jar ->
+                jar.filterKeys {
+                    !isExpired(domain, it, nowMs)
+                }.let { pairs.putAll(it) }
+            }
         }
         if (pairs.isEmpty()) return null
         return pairs.entries.joinToString("; ") { "${it.key}=${it.value}" }
@@ -58,14 +84,60 @@ data class SessionData(
      * as one — that fake "signed in" state suppressed the
      * unlock offer after a check that earned nothing. */
     val hasRealCookies: Boolean
-        get() = cookies.values.any { it.isNotEmpty() }
+        get() {
+            val now = System.currentTimeMillis()
+            return cookies.any { (host, jar) ->
+                jar.keys.any { !isExpired(host, it, now) }
+            }
+        }
 
-    fun withCookies(host: String, newCookies: Map<String, String>): SessionData {
-        if (newCookies.isEmpty()) return this
+    fun withCookies(
+        host: String,
+        newCookies: Map<String, String>,
+        expiresAtMs: Map<String, Long> = emptyMap(),
+        nowMs: Long = System.currentTimeMillis()
+    ): SessionData {
+        if (newCookies.isEmpty() && expiresAtMs.isEmpty()) {
+            return this
+        }
         val h = host.normaliseHost()
         val merged = cookies.toMutableMap()
-        merged[h] = (merged[h] ?: emptyMap()) + newCookies
-        return copy(cookies = merged)
+        val jar = (merged[h] ?: emptyMap()).toMutableMap()
+        val meta = cookieExpiresAtMs.toMutableMap()
+        val jarMeta = (meta[h] ?: emptyMap()).toMutableMap()
+        for ((name, value) in newCookies) {
+            val exp = expiresAtMs[name]
+                ?: if (name == "cf_clearance") {
+                    // 1.9.14: attribute-less clearance gets
+                    // a 12 h TTL instead of living forever.
+                    nowMs + CF_CLEARANCE_TTL_MS
+                } else null
+            if (exp != null && exp <= nowMs) {
+                // Expired Set-Cookie deletes, never stores.
+                jar.remove(name); jarMeta.remove(name)
+            } else {
+                jar[name] = value
+                if (exp != null) jarMeta[name] = exp
+                else jarMeta.remove(name)
+            }
+        }
+        // Deletions named only in expiry metadata.
+        for ((name, exp) in expiresAtMs) {
+            if (name !in newCookies && exp <= nowMs) {
+                jar.remove(name); jarMeta.remove(name)
+            }
+        }
+        if (jar.isEmpty()) merged.remove(h) else merged[h] = jar
+        if (jarMeta.isEmpty()) meta.remove(h) else meta[h] = jarMeta
+        return copy(
+            cookies = merged, cookieExpiresAtMs = meta,
+            savedAtMs = nowMs
+        )
+    }
+
+    companion object {
+        const val CF_CLEARANCE_TTL_MS: Long =
+            12L * 60 * 60 * 1000
     }
 }
 
@@ -111,17 +183,78 @@ class SessionStore(private val vault: KeyVault) {
         cookies: Map<String, String>,
         userAgent: String? = null
     ) {
+        // 1.9.14: zero cookies never overwrites the UA and
+        // never creates/updates a record.
+        if (cookies.isEmpty()) return
         val current = load(sessionKey)
-        // 1.9.9: an empty capture with nothing already saved
-        // creates NO record — zero cookies is not a session.
-        // (A zero-cookie clearance is proven by the retried
-        // list itself loading, never by a stored record.)
-        if (cookies.isEmpty() && current == null) return
         save(
             sessionKey,
             (current ?: SessionData()).withCookies(host, cookies)
-                .let { if (userAgent != null) it.copy(userAgent = userAgent) else it }
+                .let {
+                    if (userAgent != null) {
+                        it.copy(userAgent = userAgent)
+                    } else it
+                }
         )
+    }
+
+    /** 1.9.14: atomic multi-host merge — one load, one
+     * save. The old per-host loop could leave a half-merged
+     * session if the process died between hosts. */
+    suspend fun mergeCookiesByHost(
+        sessionKey: String,
+        cookiesByHost: Map<String, Map<String, String>>,
+        userAgent: String? = null
+    ) {
+        val nonEmpty = cookiesByHost.filterValues {
+            it.isNotEmpty()
+        }
+        if (nonEmpty.isEmpty()) return
+        var data = load(sessionKey) ?: SessionData()
+        for ((host, cookies) in nonEmpty) {
+            data = data.withCookies(host, cookies)
+        }
+        if (userAgent != null) {
+            data = data.copy(userAgent = userAgent)
+        }
+        save(sessionKey, data)
+    }
+
+    /** 1.9.14: merge raw Set-Cookie headers with their
+     * Max-Age/Expires/Domain honoured. [mintingUserAgent]
+     * is the UA the plain request rode under — captured
+     * cookies are bound to it. */
+    suspend fun mergeSetCookies(
+        sessionKey: String,
+        host: String,
+        rawHeaders: List<String>,
+        mintingUserAgent: String? = null,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (rawHeaders.isEmpty()) return
+        var data = load(sessionKey) ?: SessionData()
+        var changed = false
+        for (raw in rawHeaders) {
+            val parsed = CookieParsing.parseSetCookieFull(
+                raw, host, nowMs
+            ) ?: continue
+            data = data.withCookies(
+                parsed.domain,
+                mapOf(parsed.name to parsed.value),
+                parsed.expiresAtMs?.let {
+                    mapOf(parsed.name to it)
+                } ?: emptyMap(),
+                nowMs
+            )
+            changed = true
+        }
+        if (!changed) return
+        if (mintingUserAgent != null &&
+            data.hasRealCookies
+        ) {
+            data = data.copy(userAgent = mintingUserAgent)
+        }
+        save(sessionKey, data)
     }
 
     // ── v1.3.4 (session v2, T1): operation-token persistence ──
@@ -322,6 +455,75 @@ object CookieParsing {
             out[pair.first] = pair.second
         }
         return out
+    }
+
+    data class ParsedSetCookie(
+        val name: String,
+        val value: String,
+        val domain: String,
+        val expiresAtMs: Long?
+    )
+
+    /** 1.9.14: full Set-Cookie parse — Max-Age beats
+     * Expires, Domain must be a suffix of the setting
+     * host, __Host- cookies are host-only (no Domain),
+     * attribute-less cf_clearance gets the 12 h TTL. */
+    fun parseSetCookieFull(
+        header: String,
+        settingHost: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): ParsedSetCookie? {
+        val pair = parseSetCookie(header) ?: return null
+        val host = settingHost.normaliseHost()
+        var domain = host
+        var maxAgeSec: Long? = null
+        var expiresMs: Long? = null
+        var sawExpiryAttr = false
+        for (part in header.split(';').drop(1)) {
+            val attr = part.trim()
+            val eq = attr.indexOf('=')
+            val name = (if (eq >= 0) attr.substring(0, eq)
+                else attr).trim().lowercase()
+            val value = if (eq >= 0) {
+                attr.substring(eq + 1).trim()
+            } else ""
+            when (name) {
+                "max-age" -> {
+                    sawExpiryAttr = true
+                    maxAgeSec = value.toLongOrNull()
+                }
+                "expires" -> {
+                    sawExpiryAttr = true
+                    expiresMs = runCatching {
+                        java.time.ZonedDateTime.parse(
+                            value,
+                            java.time.format.DateTimeFormatter
+                                .RFC_1123_DATE_TIME
+                        ).toInstant().toEpochMilli()
+                    }.getOrNull()
+                }
+                "domain" -> {
+                    val d = value.trimStart('.')
+                        .lowercase().normaliseHost()
+                    // __Host- must not carry Domain; a
+                    // foreign Domain is ignored (host-only).
+                    if (!pair.first.startsWith("__Host-") &&
+                        d.isNotBlank() &&
+                        (host == d || host.endsWith(".$d"))
+                    ) {
+                        domain = d
+                    }
+                }
+            }
+        }
+        val expiry = when {
+            maxAgeSec != null -> nowMs + maxAgeSec * 1000
+            expiresMs != null -> expiresMs
+            !sawExpiryAttr && pair.first == "cf_clearance" ->
+                nowMs + SessionData.CF_CLEARANCE_TTL_MS
+            else -> null
+        }
+        return ParsedSetCookie(pair.first, pair.second, domain, expiry)
     }
 
     fun hostOf(url: String): String? =

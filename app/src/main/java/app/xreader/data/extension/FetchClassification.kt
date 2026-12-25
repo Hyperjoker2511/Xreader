@@ -31,7 +31,11 @@ object FetchClassification {
 
     enum class Kind {
         SESSION_CHECK, SIGN_IN, LOCKED,
-        TEMPORARILY_UNAVAILABLE, DNS_FAILURE, GENERIC
+        TEMPORARILY_UNAVAILABLE, DNS_FAILURE, GENERIC,
+        // 1.9.14: typed non-session failures. None of these
+        // is evidence of a human check or a sign-in wall,
+        // and none may borrow that copy or offer.
+        SHAPE_MISS, TOO_LARGE, BAD_JSON
     }
 
     data class Result(
@@ -75,6 +79,12 @@ object FetchClassification {
      * below: an honest non-generic state, never a sign-in or
      * check demand. */
     const val UNSUPPORTED_MARKER = "chapter format not supported yet"
+    const val SHAPE_MISS_MARKER = "page-shape-not-understood"
+    const val ENDPOINT_SHAPE_MARKER = "endpoint-shape-not-understood"
+    const val ENDPOINT_RECORD_SHAPE_MARKER =
+        "endpoint-records-not-understood"
+    const val TOO_LARGE_MARKER = "too large to load"
+    const val BAD_JSON_MARKER = "answer-not-readable-json"
 
     fun classify(config: DeclarativeConfig?, error: AppError): Result =
         classifyDetail(config, error.detail, error)
@@ -118,9 +128,34 @@ object FetchClassification {
         // the two states keep their different sentences.
         if (HTTP_5XX.containsMatchIn(text) || "took too long" in text ||
             "connectexception" in text || "socketexception" in text ||
+            "sslexception" in text || "sslhandshake" in text ||
+            "certificateexception" in text ||
+            "couldn't load that page in time" in text ||
             "couldn't be reached" in text
         ) {
             return Result(Kind.TEMPORARILY_UNAVAILABLE)
+        }
+        // 1.9.14 typed failures first: a shape miss, an
+        // oversized page or unreadable JSON is OUR reading
+        // problem / a size problem, never a wall. TLS and
+        // connect failures join TEMPORARILY_UNAVAILABLE
+        // above via their exception names below.
+        if (SHAPE_MISS_MARKER in text ||
+            ENDPOINT_SHAPE_MARKER in text ||
+            ENDPOINT_RECORD_SHAPE_MARKER in text
+        ) {
+            return Result(Kind.SHAPE_MISS)
+        }
+        if (TOO_LARGE_MARKER in text ||
+            "was too large" in text
+        ) {
+            return Result(Kind.TOO_LARGE)
+        }
+        if (BAD_JSON_MARKER in text ||
+            "rest_invalid_param" in text ||
+            "invalid parameter" in text
+        ) {
+            return Result(Kind.BAD_JSON)
         }
         if (MINT_CHALLENGE_MARKER in text ||
             SiteCheck.isChallengeDetail(detail)

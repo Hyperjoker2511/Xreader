@@ -286,15 +286,19 @@ object RenderSettle {
     /** W5.7: the view is destroyed after this long idle. */
     const val IDLE_DESTROY_MS: Long = 60_000L
 
-    /** W5.3: 30 s on STANDARD/FULL devices, 45 s on MINIMAL ones. */
+    /** 1.9.14: plain-fallback render cap 25 s
+     * (35 s on MINIMAL). */
     fun hardTimeoutMs(tier: PerfTier): Long =
-        if (tier == PerfTier.MINIMAL) 45_000L else 30_000L
+        if (tier == PerfTier.MINIMAL) 35_000L else 25_000L
 
     /** v1.5.8 (D1/F1): the progress-extension CEILING — a render
      * whose page demonstrably progresses may run past
      * [hardTimeoutMs] up to twice it (60 s FULL/STANDARD, 90 s
      * MINIMAL), never further. [RenderProgress] decides. */
-    fun ceilingMs(tier: PerfTier): Long = hardTimeoutMs(tier) * 2
+    /** 1.9.14: progress may extend to the total
+     * catalogue budget, never past it. */
+    fun ceilingMs(tier: PerfTier): Long =
+        if (tier == PerfTier.MINIMAL) 45_000L else 35_000L
 
     /** v1.3.3 (V132-CHECK 21): the WHOLE escalation's budget —
      * one static attempt, one render, its one settled retry,
@@ -311,8 +315,9 @@ object RenderSettle {
      * v1.5.8 (D1): the budget rises in step with the F1
      * ceiling — effective ceiling + 45 s (bridge 30 + slack
      * 15); the FULL/STANDARD default becomes 105 s. */
-    fun fetchBudgetMs(tier: PerfTier): Long =
-        ceilingMs(tier) + 45_000L
+    /** 1.9.14: total catalogue budget 35 s, 45 s on
+     * MINIMAL — the 105–150 s amplifier is gone. */
+    fun fetchBudgetMs(tier: PerfTier): Long = ceilingMs(tier)
 
     fun isSettled(samples: List<RenderSettleSample>): Boolean {
         val last = samples.lastOrNull() ?: return false

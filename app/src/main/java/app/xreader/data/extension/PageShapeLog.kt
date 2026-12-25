@@ -39,7 +39,11 @@ data class PageShape(
      * the device, where the wall legs can actually be
      * proven. No body, no URLs, no values. */
     val bodyBytes: Int? = null,
-    val anchorCount: Int? = null
+    val anchorCount: Int? = null,
+    /** 1.9.14: SiteCheck.isChallengePage on the received
+     * body — structural proof, unlike [markers] which are
+     * cheap substrings a content page can also carry. */
+    val structuralChallenge: Boolean = false
 ) {
     /** 1.9.13: the page-shape classification — one word
      * for what the fetch actually received, so a
@@ -47,7 +51,7 @@ data class PageShape(
      * the problem report instead of a selector guess. */
     fun classification(): String = when {
         errorMarker != null || status == null -> "no-answer"
-        markers.isNotEmpty() -> "challenge"
+        structuralChallenge -> "challenge"
         status >= 400 -> "http-error"
         rows != null && rows > 0 -> "content"
         rows == 0 && (anchorCount ?: 0) > 20 ->

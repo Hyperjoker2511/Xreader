@@ -178,6 +178,14 @@ class WebViewRenderedFetcher(
                         sessionKey
                     )
             }
+            // 1.9.14: a dead/timed-out view dies here,
+            // synchronously on Main, before mutex release.
+            if (outcome == null || outcome.timedOut ||
+                outcome.error != null ||
+                outcome.blockedNavigation
+            ) {
+                destroyWebViewBeforeRelease()
+            }
             when {
                 outcome == null -> AppResult.Err(
                     AppError.ProviderDown(
@@ -601,7 +609,12 @@ class WebViewRenderedFetcher(
             // its subdomains — SessionData.cookieHeaderFor).
             val (url, host) = seedCookieTarget(domain) ?: continue
             for ((name, value) in cookies) {
-                manager.setCookie(url, "$name=$value; Domain=$host; Path=/; Secure")
+                val domainPart = if (name.startsWith("__Host-")) {
+                    ""
+                } else "; Domain=$host"
+                manager.setCookie(
+                    url, "$name=$value$domainPart; Path=/; Secure"
+                )
             }
         }
         manager.flush()
@@ -623,12 +636,27 @@ class WebViewRenderedFetcher(
         val cookies = CookieParsing.parseCookieHeader(header)
         if (cookies.isEmpty()) return
         val cookieHost = CookieParsing.hostOf(finalUrl) ?: return
+        // 1.9.14: bare + www jars (Empire ext-* clearance)
+        // — harvest both spellings atomically.
+        val hosts = listOf(
+            cookieHost,
+            if (cookieHost.startsWith("www.")) {
+                cookieHost.removePrefix("www.")
+            } else if (cookieHost.count { it == '.' } == 1) {
+                "www.$cookieHost"
+            } else cookieHost
+        ).distinct()
+        val byHost = hosts.associateWith { h ->
+            val hHeader = runCatching {
+                CookieManager.getInstance()
+                    .getCookie("https://$h/")
+            }.getOrNull()
+            CookieParsing.parseCookieHeader(hHeader)
+                .ifEmpty { if (h == cookieHost) cookies else emptyMap() }
+        }
         runCatching {
-            sessionStore.mergeCookies(
-                sessionKey,
-                cookieHost,
-                cookies,
-                userAgent
+            sessionStore.mergeCookiesByHost(
+                sessionKey, byHost, userAgent
             )
         }
     }
@@ -1306,11 +1334,41 @@ class WebViewRenderedFetcher(
         destroyRunnable = null
     }
 
+    /** 1.9.14: destroy SYNCHRONOUSLY on Main, before the
+     * mutex is released. The old posted destroy could land
+     * after the next mutex holder created/reused a view
+     * and kill that live view (the destroy race). Callers
+     * inside the mutex are on Main already; memory
+     * callbacks post, but capture the exact view so a
+     * newer view is never the one destroyed. */
     private fun destroyWebViewSoon() {
-        mainHandler.post {
-            cancelScheduledDestroy()
-            webView?.let { runCatching { it.destroy() } }
-            webView = null
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            destroyWebViewNowOnMain()
+        } else {
+            val doomed = webView
+            mainHandler.post {
+                if (webView === doomed) destroyWebViewNowOnMain()
+            }
+        }
+    }
+
+    private fun destroyWebViewNowOnMain() {
+        cancelScheduledDestroy()
+        webView?.let { view ->
+            runCatching { view.stopLoading() }
+            runCatching { view.destroy() }
+        }
+        webView = null
+    }
+
+    /** Suspend form for mutex holders not on Main: the
+     * destroy completes before this returns, hence before
+     * the mutex releases. */
+    private suspend fun destroyWebViewBeforeRelease() {
+        runCatching {
+            withContext(Dispatchers.Main) {
+                destroyWebViewNowOnMain()
+            }
         }
     }
 

@@ -209,9 +209,14 @@ fun LoginScreen(
                 .substringBefore('/').lowercase()
             if (host.isNotBlank()) {
                 cookies.forEach { (name, value) ->
+                    // 1.9.14: __Host- cookies are host-only;
+                    // a Domain attribute invalidates them.
+                    val domainPart = if (
+                        name.startsWith("__Host-")
+                    ) "" else "; Domain=$host"
                     manager.setCookie(
                         "https://$host/",
-                        "$name=$value; Domain=$host; Path=/; Secure"
+                        "$name=$value$domainPart; Path=/; Secure"
                     )
                 }
             }
@@ -266,13 +271,14 @@ fun LoginScreen(
             },
             configuredHosts = configuredHostsNow
         )
+        // 1.9.14: onDone after merge + RenderHealth clear.
         viewModel.saveLoginSession(
             sessionKey = request.sessionKey,
             cookiesByHost = cookiesByHost,
             fallbackHost = fallbackHost,
-            userAgent = webView.settings.userAgentString
+            userAgent = webView.settings.userAgentString,
+            onDone = onDone
         )
-        onDone()
     }
 
     // ── Code 121 (W4, scratch R23): the sanctioned web-view ──
@@ -552,6 +558,20 @@ private fun cookieCandidateUrls(
     for (host in configuredHosts) {
         urls += "https://$host/"
     }
+    // 1.9.14: bare + www counterparts (Empire class) —
+    // clearance earned on one spelling must be captured
+    // under both jars, or the other spelling re-walls.
+    val counterparts = urls.mapNotNull { candidate ->
+        val host = CookieParsing.hostOf(candidate)
+            ?: return@mapNotNull null
+        val other = if (host.startsWith("www.")) {
+            host.removePrefix("www.")
+        } else if (host.count { it == '.' } == 1) {
+            "www.$host"
+        } else null
+        other?.let { "https://$it/" }
+    }
+    urls += counterparts
     return urls.toList()
 }
 

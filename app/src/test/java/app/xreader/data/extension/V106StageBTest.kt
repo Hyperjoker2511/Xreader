@@ -252,9 +252,9 @@ class V106StageBTest {
             )
         )
         // Tier budgets (W5.3).
-        assertEquals(45_000L, RenderSettle.hardTimeoutMs(PerfTier.MINIMAL))
-        assertEquals(30_000L, RenderSettle.hardTimeoutMs(PerfTier.STANDARD))
-        assertEquals(30_000L, RenderSettle.hardTimeoutMs(PerfTier.FULL))
+        assertEquals(35_000L, RenderSettle.hardTimeoutMs(PerfTier.MINIMAL))
+        assertEquals(25_000L, RenderSettle.hardTimeoutMs(PerfTier.STANDARD))
+        assertEquals(25_000L, RenderSettle.hardTimeoutMs(PerfTier.FULL))
     }
 
     // ── RenderSettle v1.0.8.1: content-aware settling ───────

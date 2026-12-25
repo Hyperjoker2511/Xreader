@@ -288,7 +288,7 @@ class Fix198EngineTest {
             assertEquals(
                 listOf(WALL_RENDER_BUDGET_CAP_MS), renderer.budgets
             )
-            assertEquals(20_000L, WALL_RENDER_BUDGET_CAP_MS)
+            assertEquals(25_000L, WALL_RENDER_BUDGET_CAP_MS)
         }
 
     @Test

@@ -325,9 +325,14 @@ class DeclarativeSource(
         spec: ListSpec,
         query: String
     ): SourceBookPage {
+        // 1.9.14 microfix: cache only a NON-EMPTY catalogue
+        // — an empty first answer (wall/transient) used to
+        // poison every later search on this instance.
         val catalogue = localFilterCatalogue ?: synchronized(this) {
             localFilterCatalogue ?: fetchListing(spec, "", 1).books
-                .also { localFilterCatalogue = it }
+                .also {
+                    if (it.isNotEmpty()) localFilterCatalogue = it
+                }
         }
         val needle = query.trim().lowercase()
         if (needle.isEmpty()) {
@@ -421,6 +426,14 @@ class DeclarativeSource(
                 .replace("{page}", page.toString())
             val response = context.http.post(url, body)
             if (response.status !in 200..299) {
+                // 1.9.14: preserve challenge evidence — a
+                // structural wall body is not a bare status.
+                if (SiteCheck.isChallengePage(response.body)) {
+                    throw app.xreader.extensionapi.SourceException(
+                        SiteCheck.challengeDetail() +
+                            " (HTTP ${response.status})"
+                    )
+                }
                 throw app.xreader.extensionapi.SourceException(
                     "the site answered HTTP ${response.status}"
                 )
@@ -457,7 +470,7 @@ class DeclarativeSource(
             !config.needsRendering &&
             config.renderWaitSelector != null &&
             !LinkInference.isJsShell(doc) &&
-            !SiteCheck.hasChallengeMarkers(doc)
+            !SiteCheck.isChallengePage(doc.outerHtml())
         ) {
             val renderedListing = runCatching {
                 val renderedDoc = RenderOnceRoad.runOnce {
@@ -500,7 +513,7 @@ class DeclarativeSource(
         // one-time solve screen. An ungated source, or a gated
         // page with no challenge shape, keeps the honest empty.
         if (listing.books.isEmpty() && config.needsRendering &&
-            SiteCheck.hasChallengeMarkers(doc)
+            SiteCheck.isChallengePage(doc.outerHtml())
         ) {
             throw SourceException(SiteCheck.challengeDetail())
         }
@@ -6386,7 +6399,23 @@ class DeclarativeSource(
     private fun fetchDoc(url: String): Document {
         val response = context.http.get(url)
         if (response.status !in 200..299) {
+            // 1.9.14: fetchDoc used to destroy the evidence —
+            // a 403 wall body became a bare status and the
+            // classifier guessed. Structural challenge proof
+            // rides in the detail; every other status stays
+            // a plain status (never a human-check claim).
+            if (SiteCheck.isChallengePage(response.body)) {
+                throw SourceException(
+                    SiteCheck.challengeDetail() +
+                        " (HTTP ${response.status})"
+                )
+            }
             throw SourceException("the site answered HTTP ${response.status}")
+        }
+        // 1.9.14: a 2xx structural wall is also proof, not
+        // an empty page to guess from.
+        if (SiteCheck.isChallengePage(response.body)) {
+            throw SourceException(SiteCheck.challengeDetail())
         }
         // v1.5.35 (Item 5): the q-data pre-step — a Qwik City
         // payload is rewritten as the plain record envelope
@@ -6559,11 +6588,11 @@ class DeclarativeSource(
         // also counts blank when a lazy/srcset alternative
         // exists — it used to win over the real cover and
         // paint black title cards.
+        // 1.9.14: a placeholder file never wins — lazy
+        // attrs/srcset are tried, else no cover (honest
+        // title card) instead of a blank placeholder image.
         val placeholderFile = resolved != null && isImg &&
-            PLACEHOLDER_IMAGE.containsMatchIn(resolved) &&
-            (LAZY_IMAGE_ATTRS.any {
-                element.attr(it).isNotBlank()
-            } || element.attr("srcset").isNotBlank())
+            PLACEHOLDER_IMAGE.containsMatchIn(resolved)
         val placeholder = resolved != null &&
             (requested == "src" || lazyRead) &&
             isImg &&

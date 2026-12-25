@@ -140,9 +140,15 @@ object SessionNeed {
      */
     fun challengeSeenIn(
         markers: List<String>,
-        lastErrorDetail: String?
+        lastErrorDetail: String?,
+        structuralChallenge: Boolean = false
     ): Boolean =
-        markers.isNotEmpty() || SiteCheck.isChallengeDetail(lastErrorDetail)
+        // 1.9.14: cheap markers alone (a Turnstile script on
+        // a content page, a phrase in prose) no longer prove
+        // a wall. Proof is the structural verdict on the
+        // received page, or a challenge failure detail.
+        structuralChallenge ||
+            SiteCheck.isChallengeDetail(lastErrorDetail)
 
     /** 1.9.9: the Source-details session line, plain words.
      * [hasSession] means REAL cookies are saved (zero-cookie

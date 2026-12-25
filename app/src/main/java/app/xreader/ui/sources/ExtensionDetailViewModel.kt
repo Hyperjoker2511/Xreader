@@ -37,6 +37,8 @@ data class ExtensionDetailUiState(
      * the M3 sign-in row never showed at all. */
     val sessionConfig:
         app.xreader.data.extension.DeclarativeConfig? = null,
+    /** 1.9.14: "Inbuilt vN" vs "Pack · …" origin line. */
+    val originLabel: String? = null,
     /** v1.0.1: the saved rules when this is a link-added source. */
     val linkConfig: app.xreader.data.extension.DeclarativeConfig? = null,
     val cleanerRules: List<CleanerRuleData> = emptyList(),
@@ -282,7 +284,22 @@ class ExtensionDetailViewModel(
             instances = values[10] as List<SourceInstanceInfo>,
             currentInstanceId = values[11] as String?,
             sessionConfig = values[12] as
-                app.xreader.data.extension.DeclarativeConfig?
+                app.xreader.data.extension.DeclarativeConfig?,
+            originLabel = run {
+                val cfg = values[12] as
+                    app.xreader.data.extension
+                        .DeclarativeConfig?
+                app.xreader.data.extension.SourceIsolation
+                    .originLabel(
+                        cfg?.id,
+                        cfg?.id?.let {
+                            runCatching {
+                                container.providerPackManager
+                                    .badgeFor(it)
+                            }.getOrNull()
+                        }
+                    )
+            }
         )
     }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000),
@@ -1745,14 +1762,41 @@ class ExtensionDetailViewModel(
             runCatching { manager.flush() }
             return
         }
-        val unreadable = saved == null && runCatching {
-            container.sessionStore.has(sessionKey)
-        }.getOrDefault(false)
-        if (unreadable) {
-            runCatching {
-                manager.removeSessionCookies(null)
-                manager.flush()
+        // 1.9.14: NEVER jar-wide removeAll/removeSession —
+        // expire only the target origin's own cookie names,
+        // read from the jar for this source's base host
+        // (and its bare/www counterpart).
+        val baseUrl = _sessionConfig.value?.baseUrl
+        val host = baseUrl?.let {
+            app.xreader.data.extension.CookieParsing.hostOf(it)
+        }
+        if (host != null) {
+            val hosts = listOf(
+                host,
+                if (host.startsWith("www.")) {
+                    host.removePrefix("www.")
+                } else "www.$host"
+            ).distinct()
+            for (h in hosts) {
+                val url = "https://$h/"
+                val names = runCatching {
+                    app.xreader.data.extension.CookieParsing
+                        .parseCookieHeader(
+                            manager.getCookie(url)
+                        ).keys
+                }.getOrDefault(emptySet())
+                val synthetic = app.xreader.data.extension
+                    .SessionData(
+                        cookies = mapOf(
+                            h to names.associateWith { "" }
+                        )
+                    )
+                for ((u, header) in
+                    JarSessionClear.expiryCalls(synthetic)) {
+                    runCatching { manager.setCookie(u, header) }
+                }
             }
+            runCatching { manager.flush() }
         }
     }
 
@@ -2035,8 +2079,11 @@ internal object JarSessionClear {
             for (name in jar.keys) {
                 if (name.isBlank()) continue
                 calls += url to "$name=; Path=/; Expires=$EXPIRED"
-                calls += url to
-                    "$name=; Domain=$host; Path=/; Expires=$EXPIRED"
+                // 1.9.14: __Host- is host-only, no Domain form.
+                if (!name.startsWith("__Host-")) {
+                    calls += url to
+                        "$name=; Domain=$host; Path=/; Expires=$EXPIRED"
+                }
             }
         }
         return calls

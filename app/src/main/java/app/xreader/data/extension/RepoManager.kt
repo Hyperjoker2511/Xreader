@@ -1614,7 +1614,7 @@ class RepoManager(
                                 maxOf(
                                     document.baseEpoch,
                                     BundledDefaults
-                                        .BUNDLED_DEFINITIONS_EPOCH
+                                        .BUNDLED_DEFINITIONS_EPOCH + 1
                                 )
                             } else {
                                 document.baseEpoch
@@ -1683,7 +1683,8 @@ class RepoManager(
         // 1.9.8: the precedence gate itself — a pack written
         // against an older inbuilt epoch never moves a
         // definition, whatever road it arrived by.
-        if (baseEpoch <
+        // 1.9.14: strict — equal epoch never overlays.
+        if (baseEpoch <=
             BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
         ) {
             DiagnosticLog.record(

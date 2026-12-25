@@ -2386,50 +2386,28 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
         sessionKey: String,
         cookiesByHost: Map<String, Map<String, String>>,
         fallbackHost: String,
-        userAgent: String?
+        userAgent: String?,
+        onDone: () -> Unit = {}
     ) {
-        // v1.5.8 (C4 / F7 F4): record the SOLVE QUALITY beside
-        // the capture — "Sign-in saved" certifies that a
-        // capture RAN, not that a clearance was earned. One
-        // DiagnosticLog line states whether the jar, at
-        // Done-tap, held a clearance cookie for the source's
-        // host, so a saved session that never earned
-        // clearance is visible as such. No behaviour change.
         recordSolveQuality(sessionKey, cookiesByHost, fallbackHost)
-        viewModelScope.launch {
-            // v1.3.5 (P0): the captured cookies are stored PER
-            // ORIGIN — the jar read for one host lands under that
-            // host's key only, never merged into another origin's
-            // record (SessionData's map is host → cookies).
-            if (cookiesByHost.isEmpty()) {
-                // Nothing captured (a check screen, usually):
-                // the user agent is still recorded against the
-                // page's host, as before.
-                container.sessionStore.mergeCookies(
-                    sessionKey, fallbackHost, emptyMap(), userAgent
-                )
-            } else {
-                for ((host, cookies) in cookiesByHost) {
-                    container.sessionStore.mergeCookies(
-                        sessionKey, host, cookies, userAgent
-                    )
-                }
-            }
-            _sessionSaved.tryEmit(sessionKey)
+        // 1.9.14: atomic save ordering — appScope (survives
+        // the screen leaving), ONE merge, RenderHealth
+        // clear, THEN notify + onDone. The old viewModelScope
+        // per-host loop could die half-merged, and onDone
+        // fired before the save even ran.
+        container.appScope.launch {
             val capturedAny = cookiesByHost.values
                 .any { it.isNotEmpty() }
-            // v1.3.3 (scope S4): the waiting surfaces (the
-            // catalogue, book page or reader that sent the
-            // user here) retry their blocked action off the
-            // container's bus.
-            // 1.9.12: new session, clean render slate.
+            if (capturedAny) {
+                container.sessionStore.mergeCookiesByHost(
+                    sessionKey, cookiesByHost, userAgent
+                )
+            }
+            // Zero cookies: no record, no UA overwrite.
             app.xreader.data.extension.RenderHealth
                 .clear(sessionKey)
+            _sessionSaved.tryEmit(sessionKey)
             container.notifySessionSaved(sessionKey)
-            // 1.9.9: honest words — a zero-cookie capture is
-            // not a saved sign-in. The waiting list still
-            // retries (that retry is the proof either way);
-            // if it fails, the unlock door is offered again.
             say(
                 if (capturedAny) {
                     "Session saved — trying this source again"
@@ -2438,6 +2416,9 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                         "trying this source again anyway"
                 }
             )
+            kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.Main
+            ) { onDone() }
         }
     }
 

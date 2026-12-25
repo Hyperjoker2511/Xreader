@@ -204,12 +204,12 @@ class V158DeclaredRenderBudgetTest {
     @Test
     fun fetchBudgetRisesInStepWithTheCeiling() {
         // Ceiling 60 s (FULL/STANDARD) + 45 s transport room.
-        assertEquals(105_000L, RenderSettle.fetchBudgetMs(PerfTier.FULL))
-        assertEquals(105_000L, RenderSettle.fetchBudgetMs(PerfTier.STANDARD))
+        assertEquals(35_000L, RenderSettle.fetchBudgetMs(PerfTier.FULL))
+        assertEquals(35_000L, RenderSettle.fetchBudgetMs(PerfTier.STANDARD))
         // Ceiling 90 s (MINIMAL) + 45 s.
-        assertEquals(135_000L, RenderSettle.fetchBudgetMs(PerfTier.MINIMAL))
-        assertEquals(60_000L, RenderSettle.ceilingMs(PerfTier.FULL))
-        assertEquals(90_000L, RenderSettle.ceilingMs(PerfTier.MINIMAL))
+        assertEquals(45_000L, RenderSettle.fetchBudgetMs(PerfTier.MINIMAL))
+        assertEquals(35_000L, RenderSettle.ceilingMs(PerfTier.FULL))
+        assertEquals(45_000L, RenderSettle.ceilingMs(PerfTier.MINIMAL))
     }
 }
 

@@ -39,6 +39,19 @@ private val BLOCK_STATUSES = setOf(401, 403, 429, 503)
  * error's detail ("HTTP 403 for …"). */
 private val BLOCK_STATUS = Regex("HTTP (401|403|429|503)\\b")
 
+/** 1.9.14: a JSON answer is data, not a page — it never
+ * goes through Jsoup shell judging or render escalation. */
+internal fun isJsonBody(body: String): Boolean {
+    val trimmed = body.removePrefix("\uFEFF").trimStart()
+    return trimmed.startsWith("{") || trimmed.startsWith("[")
+}
+
+internal fun looksLikeJsonUrl(url: String): Boolean {
+    val lower = url.lowercase().substringBefore('?')
+    return lower.endsWith(".json") || "/api/" in lower ||
+        "/wp-json/" in lower
+}
+
 /**
  * v1.2.1 (Defect 4): the fetch layer's ROAD MEMORY — the set of
  * hosts that have actually SERVED a JavaScript shell to this
@@ -228,7 +241,11 @@ class EscalatingPageFetcher(
             return getContentCapped(url, headers)
         }
         val mode = RenderPolicy.mode(inputs(suppressed))
-        if (forceRender && mode != RenderMode.STATIC_ONLY) {
+        // 1.9.14: JSON endpoints never render first.
+        val jsonUrl = looksLikeJsonUrl(url)
+        if (forceRender && !jsonUrl &&
+            mode != RenderMode.STATIC_ONLY
+        ) {
             return render(url)
         }
         // 1.9.8: the zero-row rescue — the caller already
@@ -236,10 +253,12 @@ class EscalatingPageFetcher(
         // asks for ONE rendered fetch of the same URL. The
         // policy leashes still bind (master off / background
         // / suppressed read as STATIC_ONLY above).
-        if (forceRenderOnce && mode != RenderMode.STATIC_ONLY) {
+        if (forceRenderOnce && !jsonUrl &&
+            mode != RenderMode.STATIC_ONLY
+        ) {
             return render(url)
         }
-        if (RenderPolicy.rendersFirst(mode)) {
+        if (!jsonUrl && RenderPolicy.rendersFirst(mode)) {
             return render(url)
         }
         // v1.2.1 (Defect 4): the road memory. Under the
@@ -261,7 +280,7 @@ class EscalatingPageFetcher(
         // drive rendered in one unforced pass. (Probes still
         // RECORD proven hosts below, so the sources they
         // install open at full speed.)
-        if (mode == RenderMode.RENDER_ON_SHELL &&
+        if (!jsonUrl && mode == RenderMode.RENDER_ON_SHELL &&
             purpose == RenderPurpose.SOURCE &&
             shellHosts.isProvenShell(url)
         ) {
@@ -350,6 +369,10 @@ class EscalatingPageFetcher(
         // static client hands error statuses through as
         // responses) escalates the same way — the browser
         // view's session is the one road through a check.
+        // 1.9.14: JSON bypass — no Jsoup, no shell judge,
+        // no render escalation (structural wall excepted,
+        // which JSON by shape cannot be).
+        if (isJsonBody(response.body)) return staticResult
         val blocked = response.status in BLOCK_STATUSES ||
             SiteCheck.isChallengePage(response.body)
         if (blocked && mode != RenderMode.STATIC_ONLY) {
@@ -460,6 +483,7 @@ class EscalatingPageFetcher(
                 )
             )
         }
+        if (isJsonBody(response.body)) return staticResult
         val blocked = response.status in BLOCK_STATUSES ||
             SiteCheck.isChallengePage(response.body)
         if (blocked) {
@@ -766,7 +790,7 @@ internal fun renderCarriesHintCheck(
  * source's whole escalation (and its declared render
  * budget) ends near 20 s, so a walled catalogue fails
  * plainly with Retry/Unlock instead of spinning minutes. */
-const val WALL_RENDER_BUDGET_CAP_MS: Long = 20_000L
+const val WALL_RENDER_BUDGET_CAP_MS: Long = 25_000L
 
 /**
  * 1.9.8: a coroutine-context marker meaning "render this

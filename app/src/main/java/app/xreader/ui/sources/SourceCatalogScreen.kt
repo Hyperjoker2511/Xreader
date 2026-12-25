@@ -310,7 +310,8 @@ fun SourceCatalogScreen(
                 val honestWords = CatalogueCopy.failureMessage(
                     classification
                 )
-                val need = state.sessionNeed
+                val provenNeed = state.sessionNeed
+                val need = provenNeed ?: state.offerUnlock
                 // 1.9.9: the VM already gated the offer
                 // (never 429/DNS/switched-off); a proven
                 // session classification leads, everything
@@ -318,7 +319,7 @@ fun SourceCatalogScreen(
                 // beside it.
                 val sessionOffered = need != null
                 val primaryIsSession = !state.sourceOff &&
-                    need != null && (
+                    provenNeed != null && (
                         classification?.kind ==
                             app.xreader.data.extension
                                 .FetchClassification.Kind
@@ -330,28 +331,10 @@ fun SourceCatalogScreen(
                 Column(Modifier.weight(1f)) {
                     KitEmptyState(
                         icon = Icons.Filled.CloudOff,
-                        message = when {
-                            state.sourceOff ->
-                                "This source is switched off, so it " +
-                                    "can't load its books."
-                            honestWords != null -> honestWords
-                            need ==
-                                app.xreader.data.extension
-                                    .SessionNeed.Kind.SITE_CHECK ->
-                                "This site is showing a human check. " +
-                                    "Solve it once and Xreader keeps " +
-                                    "the session — after that, reading " +
-                                    "works as normal."
-                            need ==
-                                app.xreader.data.extension
-                                    .SessionNeed.Kind.SIGN_IN ->
-                                "This site needs you to sign in before " +
-                                    "it will share its books. Sign in " +
-                                    "once on its own page; Xreader keeps " +
-                                    "only the session, never your password."
-                            else ->
-                                "This source didn't answer. $errorMessage"
-                        },
+                        message = CatalogueCopy.failureHeadline(
+                            classification, provenNeed,
+                            errorMessage, state.sourceOff
+                        ),
                         actionText = when {
                             state.sourceOff -> "Turn back on and try again"
                             primaryIsSession ->
@@ -408,7 +391,7 @@ fun SourceCatalogScreen(
                 }
             }
             !state.loading && state.books.isEmpty() -> {
-                val emptyNeed = state.sessionNeed
+                val emptyNeed = state.sessionNeed ?: state.offerUnlock
                 Column(Modifier.weight(1f)) {
                 KitEmptyState(
                     icon = Icons.Filled.AutoStories,
@@ -772,10 +755,11 @@ private fun M3SourceCatalogue(
                     val honestWords = CatalogueCopy.failureMessage(
                         classification
                     )
-                    val need = state.sessionNeed
+                    val provenNeed = state.sessionNeed
+                val need = provenNeed ?: state.offerUnlock
                     val sessionOffered = need != null
                     val primaryIsSession = !state.sourceOff &&
-                        need != null && (
+                        provenNeed != null && (
                             classification?.kind ==
                                 app.xreader.data.extension
                                     .FetchClassification.Kind
@@ -793,30 +777,10 @@ private fun M3SourceCatalogue(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            when {
-                                state.sourceOff ->
-                                    "This source is switched off, so " +
-                                        "it can't load its books."
-                                honestWords != null -> honestWords
-                                need == app.xreader.data.extension
-                                    .SessionNeed.Kind.SITE_CHECK ->
-                                    "This site is showing a human " +
-                                        "check. Solve it once and " +
-                                        "Xreader keeps the session — " +
-                                        "after that, reading works " +
-                                        "as normal."
-                                need == app.xreader.data.extension
-                                    .SessionNeed.Kind.SIGN_IN ->
-                                    "This site needs you to sign in " +
-                                        "before it will share its " +
-                                        "books. Sign in once on its " +
-                                        "own page; Xreader keeps only " +
-                                        "the session, never your " +
-                                        "password."
-                                else ->
-                                    "This source didn't answer. " +
-                                        errorMessage
-                            },
+                            CatalogueCopy.failureHeadline(
+                                classification, provenNeed,
+                                errorMessage, state.sourceOff
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -879,7 +843,7 @@ private fun M3SourceCatalogue(
                     }
                 }
                 !state.loading && state.books.isEmpty() -> {
-                    val emptyNeed = state.sessionNeed
+                    val emptyNeed = state.sessionNeed ?: state.offerUnlock
                     Column(
                         Modifier
                             .fillMaxWidth()

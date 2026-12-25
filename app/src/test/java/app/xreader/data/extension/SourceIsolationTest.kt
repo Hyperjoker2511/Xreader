@@ -142,9 +142,16 @@ class SourceIsolationTest {
         // at least the source's own version (1.9.13:
         // BrightNovel v15, so an epoch-14 legacy pack no
         // longer overlays it — the promotion retires it).
-        assertTrue(
+        // 1.9.14 strict: equal legacy epoch does NOT
+        // overlay (double-churn); strictly greater does.
+        assertFalse(
             SourceIsolation.packOverrideApplies(
                 "brightnovel", 0, inbuilt
+            )
+        )
+        assertTrue(
+            SourceIsolation.packOverrideApplies(
+                "brightnovel", 0, inbuilt + 1
             )
         )
         assertFalse(

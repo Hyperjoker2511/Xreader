@@ -1024,7 +1024,7 @@ class ProviderPackManager(
                         maxOf(
                             pack.baseEpoch,
                             BundledDefaults
-                                .BUNDLED_DEFINITIONS_EPOCH
+                                .BUNDLED_DEFINITIONS_EPOCH + 1
                         )
                     } else {
                         pack.baseEpoch

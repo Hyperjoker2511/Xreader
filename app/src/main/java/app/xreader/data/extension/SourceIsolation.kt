@@ -138,13 +138,34 @@ object SourceIsolation {
         if (packDefinitionVersion > 0) {
             return packDefinitionVersion > inbuilt
         }
-        // Legacy: the pack must be at least as new as the
-        // shipped epoch AND this source's own version —
-        // a legacy pack written before a source was
-        // promoted inbuilt must not overlay the promotion.
-        return packBaseEpoch >= maxOf(
+        // 1.9.14: legacy is STRICTLY greater. Equal epoch
+        // was the Pack-v3 double-churn: every launch the
+        // equal pack re-overlaid the identical inbuilt
+        // definition and rewrote rows. Equal = inbuilt.
+        return packBaseEpoch > maxOf(
             BundledDefaults.BUNDLED_DEFINITIONS_EPOCH, inbuilt
         )
+    }
+
+    /** 1.9.14 origin surface: plain words for Source
+     * details — "Inbuilt v15", "Pack · Updated by pack",
+     * or null for a source with no inbuilt/pack origin. */
+    fun originLabel(
+        configId: String?,
+        packBadge: String?
+    ): String? {
+        val id = configId?.removePrefix("bundled-")
+        val inbuilt = id?.let { versions[it] }
+        return when {
+            packBadge != null &&
+                "outdated" in packBadge.lowercase() ->
+                if (inbuilt != null) {
+                    "Inbuilt v$inbuilt · pack outdated"
+                } else packBadge
+            packBadge != null -> "Pack · $packBadge"
+            inbuilt != null -> "Inbuilt v$inbuilt"
+            else -> null
+        }
     }
 
     /** The canonical fingerprint of one source definition

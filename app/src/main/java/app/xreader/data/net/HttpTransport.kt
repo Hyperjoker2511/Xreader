@@ -51,6 +51,11 @@ interface HttpTransport {
     class Response(
         val code: Int,
         val headers: Map<String, String>,
+        /** 1.9.14: every header value in wire order —
+         * [headers] collapses repeats, which silently
+         * dropped all but one Set-Cookie. */
+        val headerValues: List<Pair<String, String>> =
+            emptyList(),
         /** Streaming body — the caller owns and must close it. */
         val body: InputStream?,
         /** True when the server honoured a Range request (206). */
@@ -91,6 +96,17 @@ interface HttpTransport {
             }
             return when (e) {
                 is UnknownHostException -> AppError.NoNetwork
+                // 1.9.14: TLS/connect failures are retryable
+                // provider-down, never Unknown.
+                is javax.net.ssl.SSLException,
+                is java.net.ConnectException,
+                is java.net.SocketException,
+                is java.security.cert.CertificateException ->
+                    AppError.ProviderDown(
+                        "server", retryable = true,
+                        detail = "the connection to the site " +
+                            "failed (${e.javaClass.simpleName})"
+                    )
                 is SocketTimeoutException ->
                     AppError.ProviderDown("server", detail = TIMEOUT_DETAIL)
                 // v1.3.1 (item 44): the total-call timeout (and a
@@ -184,10 +200,11 @@ class OkHttpTransport(
                     // v1.5.2 fix (FIX-3): the search-scoped client is
                     // the base for search calls (15 s total), so the
                     // printed §4 configuration is the one that runs.
-                    val base = if (request.callTimeoutSeconds ==
-                        SEARCH_CALL_TIMEOUT_SECONDS
-                    ) searchClient(dns) else client
-                    base.newBuilder()
+                    // 1.9.14: search derives from the SHARED
+                    // client (same pool, dispatcher, DNS and
+                    // interceptors) — a fresh search client
+                    // lost all of that per call.
+                    client.newBuilder()
                         .callTimeout(request.callTimeoutSeconds, TimeUnit.SECONDS)
                         .build().newCall(call.request())
                 } else {
@@ -213,6 +230,8 @@ class OkHttpTransport(
                     HttpTransport.Response(
                         code = response.code,
                         headers = response.headers.toMap(),
+                        headerValues = response.headers
+                            .map { it.first to it.second },
                         body = response.body?.byteStream(),
                         isPartialContent = response.code == 206
                     )
@@ -244,16 +263,17 @@ class OkHttpTransport(
          * fits inside the 20 s per-source search leg budget. */
         const val SEARCH_CALL_TIMEOUT_SECONDS = 15L
 
+        /** 1.9.14 source-road budgets: 25 s read, 60 s
+         * whole call. Downloads keep the long call budget
+         * above (Range resume); sources do not. */
+        const val SOURCE_READ_TIMEOUT_SECONDS = 25L
+        const val SOURCE_CALL_TIMEOUT_SECONDS = 60L
+
         /** v1.5.2 (§4): search-scoped client (15 s call timeout). */
         fun searchClient(
             dns: okhttp3.Dns = okhttp3.Dns.SYSTEM
-        ): OkHttpClient = OkHttpClient.Builder()
-            .dns(dns)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
+        ): OkHttpClient = extensionClient(dns).newBuilder()
             .callTimeout(SEARCH_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
             .build()
 
         fun defaultClient(
@@ -276,8 +296,12 @@ class OkHttpTransport(
         ): OkHttpClient = OkHttpClient.Builder()
             .dns(dns)
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(
+                SOURCE_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS
+            )
+            .callTimeout(
+                SOURCE_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS
+            )
             .followRedirects(false)
             .followSslRedirects(false)
             // v1.5.0 (steer B3): burst-shaping for

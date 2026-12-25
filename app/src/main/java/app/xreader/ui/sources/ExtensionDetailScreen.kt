@@ -558,6 +558,20 @@ fun ExtensionDetailScreen(
                 if (state.sessionConfig != null ||
                     state.sessionSaved
                 ) {
+                    state.originLabel?.let { origin ->
+                        item(key = "m3ext-origin") {
+                            Text(
+                                origin,
+                                style = MaterialTheme.typography
+                                    .bodyMedium,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    horizontal = 16.dp
+                                )
+                            )
+                        }
+                    }
                     item(key = "m3ext-signin-head") {
                         M3GroupHeader(
                             "Sign in / Unlock",
@@ -1962,6 +1976,15 @@ fun ExtensionDetailScreen(
                         verticalArrangement =
                             Arrangement.spacedBy(6.dp)
                     ) {
+                        state.originLabel?.let { origin ->
+                            Text(
+                                origin,
+                                style = MaterialTheme.typography
+                                    .bodyMedium,
+                                color = MaterialTheme.colorScheme
+                                    .onSurfaceVariant
+                            )
+                        }
                         SectionHeader(title = "Sign in / Unlock")
                         Text(
                             app.xreader.data.extension.SessionNeed
