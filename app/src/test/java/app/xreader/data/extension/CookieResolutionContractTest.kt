@@ -139,13 +139,19 @@ class CookieResolutionContractTest {
         val page = "https://www.site.com/read/1"
         val grouped = loginCookiesByOrigin(page, page, browserJar)
         // 1.9.14: bare+www counterpart capture files both
-        // spellings; the sibling api host still resolves
-        // nothing.
+        // spellings, so the bare (parent) jar now resolves
+        // for the sibling api host too — the gap this test
+        // pinned is closed by the counterpart capture.
         assertEquals(
             setOf("www.site.com", "site.com"), grouped.keys
         )
         val record = SessionData(cookies = grouped)
-        assertNull(record.cookieHeaderFor("api.site.com"))
+        assertEquals(
+            "D",
+            headerPairs(
+                record.cookieHeaderFor("api.site.com")
+            )["shared"]
+        )
     }
 
     @Test
