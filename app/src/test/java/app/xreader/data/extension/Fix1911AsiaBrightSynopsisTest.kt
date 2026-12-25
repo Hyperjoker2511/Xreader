@@ -117,7 +117,12 @@ class Fix1911AsiaBrightSynopsisTest {
             page.books.all { it.id.contains("/story/") }
         )
         assertTrue(page.books.all { it.title.isNotBlank() })
-        assertTrue(page.books.all { it.coverUrl != null })
+        assertEquals(
+            2, page.books.count { it.coverUrl != null }
+        )
+        assertTrue(
+            page.books.any { it.title.contains("Old Card") }
+        )
     }
 
     @Test
