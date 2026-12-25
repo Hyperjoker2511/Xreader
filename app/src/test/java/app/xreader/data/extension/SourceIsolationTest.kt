@@ -84,13 +84,11 @@ class SourceIsolationTest {
             val changed = (snapshot.keys + actual.keys)
                 .filter { snapshot[it] != actual[it] }
                 .sorted()
+            // Short on purpose: the CI annotation cap is
+            // 900 chars and must carry the changed hashes
+            // (the approved-list update road).
             fail(
-                "source definitions changed: $changed\n" +
-                    "If this change is the approved fix for " +
-                    "exactly those sources, update their " +
-                    "snapshot lines and bump only their " +
-                    "definition versions in SourceIsolation. " +
-                    "Changed fingerprints:\n" +
+                "changed $changed\n" +
                     changed.joinToString("\n") {
                         "$it ${actual[it]}"
                     }
