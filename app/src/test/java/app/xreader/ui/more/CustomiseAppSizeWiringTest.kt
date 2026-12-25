@@ -161,7 +161,19 @@ class CustomiseAppSizeWiringTest {
                 container.appearancePrefs.state.first { it.appSize == expected }
             }
         }
-        assertNotNull("app size never became $expected", reached)
+        if (reached == null) {
+            // Name what the click actually did: app size
+            // still at its old value with cover size moved
+            // means the wrong "Small" chip was tapped.
+            val now = runBlocking {
+                container.appearancePrefs.state.first().appSize to
+                    container.libraryPrefs.state.first().coverSize
+            }
+            throw AssertionError(
+                "app size never became $expected " +
+                    "(appSize=${now.first}, coverSize=${now.second})"
+            )
+        }
     }
 
     private fun installFakeAndroidKeyStore() {

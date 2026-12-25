@@ -127,12 +127,17 @@ internal object V159ComposeHarness {
      * the button's icon description; only one of them climbs
      * to a click). Returns false when none does. */
     fun clickByLabel(handle: Handle, label: String): Boolean {
+        // A finger can only tap what is displayed: when a
+        // label exists twice in the tree (a page kept
+        // composed under the open one — "Small" is both the
+        // App size chip and the cover-size chip), the
+        // displayed match wins over tree order.
         val matches = handle.nodes().filter { node ->
             node.config.getOrNull(SemanticsProperties.Text)
                 ?.any { it.text == label } == true ||
                 node.config.getOrNull(SemanticsProperties.ContentDescription)
                     ?.any { it == label } == true
-        }
+        }.sortedByDescending { isDisplayed(handle, it) }
         for (match in matches) {
             var node: SemanticsNode? = match
             while (node != null) {
