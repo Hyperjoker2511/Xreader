@@ -22,6 +22,8 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -132,10 +134,38 @@ class SelectionDragSession(
  * maths converts through the text origin. */
 class BlockLayoutEntry {
     var layout: TextLayoutResult? = null
-    var nodeOffset: Offset = Offset.Zero
-    var textOrigin: Offset = Offset.Zero
-    var size: IntSize = IntSize.Zero
-    var positioned: Boolean = false
+    var coordinates: LayoutCoordinates? = null
+    var topInsetPx: Float = 0f
+    private var manualNodeOffset: Offset = Offset.Zero
+    private var manualSize: IntSize = IntSize.Zero
+    private var manualPositioned: Boolean = false
+
+    val nodeOffset: Offset
+        get() = coordinates?.takeIf { it.isAttached }?.positionInWindow()
+            ?: manualNodeOffset
+
+    val textOrigin: Offset
+        get() = nodeOffset + Offset(0f, topInsetPx)
+
+    val size: IntSize
+        get() = coordinates?.takeIf { it.isAttached }?.size ?: manualSize
+
+    val positioned: Boolean
+        get() = (coordinates?.isAttached == true) || manualPositioned
+
+    fun setManualPosition(nodeOffset: Offset, size: IntSize, topInsetPx: Float) {
+        coordinates = null
+        manualNodeOffset = nodeOffset
+        manualSize = size
+        this.topInsetPx = topInsetPx
+        manualPositioned = true
+    }
+
+    fun setCoordinates(coordinates: LayoutCoordinates, topInsetPx: Float) {
+        this.coordinates = coordinates
+        this.topInsetPx = topInsetPx
+        manualPositioned = false
+    }
 }
 
 /** §4.1: the registry of composed prose blocks, keyed by
@@ -149,17 +179,23 @@ class BlockLayoutRegistry {
         entries.getOrPut(key) { BlockLayoutEntry() }.layout = layout
     }
 
+    fun putCoordinates(
+        key: Pair<Int, Int>,
+        coordinates: LayoutCoordinates,
+        topInsetPx: Float
+    ) {
+        entries.getOrPut(key) { BlockLayoutEntry() }
+            .setCoordinates(coordinates, topInsetPx)
+    }
+
     fun putPosition(
         key: Pair<Int, Int>,
         nodeOffset: Offset,
         size: IntSize,
         topInsetPx: Float
     ) {
-        val entry = entries.getOrPut(key) { BlockLayoutEntry() }
-        entry.nodeOffset = nodeOffset
-        entry.size = size
-        entry.textOrigin = nodeOffset + Offset(0f, topInsetPx)
-        entry.positioned = true
+        entries.getOrPut(key) { BlockLayoutEntry() }
+            .setManualPosition(nodeOffset, size, topInsetPx)
     }
 
     fun remove(key: Pair<Int, Int>) {
@@ -280,10 +316,12 @@ class ReaderSelectionController(
             val chapterText = chapterTextOf(key.first) ?: continue
             val range = chapterText.rangeOf(key.second) ?: continue
             if (range.end <= range.start) continue
-            val top = entry.nodeOffset.y
-            val bottom = top + entry.size.height
-            val left = entry.nodeOffset.x
-            val right = left + entry.size.width
+            val nodeOffset = entry.nodeOffset
+            val size = entry.size
+            val top = nodeOffset.y
+            val bottom = top + size.height
+            val left = nodeOffset.x
+            val right = left + size.width
             if (windowPoint.x in left..right &&
                 windowPoint.y in top..bottom
             ) {
@@ -1070,10 +1108,11 @@ fun ReaderSelectionOverlay(
                                 )
                         }
                 }
+                val textOrigin = entry.textOrigin
                 withTransform({
                     translate(
-                        entry.textOrigin.x - origin.x,
-                        entry.textOrigin.y - origin.y
+                        textOrigin.x - origin.x,
+                        textOrigin.y - origin.y
                     )
                 }) {
                     drawPath(path, tint)

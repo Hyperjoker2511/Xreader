@@ -154,6 +154,7 @@ object HtmlToContent {
      * converter: XML syntax, XHTML escaping, no pretty-printing. */
     fun xmlSerialise(doc: Document): String {
         val copy = doc.clone()
+        ensureNamespaceDeclarations(copy)
         copy.outputSettings(
             Document.OutputSettings()
                 .syntax(Document.OutputSettings.Syntax.xml)
@@ -163,6 +164,57 @@ object HtmlToContent {
         copy.charset(Charsets.UTF_8)
         return copy.html()
     }
+
+    /**
+     * Web HTML fragments commonly carry prefixed attributes such as
+     * `epub:type` (e.g. Lnori volumes) or `xlink:href` without an
+     * accompanying `xmlns:<prefix>` declaration. Jsoup keeps them
+     * verbatim in XML output, which makes the namespace-aware
+     * [XhtmlConverter] throw `undefined prefix` and fall back to
+     * [plainTextFallback] — dropping every illustration and heading.
+     * Declare any missing prefixes on the root element so the
+     * structured converter succeeds universally.
+     */
+    private fun ensureNamespaceDeclarations(doc: Document) {
+        val root = doc.children().firstOrNull() ?: return
+        val rootDeclared = mutableSetOf("xml", "xmlns")
+        for (attr in root.attributes()) {
+            if (attr.key.startsWith("xmlns:", ignoreCase = true)) {
+                rootDeclared += attr.key.substring(6).lowercase()
+            }
+        }
+        val needed = linkedSetOf<String>()
+        for (el in doc.allElements) {
+            val tag = el.tagName()
+            val tagColon = tag.indexOf(':')
+            if (tagColon > 0) {
+                val prefix = tag.substring(0, tagColon)
+                if (XML_PREFIX_PATTERN.matches(prefix)) needed += prefix
+            }
+            for (attr in el.attributes()) {
+                val key = attr.key
+                if (key.startsWith("xmlns:", ignoreCase = true)) continue
+                val colon = key.indexOf(':')
+                if (colon > 0) {
+                    val prefix = key.substring(0, colon)
+                    if (XML_PREFIX_PATTERN.matches(prefix)) needed += prefix
+                }
+            }
+        }
+        for (prefix in needed) {
+            val lower = prefix.lowercase()
+            if (lower in rootDeclared) continue
+            val uri = when (lower) {
+                "epub" -> "http://www.idpf.org/2007/ops"
+                "xlink" -> "http://www.w3.org/1999/xlink"
+                else -> "urn:xreader:$lower"
+            }
+            root.attr("xmlns:$prefix", uri)
+            rootDeclared += lower
+        }
+    }
+
+    private val XML_PREFIX_PATTERN = Regex("[A-Za-z_][A-Za-z0-9._-]*")
 
     fun plainTextFallback(text: String): ChapterContent {
         var paragraphs = text.split(Regex("\\n\\s*\\n"))

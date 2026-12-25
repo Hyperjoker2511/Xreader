@@ -1264,8 +1264,12 @@ fun blockTextStyle(
             // v1.0.1 reading comfort: automatic hyphenation where
             // the platform supports it + paragraph line breaking,
             // so justified/left text stops stranding single words.
-            hyphens = Hyphens.Auto,
-            lineBreak = LineBreak.Paragraph,
+            hyphens = if (config.alignment == ReaderAlignment.JUSTIFY) {
+                Hyphens.Auto
+            } else {
+                Hyphens.None
+            },
+            lineBreak = LineBreak.Simple,
             textAlign = if (config.alignment == ReaderAlignment.JUSTIFY) {
                 TextAlign.Justify
             } else {

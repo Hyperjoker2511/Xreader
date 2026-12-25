@@ -345,9 +345,9 @@ class XhtmlConverter(
                                 // v1.5.5 (§5): a <picture>'s
                                 // <source srcset> is the plate's
                                 // only reference in some books.
-                                // Skip formats Android cannot decode
-                                // (e.g. JXL in Lnori <picture> tags)
-                                // so the fallback <img> loads cleanly.
+                                // Skip formats that may fail to decode or
+                                // shadow the fallback <img> in <picture>
+                                // tags (e.g. JXL/AVIF in Lnori volumes).
                                 val type = parser.getAttributeValue(null, "type")
                                     ?.lowercase().orEmpty()
                                 val bestSrc = bestSrcsetEntry(
@@ -355,7 +355,10 @@ class XhtmlConverter(
                                 )
                                 val srcAttr = parser.getAttributeValue(null, "src")
                                 val candidateUrl = (srcAttr ?: bestSrc)?.lowercase().orEmpty()
-                                if (type == "image/jxl" || candidateUrl.substringBefore('?').endsWith(".jxl")) {
+                                val pathOnly = candidateUrl.substringBefore('?')
+                                if (type == "image/jxl" || type == "image/avif" ||
+                                    pathOnly.endsWith(".jxl") || pathOnly.endsWith(".avif")
+                                ) {
                                     // Let the sibling <img> fallback handle it.
                                 } else {
                                     emitImage(listOf(srcAttr, bestSrc), "")

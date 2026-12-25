@@ -430,8 +430,10 @@ class WebViewRenderedFetcher(
             view.loadUrl(url)
             val samples = mutableListOf<RenderSettleSample>()
             var expanderClicked = false
+            var loopTicks = 0
             while (true) {
                 delayOnMain(RenderSettle.POLL_INTERVAL_MS)
+                loopTicks++
                 if (blocked || loadError != null) break
                 if (finishedAt != 0L) {
                     val sample = samplePage(
@@ -471,17 +473,16 @@ class WebViewRenderedFetcher(
                             expanderClicked = true
                         } else if (RenderSettle.isSettled(samples)) {
                             break
-                        } else if (
-                            sample.readyState == "complete" &&
-                            sample.elapsedMs >= 5_000L &&
-                            samples.size % 4 == 0 &&
-                            isVisibleChallengeOnMain(view)
-                        ) {
-                            // Fail fast on interactive challenge walls so other
-                            // sources aren't queued behind a 25–35 s mutex stall.
-                            break
                         }
                     }
+                }
+                // Fail fast on interactive challenge walls even if
+                // onPageFinished never settles (redirect/interstitial loops).
+                if (SystemClock.uptimeMillis() - startedMs >= 6_000L &&
+                    loopTicks % 5 == 0 &&
+                    isVisibleChallengeOnMain(view)
+                ) {
+                    break
                 }
                 // v1.5.8 (D1/F1): the pure progress→deadline
                 // decision, consulted EVERY iteration and

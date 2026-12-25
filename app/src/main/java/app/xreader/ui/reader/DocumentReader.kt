@@ -1757,6 +1757,10 @@ fun DocumentReader(
             onSelectionOpenChanged = onSelectionOpenChanged,
             motionEnabled = motionEnabled
         ) {
+            val highlightsByChapter = remember(highlights) {
+                if (highlights.isEmpty()) emptyMap()
+                else highlights.groupBy { it.chapterId }
+            }
             LazyColumn(
                 state = listState,
                 // Code 117 (§5.3): the drag scroll lock — the
@@ -1845,28 +1849,23 @@ fun DocumentReader(
                     if (stateOf(segment) == SegmentState.RESIDENT &&
                         text != null
                     ) {
+                        val chapterHighlights = highlightsByChapter[chapter.id] ?: emptyList()
+                        val blocks = text.content.blocks
                         items(
-                            count = text.content.blocks.size,
+                            count = blocks.size,
                             key = { blockIndex -> "b-${chapter.id}-$blockIndex" },
-                            // 1.9.2: one paragraph type —
-                            // clean reuse, no whole-chapter
-                            // recompose on fast scroll.
-                            contentType = { "paragraph" }
-                        ) { blockIndex ->
-                            // The per-chapter highlight filter
-                            // is remembered — a fresh list
-                            // identity per recomposition would
-                            // defeat DocumentBlock's own
-                            // per-block memoisation.
-                            val chapterHighlights = remember(
-                                highlights, chapter.id
-                            ) {
-                                highlights.filter {
-                                    it.chapterId == chapter.id
+                            contentType = { blockIndex ->
+                                when (blocks.getOrNull(blockIndex)) {
+                                    is ChapterBlock.Image -> "image"
+                                    is ChapterBlock.Heading -> "heading"
+                                    is ChapterBlock.Rule -> "rule"
+                                    is ChapterBlock.FootnoteBox -> "footnote"
+                                    is ChapterBlock.PageBreak -> "pagebreak"
+                                    else -> "paragraph"
                                 }
                             }
-                            val block = text.content.blocks
-                                .getOrNull(blockIndex)
+                        ) { blockIndex ->
+                            val block = blocks.getOrNull(blockIndex)
                             if (block != null) {
                                 DocumentBlock(
                                     block = block,
@@ -2653,9 +2652,17 @@ private fun DocumentBlock(
             }
             val tapPairing = remember { SelectionTapPairing() }
             val blockDensity = LocalDensity.current
+            val isHeading = block is ChapterBlock.Heading
+            val headingLevel = (block as? ChapterBlock.Heading)?.level ?: 0
+            val headingTopInsetPx = remember(isHeading, blockDensity) {
+                if (isHeading) with(blockDensity) { 16.dp.toPx() } else 0f
+            }
+            val textStyle = remember(isHeading, headingLevel, config, fontFamily) {
+                blockTextStyle(block, config, fontFamily)
+            }
             Text(
                 annotated,
-                style = blockTextStyle(block, config, fontFamily),
+                style = textStyle,
                 color = palette.text,
                 onTextLayout = { layout ->
                     selectionController.registry.putLayout(
@@ -2665,21 +2672,10 @@ private fun DocumentBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { coordinates ->
-                        selectionController.registry.putPosition(
+                        selectionController.registry.putCoordinates(
                             key = registryKey,
-                            nodeOffset = coordinates.positionInWindow(),
-                            size = coordinates.size,
-                            // §4.1's text origin: the branch's
-                            // own top padding, read from the
-                            // block type — the same constant
-                            // the padding below applies.
-                            topInsetPx = if (
-                                block is ChapterBlock.Heading
-                            ) {
-                                with(blockDensity) { 16.dp.toPx() }
-                            } else {
-                                0f
-                            }
+                            coordinates = coordinates,
+                            topInsetPx = headingTopInsetPx
                         )
                     }
                     .pointerInput(registryKey) {
@@ -2785,17 +2781,19 @@ private fun storedHighlightAt(
     for ((key, entry) in controller.registry.all()) {
         val layout = entry.layout ?: continue
         if (!entry.positioned) continue
-        if (windowPoint.x < entry.nodeOffset.x ||
-            windowPoint.x > entry.nodeOffset.x + entry.size.width ||
-            windowPoint.y < entry.nodeOffset.y ||
-            windowPoint.y > entry.nodeOffset.y + entry.size.height
+        val nodeOffset = entry.nodeOffset
+        val size = entry.size
+        if (windowPoint.x < nodeOffset.x ||
+            windowPoint.x > nodeOffset.x + size.width ||
+            windowPoint.y < nodeOffset.y ||
+            windowPoint.y > nodeOffset.y + size.height
         ) {
             continue
         }
         val chapterText = controller.chapterTextOf(key.first) ?: continue
         val range = chapterText.rangeOf(key.second) ?: continue
         if (range.end <= range.start) continue
-        val local = windowPoint - entry.textOrigin
+        val local = windowPoint - (nodeOffset + Offset(0f, entry.topInsetPx))
         val localOffset = layout.getOffsetForPosition(local)
         val line = layout.getLineForOffset(localOffset)
         if (local.y < layout.getLineTop(line) ||

@@ -157,8 +157,8 @@ fun footnoteTextStyle(
         fontFamily = fontFamily,
         fontSize = size.sp,
         lineHeight = (size * config.lineHeightMultiplier).sp,
-        hyphens = Hyphens.Auto,
-        lineBreak = LineBreak.Paragraph
+        hyphens = Hyphens.None,
+        lineBreak = LineBreak.Simple
     )
 }
 

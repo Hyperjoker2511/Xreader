@@ -92,6 +92,7 @@ object AppImageLoader {
                     .maxSizeBytes(capBytes)
                     .build()
             }
+            .allowRgb565(true)
             .crossfade(false)
             .build()
 

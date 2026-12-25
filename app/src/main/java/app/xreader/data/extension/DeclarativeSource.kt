@@ -4244,6 +4244,13 @@ class DeclarativeSource(
             append(script.data())
             append('\n')
         }
+        // Raw JSON responses parsed by Jsoup have quotes HTML-escaped in
+        // outerHtml() (&quot;); wholeText() preserves the literal quotes so
+        // patterns like "novel-code": 14970 match cleanly.
+        doc.body()?.wholeText()?.takeIf { it.isNotBlank() }?.let {
+            append(it)
+            append('\n')
+        }
         append(doc.outerHtml())
     }
 

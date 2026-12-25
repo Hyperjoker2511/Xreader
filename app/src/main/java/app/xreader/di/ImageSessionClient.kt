@@ -56,10 +56,15 @@ object ImageSessionClient {
         dns: okhttp3.Dns = okhttp3.Dns.SYSTEM
     ): Call.Factory {
         val appContext = context.applicationContext
+        val dispatcher = okhttp3.Dispatcher().apply {
+            maxRequestsPerHost = 10
+            maxRequests = 48
+        }
         return OkHttpClient.Builder()
+            .dispatcher(dispatcher)
             .dns(dns)
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
             // v1.5.0 (steer B3): burst-shaping for
             // hostile-flagged hosts (see HostPoliteness).
             .addInterceptor(
