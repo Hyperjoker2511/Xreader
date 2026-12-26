@@ -55,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -1065,10 +1066,10 @@ fun DocumentReader(
                 ?: return@snapshotFlow null
             val last = info.visibleItemsInfo.lastOrNull()
                 ?: return@snapshotFlow null
-            Triple(first.index, listState.firstVisibleItemScrollOffset / 48, last.index)
+            Triple(first.index, listState.firstVisibleItemScrollOffset / 96, last.index)
         }
             .distinctUntilChanged()
-            .debounce(180L)
+            .debounce(220L)
             .collectLatest { tick ->
                 if (tick == null) return@collectLatest
                 val (firstIndex, _, lastIndex) = tick
@@ -2639,7 +2640,7 @@ private fun DocumentBlock(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { coordinates ->
+                    .onPlaced { coordinates ->
                         selectionController.registry.putCoordinates(
                             key = registryKey,
                             coordinates = coordinates,

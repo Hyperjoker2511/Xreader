@@ -90,10 +90,9 @@ fun Modifier.frostedGlass(
     // field is a paid no-op. Every other call site keeps the
     // default and its exact current behaviour.
     if (!sampleBackdrop) return this
-    // Visible-layer fix round (§B): the gate is the TIER's blur
-    // liveness, not the FROSTED style — under a LIQUID choice the
-    // effective style never equalled FROSTED, so this gate (and
-    // every gate like it) silently composed no effect at all.
+    if (app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
+    ) return this
     if (!glass.blurLive || haze == null) return this
     val background = MaterialTheme.colorScheme.background
     return this.hazeEffect(haze) {
@@ -715,9 +714,11 @@ fun XreaderPrimaryButton(
     enabled: Boolean = true
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val isM3 = app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
     Button(
         onClick = onClick,
-        modifier = modifier.pressBounce(interaction, enabled = enabled),
+        modifier = if (isM3) modifier else modifier.pressBounce(interaction, enabled = enabled),
         enabled = enabled,
         interactionSource = interaction,
         shape = RoundedCornerShape(50),

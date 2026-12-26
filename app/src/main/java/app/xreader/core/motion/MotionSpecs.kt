@@ -452,22 +452,19 @@ fun tabEnter(direction: Int = 0, reduceMotion: Boolean = false): EnterTransition
             direction < 0 -> -1
             else -> 0
         }
-        val fade = fadeIn(
+        if (sign == 0) EnterTransition.None
+        else slideInHorizontally(
             animationSpec = tween(
-                durationMillis = TAB_FADE_MS,
+                durationMillis = 220,
                 easing = EmphasizedDecelerateEasing
             )
-        )
-        if (sign == 0) fade
-        else slideInHorizontally(
-            animationSpec = M3Expressive.defaultSpatialSpec()
-        ) { width -> sign * (width / 10) } + fade
+        ) { width -> sign * width }
     }
 
-/** Tab-to-tab exit (code 133; fade leg retimed in code
- * 142, Item 2): the outgoing tab travels a short distance
- * opposite the travel direction and fades out smoothly
- * with no dark blink gap. */
+/** Tab-to-tab exit: pixel-locked opaque horizontal slide opposite
+ * the travel direction, matched 1:1 with [tabEnter] so the leaving
+ * and entering tabs never overlap at partial alpha (zero ghosting)
+ * and never leave a dark gap. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
     if (reduceMotion) ExitTransition.None
@@ -477,16 +474,13 @@ fun tabExit(direction: Int = 0, reduceMotion: Boolean = false): ExitTransition =
             direction < 0 -> 1
             else -> 0
         }
-        val fade = fadeOut(
-            animationSpec = tween(
-                durationMillis = TAB_EXIT_FADE_MS,
-                easing = EmphasizedAccelerateEasing
-            )
-        )
-        if (sign == 0) fade
+        if (sign == 0) ExitTransition.None
         else slideOutHorizontally(
-            animationSpec = M3Expressive.defaultSpatialSpec()
-        ) { width -> sign * (width / 12) } + fade
+            animationSpec = tween(
+                durationMillis = 220,
+                easing = EmphasizedDecelerateEasing
+            )
+        ) { width -> sign * width }
     }
 
 /**

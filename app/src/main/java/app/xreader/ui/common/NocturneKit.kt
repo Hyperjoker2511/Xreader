@@ -80,6 +80,8 @@ fun SectionHeader(
     actionText: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val isM3 = app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -87,8 +89,8 @@ fun SectionHeader(
         Column(Modifier.weight(1f)) {
             if (eyebrow != null) {
                 Text(
-                    eyebrow.uppercase(),
-                    style = NocturneOverline,
+                    if (isM3) eyebrow else eyebrow.uppercase(),
+                    style = if (isM3) MaterialTheme.typography.labelMedium else NocturneOverline,
                     color = primaryTextColor()
                 )
                 Spacer(Modifier.height(4.dp))
@@ -295,13 +297,19 @@ fun GhostPill(
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val isM3 = app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.pressSquish(
-            interaction,
-            enabled = enabled,
-            pressedScale = 0.98f
-        ),
+        modifier = if (isM3) {
+            modifier
+        } else {
+            modifier.pressSquish(
+                interaction,
+                enabled = enabled,
+                pressedScale = 0.98f
+            )
+        },
         enabled = enabled,
         interactionSource = interaction,
         shape = CircleShape,

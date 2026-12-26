@@ -542,7 +542,6 @@ private fun ZoomableImageSurface(
     // until then (and forever when the load fails, so a failed
     // slot keeps the 3:2 box too).
     var loadedAspect by remember(model) { mutableStateOf<Float?>(null) }
-    val slotPainter = rememberAsyncImagePainter(FAILED_IMAGE_ASSET_URI)
     val request = remember(context, model, redecodeWidthPx) {
         ReaderImageDecode.request(context, model, redecodeWidthPx)
     }
@@ -848,8 +847,6 @@ private fun ZoomableImageSurface(
             contentDescription = contentDescription,
             contentScale = contentScale,
             colorFilter = colorFilter,
-            placeholder = slotPainter,
-            error = slotPainter,
             onLoading = { loadFailed = false },
             onSuccess = { success ->
                 loadFailed = false
@@ -881,12 +878,18 @@ private fun ZoomableImageSurface(
         )
         // v1.5.4 (WS-5, item 21): the load failed — the pinned
         // words (and the alt text) label the slot, over the
-        // error painter's graphic.
+        // error painter's graphic loaded lazily on failure only.
         if (failedImageLabelVisible(isPlaceholderSlot = false, loadFailed = loadFailed)) {
             Box(
                 modifier = Modifier.matchParentSize(),
                 contentAlignment = Alignment.Center
             ) {
+                AsyncImage(
+                    model = FAILED_IMAGE_ASSET_URI,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.matchParentSize()
+                )
                 FailedImageWords(alt = contentDescription)
             }
         }
