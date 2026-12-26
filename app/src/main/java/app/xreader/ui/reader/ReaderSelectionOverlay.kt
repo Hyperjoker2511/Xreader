@@ -263,6 +263,26 @@ class ReaderSelectionController(
      * [chapterTextOf]. */
     var highlightAtPoint: (Offset) -> Pair<Highlight, Int>? = { null }
 
+    /** Returns the (chapterIndex, blockIndex) whose recorded node
+     * bounds contain [windowPoint], or null. Used by the single
+     * root entry pointer host so prose blocks need zero per-item
+     * pointerInput coroutines while scrolling. */
+    fun blockKeyAt(windowPoint: Offset): Pair<Int, Int>? {
+        for ((key, entry) in registry.all()) {
+            if (!entry.positioned) continue
+            val nodeOffset = entry.nodeOffset
+            val size = entry.size
+            if (windowPoint.x >= nodeOffset.x &&
+                windowPoint.x <= nodeOffset.x + size.width &&
+                windowPoint.y >= nodeOffset.y &&
+                windowPoint.y <= nodeOffset.y + size.height
+            ) {
+                return key
+            }
+        }
+        return null
+    }
+
     /** Code 118: open the existing-highlight episode — the
      * two states move together, by this single operation. */
     fun openExistingHighlight(
@@ -668,6 +688,137 @@ fun selectionTeardropPath(
 }
 
 // ── Entry recognisers (§5.2) ──────────────────────────────
+
+/** Root-level replacement for per-block long-press coroutines:
+ * lives once on the reader root so scrolling never spawns or
+ * cancels pointerInput jobs per paragraph. */
+suspend fun PointerInputScope.selectionRootLongPressLoop(
+    controller: ReaderSelectionController
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val downWindow = down.position + controller.rootWindowOffset
+        if (controller.blockKeyAt(downWindow) == null) {
+            return@awaitEachGesture
+        }
+        controller.tapAwayGate.value =
+            controller.selectionState.value != null ||
+            controller.existingHighlightState.value != null ||
+            controller.highlightAtPoint(downWindow) != null
+        val longPress = awaitLongPressOrCancellation(down.id)
+            ?: return@awaitEachGesture
+        val window = longPress.position + controller.rootWindowOffset
+        val hit = controller.resolve(window) ?: return@awaitEachGesture
+        val chapterText = controller.chapterTextOf(hit.chapterIndex)
+            ?: return@awaitEachGesture
+        val word = expandWordRange(chapterText.text, hit.offset)
+        if (word.isEmpty()) return@awaitEachGesture
+        controller.selectionState.value = ReaderTextSelection(
+            hit.chapterIndex, word.first, hit.chapterIndex, word.last + 1
+        )
+        controller.dragSessionState.value = SelectionDragSession(
+            pointerId = down.id,
+            mode = SelectionDragSession.Mode.ENTRY,
+            entryStart = word.first,
+            entryEnd = word.last + 1,
+            entryChapter = hit.chapterIndex,
+            grabbedEnd = true,
+            anchor = null,
+            lastFingerWindow = window
+        )
+        longPress.consume()
+    }
+}
+
+/** Root-level replacement for per-block tap-away / highlight-tap /
+ * double-tap word entry coroutines. */
+suspend fun PointerInputScope.selectionRootTapTracker(
+    controller: ReaderSelectionController
+) {
+    var lastCleanTapUptime = -1L
+    var lastTapKey: Pair<Int, Int>? = null
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val downWindow = down.position + controller.rootWindowOffset
+        val tapKey = controller.blockKeyAt(downWindow)
+            ?: return@awaitEachGesture
+        val liveAtDown = controller.selectionState.value != null
+        var dragged = false
+        var multiTouch = false
+        var up: PointerInputChange? = null
+        while (up == null) {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } > 1) multiTouch = true
+            val change = event.changes.firstOrNull { it.id == down.id }
+                ?: continue
+            if ((change.position - down.position).getDistance() >
+                viewConfiguration.touchSlop
+            ) {
+                dragged = true
+            }
+            if (!change.pressed) up = change
+        }
+        val upChange = up ?: return@awaitEachGesture
+        val clean = !dragged && !multiTouch && CentreTap.isTap(
+            upChange.uptimeMillis - down.uptimeMillis,
+            viewConfiguration.longPressTimeoutMillis
+        )
+        if (!clean) {
+            lastCleanTapUptime = -1L
+            lastTapKey = null
+            return@awaitEachGesture
+        }
+        if (liveAtDown) {
+            upChange.consume()
+            lastCleanTapUptime = -1L
+            lastTapKey = null
+            controller.clearSelection()
+            return@awaitEachGesture
+        }
+        val highlightHit = controller.highlightAtPoint(downWindow)
+        if (highlightHit != null) {
+            lastCleanTapUptime = -1L
+            lastTapKey = null
+            upChange.consume()
+            controller.openExistingHighlight(
+                highlightHit.first,
+                ReaderTextSelection(
+                    highlightHit.second, highlightHit.first.startOffset,
+                    highlightHit.second, highlightHit.first.endOffset
+                )
+            )
+            return@awaitEachGesture
+        }
+        if (controller.existingHighlightState.value != null) {
+            lastCleanTapUptime = -1L
+            lastTapKey = null
+            upChange.consume()
+            controller.clearExistingHighlight()
+            return@awaitEachGesture
+        }
+        if (lastTapKey == tapKey &&
+            lastCleanTapUptime > 0L &&
+            upChange.uptimeMillis - lastCleanTapUptime <=
+            viewConfiguration.doubleTapTimeoutMillis
+        ) {
+            lastCleanTapUptime = -1L
+            lastTapKey = null
+            val hit = controller.resolve(downWindow) ?: return@awaitEachGesture
+            val chapterText = controller.chapterTextOf(hit.chapterIndex)
+                ?: return@awaitEachGesture
+            val word = expandWordRange(chapterText.text, hit.offset)
+            if (!word.isEmpty()) {
+                controller.selectionState.value = ReaderTextSelection(
+                    hit.chapterIndex, word.first,
+                    hit.chapterIndex, word.last + 1
+                )
+            }
+        } else {
+            lastCleanTapUptime = upChange.uptimeMillis
+            lastTapKey = tapKey
+        }
+    }
+}
 
 /** §5.2's long-press half, on a prose block's root: writes the
  * §5.5 flag at its first down, then awaits the long-press. If

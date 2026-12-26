@@ -243,7 +243,7 @@ object ZoomMath {
  */
 object ReaderImageDecode {
 
-    const val MAX_WIDTH_PX = 2048
+    const val MAX_WIDTH_PX = 1440
 
     /** A sized request for [model]; an already-built
      * [ImageRequest] passes through untouched. [widthPx] is

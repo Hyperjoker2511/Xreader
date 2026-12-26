@@ -217,6 +217,7 @@ class DonorReaderView @JvmOverloads constructor(
             LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT
         )
         recycler.setHasFixedSize(false)
+        recycler.setItemViewCacheSize(4)
         // v1.5.39 (item 3): the donor nulls the item
         // animator (WebtoonViewer.kt:106) — item change
         // animations on a zoomed strip are a second,
@@ -271,15 +272,11 @@ class DonorReaderView @JvmOverloads constructor(
         items = buildItems(viewerChapters, pages)
 
         val layoutManager = if (isWebtoon) {
-            // v1.5.35 (item 3): the donor's layout manager —
-            // ¾ of the screen height as extra layout space
-            // beyond the viewport (the donor's
-            // scrollDistance, WebtoonViewer), so incoming
-            // pages bind and load BEFORE they scroll into
-            // view (see WebtoonLayoutManager).
+            // One full viewport of extra layout space ahead so
+            // incoming strips bind and decode before scrolling in.
             app.xreader.komikku.viewer.webtoon.WebtoonLayoutManager(
                 context,
-                (resources.displayMetrics.heightPixels * 3 / 4)
+                resources.displayMetrics.heightPixels
             )
         } else {
             when (mode) {
@@ -289,6 +286,8 @@ class DonorReaderView @JvmOverloads constructor(
                     LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, true)
                 else ->
                     LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            }.apply {
+                initialPrefetchItemCount = 3
             }
         }
         recycler.layoutManager = layoutManager

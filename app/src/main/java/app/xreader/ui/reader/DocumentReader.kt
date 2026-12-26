@@ -1065,111 +1065,72 @@ fun DocumentReader(
                 ?: return@snapshotFlow null
             val last = info.visibleItemsInfo.lastOrNull()
                 ?: return@snapshotFlow null
-            // The end-of-book item tops the viewport: the
-            // position is the last segment at its END when it
-            // is resident (never its start — the windowed
-            // reporter's header-branch wart is not carried).
-            if (first.index >= index.itemCount) {
-                // Wall mode: the composed range's end is the
-                // last segment here (the end-of-book item
-                // only composes once the range reaches the
-                // book's end).
-                val lastSegment = if (wallActive) {
-                    rangeEnd
-                } else {
-                    index.segmentCount - 1
-                }
-                if (lastSegment < 0) return@snapshotFlow null
-                val text = textOf(lastSegment) ?: return@snapshotFlow null
-                return@snapshotFlow DocumentReport.Position(
-                    lastSegment, text.length, 1f, last.index
-                )
-            }
-            val rawLoc = index.locate(first.index)
-                ?: return@snapshotFlow null
-            // Wall mode: translate the local segment into
-            // chapters-space ONCE (+ rangeStart) — every use
-            // below (the position report, the crossing
-            // check) reads chapters-space.
-            val loc = if (wallActive) {
-                rawLoc.copy(segment = rawLoc.segment + rangeStart)
-            } else {
-                rawLoc
-            }
-            val baseReport: DocumentReport? = when (loc.block) {
-                SegmentIndex.STATE_ITEM -> {
-                    // B1's acceptance contract: a textless
-                    // first-visible segment is NEVER named as
-                    // a position. Moon+ full copy: the boundary
-                    // posture that used to name the PREVIOUS
-                    // segment at its end here is DELETED with
-                    // the rest of the inference layer — a state
-                    // item is a DISPLAY state (the park while a
-                    // fill is in flight), never a position
-                    // source. The approach door owns the
-                    // report: it requests the segment's fill
-                    // and writes nothing else.
-                    chapters.getOrNull(loc.segment)?.let {
-                        DocumentReport.Approach(it.id)
-                    }
-                }
-                SegmentIndex.HEADER -> DocumentReport.Position(
-                    loc.segment, 0, 0f, last.index
-                )
-                else -> {
-                    // The named segment is the one whose TEXT
-                    // is on screen, and the position is
-                    // computed inside it alone. The reporter
-                    // no longer renames the segment (the F7
-                    // resolve() call is gone from the report
-                    // path): a segment with zero blocks
-                    // composes no block items, so a block can
-                    // only ever be first-visible in the
-                    // segment that holds it — and an empty
-                    // segment's header, when it has one, is
-                    // the HEADER branch above.
-                    val text = textOf(loc.segment)
-                        ?: return@snapshotFlow null
-                    val range = text.rangeOf(loc.block)
-                        ?: return@snapshotFlow null
-                    val blockLength = maxOf(1, range.end - range.start)
-                    val within = if (first.size > 0) {
-                        (listState.firstVisibleItemScrollOffset
-                            .toFloat() / first.size)
-                            .coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val offset = range.start +
-                        (blockLength * within).toInt()
-                    DocumentReport.Position(
-                        chapterIndex = loc.segment,
-                        offset = offset,
-                        fraction = offset.toFloat() /
-                            maxOf(1, text.length),
-                        lastVisibleIndex = last.index
-                    )
-                }
-            }
-            // Moon+ full copy: the report IS the base report.
-            // The two rewrites that used to stand here are
-            // DELETED with the inference layer they served:
-            // the B4 last-visible rewrite (which renamed the
-            // report to a LATER segment's start, from the
-            // screen's bottom edge) and the generation guard
-            // (which dropped reports naming another chapter
-            // while a deliberate restore's generation was
-            // unconsumed). Both existed only to negotiate
-            // between scroll observation and the anchor;
-            // under the copy there is nothing to negotiate —
-            // the handler below delivers a report as the
-            // anchor's own position, as a verified crossing,
-            // or not at all.
-            baseReport
+            Triple(first.index, listState.firstVisibleItemScrollOffset / 48, last.index)
         }
             .distinctUntilChanged()
             .debounce(180L)
-            .collectLatest { report ->
+            .collectLatest { tick ->
+                if (tick == null) return@collectLatest
+                val (firstIndex, _, lastIndex) = tick
+                val info = listState.layoutInfo
+                val first = info.visibleItemsInfo.firstOrNull()
+                    ?: return@collectLatest
+                val report: DocumentReport? = if (firstIndex >= index.itemCount) {
+                    val lastSegment = if (wallActive) {
+                        rangeEnd
+                    } else {
+                        index.segmentCount - 1
+                    }
+                    if (lastSegment < 0) null
+                    else textOf(lastSegment)?.let { text ->
+                        DocumentReport.Position(
+                            lastSegment, text.length, 1f, lastIndex
+                        )
+                    }
+                } else {
+                    val rawLoc = index.locate(firstIndex)
+                    if (rawLoc == null) null
+                    else {
+                        val loc = if (wallActive) {
+                            rawLoc.copy(segment = rawLoc.segment + rangeStart)
+                        } else {
+                            rawLoc
+                        }
+                        when (loc.block) {
+                            SegmentIndex.STATE_ITEM ->
+                                chapters.getOrNull(loc.segment)?.let {
+                                    DocumentReport.Approach(it.id)
+                                }
+                            SegmentIndex.HEADER -> DocumentReport.Position(
+                                loc.segment, 0, 0f, lastIndex
+                            )
+                            else -> {
+                                val text = textOf(loc.segment)
+                                val range = text?.rangeOf(loc.block)
+                                if (text == null || range == null) null
+                                else {
+                                    val blockLength = maxOf(1, range.end - range.start)
+                                    val within = if (first.size > 0) {
+                                        (listState.firstVisibleItemScrollOffset
+                                            .toFloat() / first.size)
+                                            .coerceIn(0f, 1f)
+                                    } else {
+                                        0f
+                                    }
+                                    val offset = range.start +
+                                        (blockLength * within).toInt()
+                                    DocumentReport.Position(
+                                        chapterIndex = loc.segment,
+                                        offset = offset,
+                                        fraction = offset.toFloat() /
+                                            maxOf(1, text.length),
+                                        lastVisibleIndex = lastIndex
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 when (report) {
                     is DocumentReport.Position -> {
                         val anchor = anchorChapterIndexNow
@@ -1695,6 +1656,12 @@ fun DocumentReader(
             }
             .pointerInput(selectionController) {
                 selectionDragHostLoop(selectionController)
+            }
+            .pointerInput(selectionController) {
+                selectionRootLongPressLoop(selectionController)
+            }
+            .pointerInput(selectionController) {
+                selectionRootTapTracker(selectionController)
             }
     ) {
         ReaderSelectionLayer(
@@ -2650,7 +2617,6 @@ private fun DocumentBlock(
                     selectionController.registry.remove(registryKey)
                 }
             }
-            val tapPairing = remember { SelectionTapPairing() }
             val blockDensity = LocalDensity.current
             val isHeading = block is ChapterBlock.Heading
             val headingLevel = (block as? ChapterBlock.Heading)?.level ?: 0
@@ -2676,17 +2642,6 @@ private fun DocumentBlock(
                             key = registryKey,
                             coordinates = coordinates,
                             topInsetPx = headingTopInsetPx
-                        )
-                    }
-                    .pointerInput(registryKey) {
-                        selectionEntryLongPressLoop(
-                            selectionController, chapterIndex, blockIndex
-                        )
-                    }
-                    .pointerInput(registryKey) {
-                        selectionTapTracker(
-                            selectionController, chapterIndex,
-                            blockIndex, tapPairing
                         )
                     }
                     .semantics {

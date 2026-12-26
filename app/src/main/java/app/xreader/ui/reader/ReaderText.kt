@@ -96,6 +96,12 @@ fun annotatedForBlock(
     }
     val from = fromChar.coerceIn(0, fullText.length)
     val to = toChar.coerceIn(from, fullText.length)
+    if (!bionic && backgrounds.isEmpty() && from == 0 && to == fullText.length &&
+        block is ChapterBlock.Paragraph &&
+        (spans.isEmpty() || (spans.size == 1 && !spans[0].bold && !spans[0].italic))
+    ) {
+        return AnnotatedString(fullText)
+    }
     val base = buildAnnotatedString {
         // Source spans, intersected with [from, to).
         var spanStart = 0
