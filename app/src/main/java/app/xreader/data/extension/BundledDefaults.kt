@@ -180,7 +180,7 @@ object BundledDefaults {
      * first source pack overriding them in place, not by
      * touching inbuilt definitions.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 17 // 1.9.20: AsiaNovel Fictioneer v3 selectors, Bunkobon EPUB reader endpoint, MVLEMPYR Helios JSON fix, Lnori XML namespace fix, reader/UI smoothness
+    const val BUNDLED_DEFINITIONS_EPOCH = 18 // 1.9.21: retire NovelFire (duplicate of Novel Phoenix), FreeWebNovel sync crash fix, MVLEMPYR cross-host drop fix, reader/manga smoothness, M3 Expressive Book Details
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the
@@ -202,7 +202,10 @@ object BundledDefaults {
         "bundled.bundled-mtl-novel",
         // 1.9.4: Ranovel removed on owner's word; books
         // stay in Library/History (see retirement pass).
-        "bundled.bundled-ranovel"
+        "bundled.bundled-ranovel",
+        // 1.9.21: NovelFire retired (same site/mirror as
+        // Novel Phoenix, owner requested removal).
+        "bundled.bundled-novelfire"
         // 1.9.11: Xnovel, NovelDex, Cyrisia and Bunkobon
         // are inbuilt again (owner: app build, not pack)
         // — their retirement entries are gone.

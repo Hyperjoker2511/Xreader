@@ -750,7 +750,7 @@ class V1512Front1GateTest {
         )
         assertEquals(
             "the definitions epoch must have moved so installed rows receive the fix",
-            17, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
+            18, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH
         )
     }
 

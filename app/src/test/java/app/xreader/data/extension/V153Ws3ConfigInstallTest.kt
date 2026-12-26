@@ -301,7 +301,7 @@ class V153Ws3ConfigInstallTest {
 
     @Test
     fun `novelFire family declares the lazy chain and details cover`() {
-        for (id in listOf("bundled-novelfire", "bundled-novelphoenix")) {
+        for (id in listOf("bundled-novelphoenix")) {
             val config = bundled(id)
             assertEquals(
                 "$id popular cover",

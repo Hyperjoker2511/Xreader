@@ -311,12 +311,9 @@ object BundledWave1 {
         // maintainerVerified under the E4 proof-pending
         // policy. DEVICE-PROOF-PENDING; NOT live-verified
         // passes (see the report's own category).
-        BundledDefaults.Spec("novelfire", "NovelFire") { id, name ->
-            BundledSingles.novelFireFamily(
-                id, name, "https://novelfire.net",
-                latestCardRoute = true
-            )
-        },
+        // 1.9.21: NovelFire REMOVED on owner's word (same
+        // family as Novel Phoenix, origin returning CF 522).
+        // Stored rows retire via RETIRED_BUNDLED_PACKAGE_IDS.
         BundledDefaults.Spec("novelphoenix", "Novel Phoenix") { id, name ->
             BundledSingles.novelFireFamily(
                 id, name, "https://novelphoenix.com"

@@ -45,10 +45,6 @@ class Fix193Test {
                 .contains("orderby=modified")
         )
         assertTrue(
-            config("novelfire").latest!!.url
-                .contains("sort-latest-release")
-        )
-        assertTrue(
             config("empirenovel").latest!!.url
                 .contains("page={page}")
         )

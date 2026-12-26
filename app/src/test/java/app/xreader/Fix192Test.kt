@@ -26,7 +26,7 @@ class Fix192Test {
 
     @Test
     fun `epoch 14 and no identical popular latest`() {
-        assertEquals(17, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(18, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
         for (c in BundledDefaults.configs()) {
             if (c.popular != null && c.latest != null) {
                 assertTrue(c.id, c.popular!!.url != c.latest!!.url)
@@ -123,7 +123,7 @@ class Fix192Test {
 
     @Test
     fun `novelfire phoenix rank rows`() {
-        for (id in listOf("novelfire", "novelphoenix")) {
+        for (id in listOf("novelphoenix")) {
             val c = config(id)
             assertTrue(c.latest!!.results.contains("novel-item"))
             assertTrue(c.search!!.results.contains("novel-item"))
@@ -146,7 +146,7 @@ class Fix192Test {
             asia.contains("a.chapter-group__list-item-link")
         )
         assertTrue(asia.contains("section#chapter-content"))
-        for (id in listOf("novelfire", "novelphoenix")) {
+        for (id in listOf("novelphoenix")) {
             val hint = config(id).renderWaitSelector!!
             assertTrue("$id catalogue", hint.contains("novel-item"))
             assertTrue(

@@ -63,7 +63,7 @@ class Fix1911AsiaBrightSynopsisTest {
             "bundled-asianovel", "bundled-noveldex",
             "bundled-cyrisia", "bundled-bunkobon",
             "bundled-xnovel", "bundled-mvlempyr",
-            "bundled-brightnovel", "bundled-novelfire"
+            "bundled-brightnovel"
         )) {
             val config = inbuilt[id]
                 ?: error("$id must be inbuilt")
@@ -106,9 +106,9 @@ class Fix1911AsiaBrightSynopsisTest {
             "/story/[^/]+$", asia.popular!!.linkPattern
         )
         assertTrue(asia.popular!!.url != asia.latest!!.url)
-        // NovelFire checked: still inbuilt, not removed.
-        assertTrue(inbuilt.containsKey("bundled-novelfire"))
-        assertFalse(
+        // 1.9.21: NovelFire retired (duplicate of Novel Phoenix).
+        assertFalse(inbuilt.containsKey("bundled-novelfire"))
+        assertTrue(
             BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
                 .contains("bundled.bundled-novelfire")
         )

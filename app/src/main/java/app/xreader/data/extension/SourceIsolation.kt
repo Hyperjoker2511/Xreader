@@ -93,7 +93,6 @@ object SourceIsolation {
         SourceModule("wuxiaclick"),
         SourceModule("faqwiki"),
         SourceModule("lnt", 15),
-        SourceModule("novelfire"),
         SourceModule("novelphoenix"),
         SourceModule("brightnovel", 15),
         SourceModule("syosetu"),
