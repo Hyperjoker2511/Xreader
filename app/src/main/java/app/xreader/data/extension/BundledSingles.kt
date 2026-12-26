@@ -2369,7 +2369,9 @@ internal object BundledSingles {
             baseUrl = "https://www.mvlempyr.com",
             extraDomains = listOf(
                 "chap.heliosarchive.online",
-                "assets.mvlempyr.app"
+                "assets.mvlempyr.app",
+                "www.mvlempyr.io",
+                "mvlempyr.io"
             ),
             contentRating = ContentRating.MIXED,
             // 1.9.13: WP `search=` on this post type

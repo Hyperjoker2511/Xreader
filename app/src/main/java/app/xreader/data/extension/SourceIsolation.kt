@@ -102,7 +102,7 @@ object SourceIsolation {
         SourceModule("cyrisia", 17),
         SourceModule("bunkobon", 17),
         SourceModule("xnovel", 15),
-        SourceModule("mvlempyr", 17)
+        SourceModule("mvlempyr", 18)
     )
 
     private val versions: Map<String, Int> =
