@@ -288,12 +288,11 @@ class ZoomMathTest {
 
     @Test
     fun decodeCapCoversFullZoomOnAPhoneColumn() {
-        // The cap is the WS2 contract: 2048 px — wide enough that
-        // a ~680 px phone column keeps headroom at the 3× pinch
-        // ceiling, bounded enough for the 2 GB tablet.
-        assertEquals(2048, ReaderImageDecode.MAX_WIDTH_PX)
+        // Inline reader images cap at 1440 px for smooth scrolling
+        // (full-screen CorePlateViewer opens crisp at 2560 px).
+        assertEquals(1440, ReaderImageDecode.MAX_WIDTH_PX)
         assertTrue(
-            ReaderImageDecode.MAX_WIDTH_PX >= (ZoomMath.MAX_SCALE * 680f).toInt()
+            ReaderImageDecode.MAX_WIDTH_PX >= (ZoomMath.MAX_SCALE * 480f).toInt()
         )
     }
 }

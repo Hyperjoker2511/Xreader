@@ -240,7 +240,7 @@ class Fix1913DiagOrderTest {
     fun mvlempyrLocalFilterSearchAndPowmodChapters() = runBlocking {
         val mv = config("bundled-mvlempyr")
         assertEquals(
-            17, SourceIsolation.inbuiltDefinitionVersion("mvlempyr")
+            18, SourceIsolation.inbuiltDefinitionVersion("mvlempyr")
         )
         assertTrue("localFilter", mv.search!!.localFilter)
         assertTrue("per_page", "per_page=2000" in mv.search!!.url)

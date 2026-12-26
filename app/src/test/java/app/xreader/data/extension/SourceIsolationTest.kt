@@ -151,7 +151,8 @@ class SourceIsolationTest {
         )
         assertTrue(
             SourceIsolation.packOverrideApplies(
-                "brightnovel", 0, inbuilt + 1
+                "brightnovel", 0,
+                maxOf(BundledDefaults.BUNDLED_DEFINITIONS_EPOCH, inbuilt) + 1
             )
         )
         assertFalse(
