@@ -236,9 +236,12 @@ fun PrimaryPill(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val primary = MaterialTheme.colorScheme.primary
-    Button(
-        onClick = onClick,
-        modifier = modifier
+    val isM3 = app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
+    val buttonModifier = if (isM3) {
+        modifier
+    } else {
+        modifier
             .drawBehind {
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -255,7 +258,11 @@ fun PrimaryPill(
                 interaction,
                 enabled = enabled,
                 pressedScale = 0.98f
-            ),
+            )
+    }
+    Button(
+        onClick = onClick,
+        modifier = buttonModifier,
         enabled = enabled,
         interactionSource = interaction,
         shape = CircleShape,
@@ -535,6 +542,17 @@ fun NocturneSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val isM3 = app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
+    if (isM3) {
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier,
+            enabled = enabled
+        )
+        return
+    }
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,

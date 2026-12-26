@@ -697,6 +697,14 @@ suspend fun PointerInputScope.selectionRootLongPressLoop(
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        // Self-heal any stale drag session if a previous gesture ended
+        // without delivering its up/cancel event to selectionDragHostLoop.
+        controller.dragSessionState.value?.let { stale ->
+            if (stale.pointerId != down.id) {
+                controller.dragSessionState.value = null
+            }
+        }
+        if (down.isConsumed) return@awaitEachGesture
         val downWindow = down.position + controller.rootWindowOffset
         if (controller.blockKeyAt(downWindow) == null) {
             return@awaitEachGesture
@@ -707,6 +715,7 @@ suspend fun PointerInputScope.selectionRootLongPressLoop(
             controller.highlightAtPoint(downWindow) != null
         val longPress = awaitLongPressOrCancellation(down.id)
             ?: return@awaitEachGesture
+        if (!longPress.pressed || longPress.isConsumed) return@awaitEachGesture
         val window = longPress.position + controller.rootWindowOffset
         val hit = controller.resolve(window) ?: return@awaitEachGesture
         val chapterText = controller.chapterTextOf(hit.chapterIndex)
@@ -750,7 +759,10 @@ suspend fun PointerInputScope.selectionRootTapTracker(
             val event = awaitPointerEvent()
             if (event.changes.count { it.pressed } > 1) multiTouch = true
             val change = event.changes.firstOrNull { it.id == down.id }
-                ?: continue
+            if (change == null) {
+                if (event.changes.all { !it.pressed }) break
+                continue
+            }
             if ((change.position - down.position).getDistance() >
                 viewConfiguration.touchSlop
             ) {
@@ -1025,9 +1037,19 @@ suspend fun PointerInputScope.selectionDragHostLoop(
         while (true) {
             val event = awaitPointerEvent()
             val session = controller.dragSessionState.value ?: continue
+            if (controller.selectionState.value == null) {
+                controller.dragSessionState.value = null
+                continue
+            }
             val change = event.changes.firstOrNull {
                 it.id == session.pointerId
-            } ?: continue
+            }
+            if (change == null) {
+                if (event.changes.all { !it.pressed }) {
+                    controller.dragSessionState.value = null
+                }
+                continue
+            }
             if (change.pressed) {
                 if (change.positionChanged()) {
                     val window = change.position +

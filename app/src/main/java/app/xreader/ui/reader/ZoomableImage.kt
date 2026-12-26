@@ -553,14 +553,19 @@ private fun ZoomableImageSurface(
     val containerSize = remember { mutableStateOf(IntSize.Zero) }
 
     // §6.3 trigger watch: crossing 1.5× swaps the decode width
-    // once (the request above rebuilds and Coil re-decodes).
-    LaunchedEffect(zoomState.value.scale, containerSize.value) {
+    // AFTER the active pinch ends (never mid-gesture, which
+    // flashes the placeholder and stalls pinch tracking).
+    LaunchedEffect(zoomState.value.scale, gesturing.value, containerSize.value) {
         val scale = zoomState.value.scale
-        if (scale >= SlicePlan152.ZOOM_REDECODE_TRIGGER &&
+        if (!gesturing.value &&
+            scale >= SlicePlan152.ZOOM_REDECODE_TRIGGER &&
             redecodeWidthPx == ReaderImageDecode.MAX_WIDTH_PX
         ) {
-            val target = SlicePlan152.zoomTargetWidthPx(
-                ReaderImageDecode.MAX_WIDTH_PX, Int.MAX_VALUE
+            val target = minOf(
+                SlicePlan152.zoomTargetWidthPx(
+                    ReaderImageDecode.MAX_WIDTH_PX, Int.MAX_VALUE
+                ),
+                2560
             )
             val size = containerSize.value
             val regionHeight = if (size.width > 0) {
@@ -824,6 +829,9 @@ private fun ZoomableImageSurface(
                                     }
                                 } else {
                                     hasLastTap = false
+                                }
+                                if (zoomState.value.scale in 1.001f..1.08f) {
+                                    zoomState.value = ZoomState()
                                 }
                                 gesturing.value = false
                                 gestureOver = true

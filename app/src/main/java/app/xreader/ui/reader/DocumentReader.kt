@@ -1367,6 +1367,7 @@ fun DocumentReader(
     LaunchedEffect(anchorChapterIndex) {
         selectionController.clearSelection()
         selectionController.clearExistingHighlight()
+        zoomLockedItems = emptySet()
     }
     // §4.1: a typography/config change that re-lays-out text
     // clears — keyed on the layout inputs to DocumentBlock.
@@ -1388,6 +1389,7 @@ fun DocumentReader(
         if (clearSelectionSignal > 0) {
             selectionController.clearSelection()
             selectionController.clearExistingHighlight()
+            zoomLockedItems = emptySet()
         }
     }
     // §5.6: edge auto-scroll while a drag session lives —

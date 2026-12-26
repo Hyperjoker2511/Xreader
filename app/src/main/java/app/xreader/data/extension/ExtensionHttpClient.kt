@@ -530,8 +530,8 @@ class ExtensionHttpClient(
                 return AppResult.Err(
                     AppError.ExtensionFailed(
                         label,
-                        "blocked: this source isn't allowed to open $host. " +
-                            "You can allow it from the source's page if you trust it."
+                        "blocked: this source isn't allowed to open $host " +
+                            "(not listed in this source's declared domains)."
                     )
                 )
             }

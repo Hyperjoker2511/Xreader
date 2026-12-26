@@ -180,7 +180,7 @@ object BundledDefaults {
      * first source pack overriding them in place, not by
      * touching inbuilt definitions.
      */
-    const val BUNDLED_DEFINITIONS_EPOCH = 18 // 1.9.21: retire NovelFire (duplicate of Novel Phoenix), FreeWebNovel sync crash fix, MVLEMPYR cross-host drop fix, reader/manga smoothness, M3 Expressive Book Details
+    const val BUNDLED_DEFINITIONS_EPOCH = 19 // 1.9.22: MVLEMPYR www.mvlempyr.io redirect allowlist, Lnori freeze fix, crisp plate zoom, full M3 cards/switches/buttons across app
 
     /**
      * v1.5.39 (item 2): bundled packages RETIRED from the

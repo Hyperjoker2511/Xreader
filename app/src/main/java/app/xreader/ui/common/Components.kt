@@ -147,7 +147,36 @@ fun GlassCard(
     // and a conditional remember corrupts the slot table): one
     // interaction source per card, used by whichever click path
     // renders.
+    val isM3 = app.xreader.ui.theme.LocalDesignState.current.design !=
+        app.xreader.data.prefs.AppDesign.NOCTURNE
     val interaction = remember { MutableInteractionSource() }
+    if (isM3) {
+        val m3Shape = RoundedCornerShape(24.dp)
+        val m3Color = scheme.surfaceContainerLow
+        val clickMod = when {
+            onClick == null -> modifier
+            onLongClick != null -> modifier.combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            else -> modifier.clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+        }
+        Surface(
+            modifier = clickMod,
+            shape = m3Shape,
+            color = m3Color,
+            contentColor = scheme.onSurface
+        ) {
+            Column(Modifier.padding(contentPadding)) { content() }
+        }
+        return
+    }
     if (glass.style != GlassStyle.SOLID) {
         // Glass blueprint (2026-11-15): EVERY glass identity —
         // LIQUID, FROSTED, TINTED — renders on the shared

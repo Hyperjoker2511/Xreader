@@ -89,7 +89,7 @@ class Fix191Test {
             "bundled.bundled-mtl-novel" in
                 BundledDefaults.RETIRED_BUNDLED_PACKAGE_IDS
         )
-        assertEquals(18, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
+        assertEquals(19, BundledDefaults.BUNDLED_DEFINITIONS_EPOCH)
     }
 
     @Test
