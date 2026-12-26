@@ -60,8 +60,8 @@ android {
         applicationId = "app.xreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 164
-        versionName = "1.9.20"
+        versionCode = 165
+        versionName = "1.9.21"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

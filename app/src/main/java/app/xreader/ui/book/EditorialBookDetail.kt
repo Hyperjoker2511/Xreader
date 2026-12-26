@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,16 +34,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FiberNew
+import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Bookmark
@@ -60,10 +65,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -306,7 +314,14 @@ private fun EditorialBookDetailContent(
     }
     var chapterPartFilter by remember { mutableStateOf<String?>(null) }
     var newestFirst by remember { mutableStateOf(false) }
-    var confirmRemove by remember { mutableStateOf(false) }
+    var switchSourceDialogOpen by remember { mutableStateOf(false) }
+    var confirmClearDownloads by remember { mutableStateOf(false) }
+    var clearDownloadsSizeBytes by remember { mutableStateOf(0L) }
+    LaunchedEffect(confirmClearDownloads) {
+        if (confirmClearDownloads) {
+            clearDownloadsSizeBytes = viewModel.downloadedSizeBytes()
+        }
+    }
     // D1 (re-check fix): the chapter-settings sheet's door
     // state — the shared page's sheet, this face's surface.
     var chapterSettingsOpen by remember { mutableStateOf(false) }
@@ -2196,16 +2211,32 @@ private fun EditorialBookDetailContent(
                                     }
                                 )
                             }
-                            EditorialActionPill(
-                                icon = Icons.Filled.Refresh,
-                                label = if (state.recheckBusy) {
-                                    "Re-checking…"
-                                } else {
-                                    "Re-check now"
-                                },
-                                enabled = !state.recheckBusy,
-                                onClick = { viewModel.recheck() }
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EditorialActionPill(
+                                    icon = Icons.Filled.Refresh,
+                                    label = if (state.recheckBusy) {
+                                        "Re-checking…"
+                                    } else {
+                                        "Re-check now"
+                                    },
+                                    enabled = !state.recheckBusy,
+                                    onClick = { viewModel.recheck() }
+                                )
+                                EditorialActionPill(
+                                    icon = Icons.Filled.SwapHoriz,
+                                    label = "Switch source",
+                                    enabled = true,
+                                    onClick = {
+                                        if (state.otherSourcesState != OtherSourcesState.LOADING) {
+                                            viewModel.loadOtherSources()
+                                        }
+                                        switchSourceDialogOpen = true
+                                    }
+                                )
+                            }
                             Row(
                                 horizontalArrangement =
                                     Arrangement.spacedBy(4.dp)
@@ -2488,29 +2519,55 @@ private fun EditorialBookDetailContent(
                                         CircleShape
                                     )
                             )
-                            Text(
-                                host ?: "Source book",
-                                style = MaterialTheme.typography
-                                    .labelMedium,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "· ${state.chapters.size} loaded",
-                                style = MaterialTheme.typography
-                                    .labelSmall,
-                                color = colors.onSurfaceVariant
-                            )
-                            Spacer(Modifier.weight(1f))
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    host ?: "Source book",
+                                    style = MaterialTheme.typography
+                                        .labelMedium,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    "· ${state.chapters.size} loaded",
+                                    style = MaterialTheme.typography
+                                        .labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                             if (state.sourceNeedsSiteCheck) {
                                 TextButton(
                                     onClick = {
                                         book.extensionId?.let {
                                             onSiteCheck(it)
                                         }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                ) { Text("Site check", maxLines = 1) }
+                            }
+                            TextButton(
+                                onClick = {
+                                    if (state.otherSourcesState != OtherSourcesState.LOADING) {
+                                        viewModel.loadOtherSources()
                                     }
-                                ) { Text("Site check") }
+                                    switchSourceDialogOpen = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.SwapHoriz,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("Switch", maxLines = 1)
                             }
                         }
                     }
@@ -2537,12 +2594,12 @@ private fun EditorialBookDetailContent(
             // similar titles, the book tools row and the
             // cleanup actions. One feature set, two faces.
             item(key = "ed-tags") {
-                Column(
+                Box(
                     Modifier.padding(
-                        start = 20.dp, end = 20.dp, top = 28.dp
+                        start = 20.dp, end = 20.dp, top = 16.dp
                     )
                 ) {
-                    TagsSection(
+                    EditorialTagsCard(
                         state = state,
                         engineLabel = engineLabel,
                         onOpenTag = onOpenTag,
@@ -2562,16 +2619,22 @@ private fun EditorialBookDetailContent(
 
             if (state.linkedCopies.isNotEmpty()) {
                 item(key = "ed-progress-links") {
-                    Column(
-                        Modifier.padding(
-                            start = 20.dp, end = 20.dp, top = 24.dp
-                        )
+                    Surface(
+                        color = colors.surfaceContainerLow,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 20.dp, end = 20.dp, top = 14.dp
+                            )
                     ) {
-                        ProgressLinkSection(
-                            state = state,
-                            onOpenCopy = { id -> onOpenRelated(id) },
-                            onUnlink = { viewModel.unlinkCopy(it) }
-                        )
+                        Box(Modifier.padding(16.dp)) {
+                            ProgressLinkSection(
+                                state = state,
+                                onOpenCopy = { id -> onOpenRelated(id) },
+                                onUnlink = { viewModel.unlinkCopy(it) }
+                            )
+                        }
                     }
                 }
             }
@@ -2581,16 +2644,17 @@ private fun EditorialBookDetailContent(
                 state.mergedCopies.isNotEmpty()
             ) {
                 item(key = "ed-sources-merge") {
-                    Column(
+                    Box(
                         Modifier.padding(
-                            start = 20.dp, end = 20.dp, top = 24.dp
+                            start = 20.dp, end = 20.dp, top = 14.dp
                         )
                     ) {
-                        SourcesMergeSection(
+                        EditorialSwitchSourceCard(
                             state = state,
                             onLoadOtherSources = {
                                 viewModel.loadOtherSources()
                             },
+                            onFindTitle = { onFindTitle(book.title) },
                             onOpenCopy = { id -> onOpenRelated(id) },
                             onPreviewMove = { viewModel.previewSwitch(it) },
                             onMerge = { viewModel.mergeDuplicate(it) },
@@ -2600,20 +2664,24 @@ private fun EditorialBookDetailContent(
                 }
             }
 
-            item(key = "ed-reviews") {
-                Column(
-                    Modifier.padding(
-                        start = 20.dp, end = 20.dp, top = 24.dp
-                    )
-                ) {
-                    EnrichmentSections(
-                        state = state,
-                        onOpenRelated = { related ->
-                            viewModel.openRelated(related) { id ->
-                                onOpenRelated(id)
+            if (book.sourceType == SourceType.EXTENSION &&
+                state.enrichmentLoaded
+            ) {
+                item(key = "ed-reviews") {
+                    Box(
+                        Modifier.padding(
+                            start = 20.dp, end = 20.dp, top = 14.dp
+                        )
+                    ) {
+                        EditorialEnrichmentCard(
+                            state = state,
+                            onOpenRelated = { related ->
+                                viewModel.openRelated(related) { id ->
+                                    onOpenRelated(id)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
@@ -2622,123 +2690,179 @@ private fun EditorialBookDetailContent(
             // the "ed-ai-suggestions" item under the tab bar)
             // — it is not duplicated at the page's tail.
             item(key = "ed-book-tools") {
-                Column(
-                    Modifier.padding(
-                        start = 20.dp, end = 20.dp, top = 24.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    color = colors.surfaceContainerLow,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 20.dp, end = 20.dp, top = 14.dp
+                        )
                 ) {
-                    Text(
-                        "Book tools",
-                        fontFamily = FrauncesSerif,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 17.sp,
-                        color = colors.onSurface
-                    )
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(8.dp)
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        EditorialActionPill(
-                            icon = Icons.Filled.Download,
-                            label = "Export EPUB",
-                            enabled = true,
-                            onClick = onExportEpub
+                        Text(
+                            "Book tools",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
                         )
-                        EditorialActionPill(
-                            icon = Icons.Filled.Download,
-                            label = "Export CBZ",
-                            enabled = true,
-                            onClick = onExportCbz
-                        )
-                        EditorialActionPill(
-                            icon = Icons.Filled.AutoStories,
-                            label = "Highlights (.md)",
-                            enabled = true,
-                            onClick = {
-                                markdownLauncher.launch(
-                                    (book.title.replace(
-                                        Regex("[^A-Za-z0-9]+"), "-"
-                                    ).trim('-') + "-highlights.md")
-                                )
-                            }
-                        )
-                        EditorialActionPill(
-                            icon = Icons.Filled.Share,
-                            label = "Copy details",
-                            enabled = true,
-                            onClick = {
-                                clipboard.setText(
-                                    androidx.compose.ui.text
-                                        .AnnotatedString(
-                                            app.xreader.ui.book
-                                                .BookCopyDetails.build(
-                                                    title = book.title,
-                                                    author = book.author,
-                                                    chapterCount =
-                                                        state.chapters.size,
-                                                    downloadedCount =
-                                                        state.downloadedCount,
-                                                    statusLabel =
-                                                        editorialStatusLabel(
-                                                            state.bookMeta
-                                                                .status
-                                                        ),
-                                                    description =
-                                                        book.description,
-                                                    chaptersError =
-                                                        state.chaptersError,
-                                                    isFenrirBook =
-                                                        app.xreader.ui.book
-                                                            .BookCopyDetails
-                                                            .isFenrir(
-                                                                state
-                                                                    .providerName
-                                                            ),
-                                                    logEntries =
-                                                        app.xreader
-                                                            .data.extension
-                                                            .DiagnosticLog
-                                                            .entries()
-                                                )
-                                        )
-                                )
-                                viewModel.notifyMessage(
-                                    "Book details copied"
-                                )
-                            }
-                        )
-                    }
-                    if (book.description.isNullOrBlank() &&
-                        book.sourceType == SourceType.EXTENSION
-                    ) {
-                        TextButton(
-                            onClick = {
-                                viewModel.findDetailsFromSources()
-                            }
+                        FlowRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(8.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Find details from a source")
+                            EditorialActionPill(
+                                icon = Icons.Filled.Download,
+                                label = "Export EPUB",
+                                enabled = true,
+                                onClick = onExportEpub
+                            )
+                            EditorialActionPill(
+                                icon = Icons.Filled.Download,
+                                label = "Export CBZ",
+                                enabled = true,
+                                onClick = onExportCbz
+                            )
+                            EditorialActionPill(
+                                icon = Icons.Filled.AutoStories,
+                                label = "Highlights (.md)",
+                                enabled = true,
+                                onClick = {
+                                    markdownLauncher.launch(
+                                        (book.title.replace(
+                                            Regex("[^A-Za-z0-9]+"), "-"
+                                        ).trim('-') + "-highlights.md")
+                                    )
+                                }
+                            )
+                            EditorialActionPill(
+                                icon = Icons.Filled.Share,
+                                label = "Copy details",
+                                enabled = true,
+                                onClick = {
+                                    clipboard.setText(
+                                        androidx.compose.ui.text
+                                            .AnnotatedString(
+                                                app.xreader.ui.book
+                                                    .BookCopyDetails.build(
+                                                        title = book.title,
+                                                        author = book.author,
+                                                        chapterCount =
+                                                            state.chapters.size,
+                                                        downloadedCount =
+                                                            state.downloadedCount,
+                                                        statusLabel =
+                                                            editorialStatusLabel(
+                                                                state.bookMeta
+                                                                    .status
+                                                            ),
+                                                        description =
+                                                            book.description,
+                                                        chaptersError =
+                                                            state.chaptersError,
+                                                        isFenrirBook =
+                                                            app.xreader.ui.book
+                                                                .BookCopyDetails
+                                                                .isFenrir(
+                                                                    state
+                                                                        .providerName
+                                                                ),
+                                                        logEntries =
+                                                            app.xreader
+                                                                .data.extension
+                                                                .DiagnosticLog
+                                                                .entries()
+                                                    )
+                                            )
+                                    )
+                                    viewModel.notifyMessage(
+                                        "Book details copied"
+                                    )
+                                }
+                            )
+                        }
+                        if (book.description.isNullOrBlank() &&
+                            book.sourceType == SourceType.EXTENSION
+                        ) {
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.findDetailsFromSources()
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Find details from a source")
+                            }
                         }
                     }
                 }
             }
 
-            item(key = "ed-cleanup") {
-                Column(
-                    Modifier.padding(
-                        start = 20.dp, end = 20.dp, top = 24.dp
-                    )
-                ) {
-                    BookCleanupActions(
-                        viewModel = viewModel,
-                        bookTitle = book.title,
-                        isLocalFile = book.sourceType ==
-                            SourceType.LOCAL_FILE,
-                        onRemoved = onBack,
-                        confirmRemove = confirmRemove,
-                        onConfirmRemoveChange = { confirmRemove = it }
-                    )
+            if (book.sourceType != SourceType.LOCAL_FILE) {
+                item(key = "ed-cleanup") {
+                    Surface(
+                        color = colors.surfaceContainerLow,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 20.dp, end = 20.dp, top = 14.dp
+                            )
+                    ) {
+                        Row(
+                            Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                color = colors.secondaryContainer,
+                                shape = CircleShape,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.DeleteSweep,
+                                        contentDescription = null,
+                                        tint = colors.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Downloaded chapters",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface
+                                )
+                                Text(
+                                    if (state.downloadedCount > 0) {
+                                        "${state.downloadedCount} saved offline"
+                                    } else {
+                                        "No offline chapters saved yet"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { confirmClearDownloads = true },
+                                enabled = state.downloadedCount > 0,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text("Delete")
+                            }
+                        }
+                    }
                 }
             }
             }
@@ -3034,6 +3158,178 @@ private fun EditorialBookDetailContent(
     // preview, so a move could be started but never confirmed.
     // Nothing has changed yet; the numbers here are exactly
     // what "Move this book" will do.
+    if (switchSourceDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { switchSourceDialogOpen = false },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.SwapHoriz,
+                        contentDescription = null,
+                        tint = colors.primary
+                    )
+                    Text("Switch source")
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Pick another site carrying this book. Your reading progress carries over.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                    when (state.otherSourcesState) {
+                        OtherSourcesState.NOT_LOADED,
+                        OtherSourcesState.LOADING -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                "Searching your other sources…",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                        OtherSourcesState.FAILED -> Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                "Couldn't search other sources right now.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.error
+                            )
+                            FilledTonalButton(
+                                onClick = { viewModel.loadOtherSources() }
+                            ) { Text("Try again") }
+                        }
+                        OtherSourcesState.LOADED -> {
+                            if (state.otherSources.isEmpty()) {
+                                Text(
+                                    "No automatic match found on your other sources.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurfaceVariant
+                                )
+                                FilledTonalButton(
+                                    onClick = {
+                                        switchSourceDialogOpen = false
+                                        onFindTitle(book.title)
+                                    }
+                                ) {
+                                    Text("Search all sources")
+                                }
+                            } else {
+                                state.otherSources.forEach { candidate ->
+                                    Surface(
+                                        color = colors.surfaceContainerHigh,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            Modifier.padding(
+                                                horizontal = 12.dp,
+                                                vertical = 10.dp
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    candidate.sourceName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    if (candidate.inLibraryBookId != null) {
+                                                        "In library" +
+                                                            if (candidate.downloadedCount > 0) {
+                                                                " · ${candidate.downloadedCount} saved"
+                                                            } else {
+                                                                ""
+                                                            }
+                                                    } else {
+                                                        "Not in library yet"
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.onSurfaceVariant
+                                                )
+                                            }
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    switchSourceDialogOpen = false
+                                                    viewModel.previewSwitch(candidate)
+                                                },
+                                                contentPadding = PaddingValues(
+                                                    horizontal = 12.dp,
+                                                    vertical = 6.dp
+                                                )
+                                            ) {
+                                                Text("Move")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        switchSourceDialogOpen = false
+                        onFindTitle(book.title)
+                    }
+                ) { Text("Search manually") }
+            },
+            dismissButton = {
+                TextButton(onClick = { switchSourceDialogOpen = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    if (confirmClearDownloads) {
+        val mbText = "%.1f MB".format(clearDownloadsSizeBytes / (1024f * 1024f))
+        AlertDialog(
+            onDismissRequest = { confirmClearDownloads = false },
+            title = { Text("Delete downloaded chapters?") },
+            text = {
+                Text(
+                    "This frees $mbText on this phone. The book, your place in it, " +
+                        "and your bookmarks are all kept — chapters can be downloaded again."
+                )
+            },
+            confirmButton = {
+                FilledTonalButton(
+                    onClick = {
+                        confirmClearDownloads = false
+                        viewModel.deleteDownloadedChapters()
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearDownloads = false }) {
+                    Text("Keep them")
+                }
+            }
+        )
+    }
+
     val preview = state.switchPreview
     val switchCandidate = state.switchCandidate
     if (preview != null && switchCandidate != null) {
@@ -4031,3 +4327,698 @@ private fun EditorialActionPill(
         }
     }
 }
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun EditorialTagsCard(
+    state: BookDetailUiState,
+    engineLabel: String,
+    onOpenTag: (String) -> Unit,
+    onAddTag: (String) -> Unit,
+    onRemoveTag: (String) -> Unit,
+    onSuggest: () -> Unit,
+    onSuggestAi: () -> Unit,
+    onAcceptSuggestion: (app.xreader.data.ai.TagSuggestion) -> Unit,
+    onDismissSuggestion: (app.xreader.data.ai.TagSuggestion) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var draft by remember { mutableStateOf("") }
+    Surface(
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = colors.secondaryContainer,
+                    shape = CircleShape,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.Label,
+                            contentDescription = null,
+                            tint = colors.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Text(
+                    "Tags",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                if (state.tags.isNotEmpty()) {
+                    Surface(
+                        color = colors.surfaceContainerHigh,
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            "${state.tags.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(
+                                horizontal = 8.dp, vertical = 3.dp
+                            )
+                        )
+                    }
+                }
+            }
+            if (state.tags.isEmpty()) {
+                Text(
+                    "No tags yet. Add tags to group and find similar books.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.tags.forEach { tag ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onOpenTag(tag.slug) },
+                            shape = RoundedCornerShape(12.dp),
+                            label = {
+                                Text(
+                                    app.xreader.data.library.TagRegistry
+                                        .displayFor(tag.slug) +
+                                        if (tag.origin ==
+                                            app.xreader.data.db.TagOrigin.INFERRED
+                                        ) {
+                                            " · suggested"
+                                        } else {
+                                            ""
+                                        }
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Remove tag",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { onRemoveTag(tag.slug) }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    placeholder = { Text("Add a tag") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                FilledTonalButton(
+                    onClick = {
+                        onAddTag(draft)
+                        draft = ""
+                    },
+                    enabled = draft.isNotBlank(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add")
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EditorialActionPill(
+                    icon = Icons.Filled.AutoAwesome,
+                    label = if (state.tagSuggestBusy) {
+                        "Asking AI…"
+                    } else {
+                        "AI suggest"
+                    },
+                    enabled = !state.tagSuggestBusy,
+                    onClick = onSuggestAi
+                )
+                EditorialActionPill(
+                    icon = Icons.Filled.Label,
+                    label = "From synopsis",
+                    enabled = true,
+                    onClick = onSuggest
+                )
+            }
+            app.xreader.ui.ai.EngineChip(label = engineLabel)
+            state.tagSuggestNote?.let { note ->
+                Text(
+                    note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
+            if (state.tagSuggestions.isNotEmpty()) {
+                Text(
+                    "Tap a tag to add it, or × to dismiss.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.tagSuggestions.forEach { suggestion ->
+                        FilterChip(
+                            selected = false,
+                            onClick = { onAcceptSuggestion(suggestion) },
+                            shape = RoundedCornerShape(12.dp),
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = "Add tag",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text(suggestion.displayName) },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Dismiss suggestion",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable {
+                                            onDismissSuggestion(suggestion)
+                                        }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialSwitchSourceCard(
+    state: BookDetailUiState,
+    onLoadOtherSources: () -> Unit,
+    onFindTitle: () -> Unit,
+    onOpenCopy: (Long) -> Unit,
+    onPreviewMove: (OtherSourceCandidate) -> Unit,
+    onMerge: (Long) -> Unit,
+    onUnmerge: (Long) -> Unit
+) {
+    val book = state.book ?: return
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (book.sourceType == SourceType.EXTENSION) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        color = colors.primaryContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.SwapHoriz,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Switch source",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface
+                        )
+                        if (state.providerName.isNotBlank()) {
+                            Text(
+                                "Currently on ${state.providerName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "Move this book to another site if chapters are missing or slow. Your reading progress carries over.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                when (state.otherSourcesState) {
+                    OtherSourcesState.NOT_LOADED -> Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = onLoadOtherSources,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.SwapHoriz,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Find other sources")
+                        }
+                        TextButton(onClick = onFindTitle) {
+                            Text("Search all")
+                        }
+                    }
+                    OtherSourcesState.LOADING -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text(
+                            "Checking your other sources…",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    OtherSourcesState.FAILED -> Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledTonalButton(
+                            onClick = onLoadOtherSources,
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text("Try again") }
+                        TextButton(onClick = onFindTitle) {
+                            Text("Search all")
+                        }
+                    }
+                    OtherSourcesState.LOADED -> {
+                        if (state.otherSources.isEmpty()) {
+                            Text(
+                                "No other source matched this title automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                            FilledTonalButton(
+                                onClick = onFindTitle,
+                                shape = RoundedCornerShape(14.dp)
+                            ) { Text("Search all sources") }
+                        } else {
+                            state.otherSources.forEach { candidate ->
+                                Surface(
+                                    color = colors.surfaceContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        Modifier.padding(
+                                            horizontal = 12.dp,
+                                            vertical = 10.dp
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                candidate.sourceName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                if (candidate.inLibraryBookId != null) {
+                                                    "In your library" +
+                                                        if (candidate.downloadedCount > 0) {
+                                                            " · ${candidate.downloadedCount} saved"
+                                                        } else {
+                                                            ""
+                                                        }
+                                                } else {
+                                                    "Not in your library yet"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.onSurfaceVariant
+                                            )
+                                        }
+                                        if (candidate.inLibraryBookId != null) {
+                                            TextButton(
+                                                onClick = {
+                                                    onOpenCopy(candidate.inLibraryBookId)
+                                                }
+                                            ) { Text("Open") }
+                                        }
+                                        FilledTonalButton(
+                                            onClick = { onPreviewMove(candidate) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(
+                                                horizontal = 12.dp, vertical = 6.dp
+                                            )
+                                        ) { Text("Move") }
+                                    }
+                                }
+                            }
+                            TextButton(onClick = onFindTitle) {
+                                Text("Search all sources manually")
+                            }
+                        }
+                    }
+                }
+            }
+            if (state.duplicates.isNotEmpty()) {
+                if (book.sourceType == SourceType.EXTENSION) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                Text(
+                    "Same book, another copy",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Merging hides the extra copy without deleting it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                state.duplicates.forEach { duplicate ->
+                    Surface(
+                        color = colors.surfaceContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    duplicate.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    duplicate.localFormat.name +
+                                        if (duplicate.totalChapters > 0) {
+                                            if (duplicate.localFormat == BookFormat.PDF) {
+                                                " · ${duplicate.totalChapters} pages"
+                                            } else {
+                                                " · ${duplicate.totalChapters} chapters"
+                                            }
+                                        } else {
+                                            ""
+                                        },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { onMerge(duplicate.id) },
+                                shape = RoundedCornerShape(12.dp)
+                            ) { Text("Merge") }
+                        }
+                    }
+                }
+            }
+            if (state.mergedCopies.isNotEmpty()) {
+                if (book.sourceType == SourceType.EXTENSION ||
+                    state.duplicates.isNotEmpty()
+                ) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                Text(
+                    "Merged copies",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                state.mergedCopies.forEach { copy ->
+                    Surface(
+                        color = colors.surfaceContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                copy.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { onUnmerge(copy.id) }) {
+                                Text("Unmerge")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialEnrichmentCard(
+    state: BookDetailUiState,
+    onOpenRelated: (app.xreader.extensionapi.SourceBook) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val hasReviews = !state.reviews.isNullOrEmpty()
+    val hasComments = !state.comments.isNullOrEmpty()
+    val related = state.related
+    val hasRelated = !related.isNullOrEmpty()
+    val bothUnsupported = state.reviews == null && state.comments == null && !hasRelated
+
+    Surface(
+        color = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (bothUnsupported) {
+                Text(
+                    "Reviews & comments",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                Text(
+                    "This source doesn't share reviews or comments.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+                return@Column
+            }
+
+            if (state.reviews != null) {
+                Text(
+                    "Reviews",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                if (!hasReviews) {
+                    Text(
+                        "No reviews yet on this source.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                } else {
+                    val rated = state.reviews.mapNotNull { it.rating }
+                    if (rated.isNotEmpty()) {
+                        Text(
+                            "★ %.1f average · ${state.reviews.size} review(s)".format(
+                                rated.sum() / rated.size
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.primary
+                        )
+                    }
+                    state.reviews.take(10).forEach { review ->
+                        Surface(
+                            color = colors.surfaceContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    review.author +
+                                        (review.rating?.let { " · ★ $it" } ?: "") +
+                                        (review.dateText?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant
+                                )
+                                Text(
+                                    review.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.comments != null) {
+                if (state.reviews != null) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                Text(
+                    "Comments",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                if (!hasComments) {
+                    Text(
+                        "No comments yet on this source.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                } else {
+                    state.comments.take(10).forEach { comment ->
+                        Surface(
+                            color = colors.surfaceContainer,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    comment.author +
+                                        (comment.dateText?.let { " · $it" } ?: ""),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.onSurfaceVariant
+                                )
+                                Text(
+                                    comment.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hasRelated && related != null) {
+                if (state.reviews != null || state.comments != null) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
+                Text(
+                    "Readers also read",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface
+                )
+                androidx.compose.foundation.lazy.LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(related.take(10), key = { it.id }) { other ->
+                        Column(
+                            Modifier
+                                .width(112.dp)
+                                .clickable { onOpenRelated(other) }
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(width = 112.dp, height = 160.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surfaceContainerHigh)
+                            ) {
+                                if (!other.coverUrl.isNullOrBlank()) {
+                                    coil.compose.SubcomposeAsyncImage(
+                                        model = other.coverUrl,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                        loading = {
+                                            app.xreader.ui.library.PlaceholderCover(
+                                                title = other.title,
+                                                author = other.author,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        },
+                                        error = {
+                                            app.xreader.ui.library.PlaceholderCover(
+                                                title = other.title,
+                                                author = other.author,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                    )
+                                } else {
+                                    app.xreader.ui.library.PlaceholderCover(
+                                        title = other.title,
+                                        author = other.author,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                other.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = colors.onSurface
+                            )
+                            Text(
+                                other.author ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
