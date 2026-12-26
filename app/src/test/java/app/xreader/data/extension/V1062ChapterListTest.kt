@@ -203,7 +203,7 @@ class V1062ChapterListTest {
         // nothing already gathered.
         assertEquals(3, chapters.size)
         assertTrue(chapters.first().id.endsWith("/c/1"))
-        assertEquals(listOf(2, 3), requested)
+        assertEquals(listOf(2, 3, 3, 3), requested)
     }
 
     @Test

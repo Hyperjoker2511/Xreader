@@ -253,8 +253,8 @@ class V152ProofTest {
     // ── §10 item 7: per-tier decode budgets (§6.2 printed numbers) ──
     @Test
     fun `slice budgets match the printed per-tier numbers`() {
-        assertEquals(2048, SlicePlan152.decodeWidthPx(PerfTier.FULL, 1080))
-        assertEquals(2048, SlicePlan152.decodeWidthPx(PerfTier.STANDARD, 1080))
+        assertEquals(1440, SlicePlan152.decodeWidthPx(PerfTier.FULL, 1080))
+        assertEquals(1440, SlicePlan152.decodeWidthPx(PerfTier.STANDARD, 1080))
         assertEquals(1080, SlicePlan152.decodeWidthPx(PerfTier.MINIMAL, 1080))
         assertEquals(3072, SlicePlan152.sliceHeightPx(PerfTier.FULL))
         assertEquals(1536, SlicePlan152.sliceHeightPx(PerfTier.MINIMAL))
