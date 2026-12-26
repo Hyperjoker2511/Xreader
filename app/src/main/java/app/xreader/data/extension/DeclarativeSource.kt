@@ -2893,7 +2893,12 @@ class DeclarativeSource(
                 return@mapIndexedNotNull null
             }
             val absoluteLink = absolute(link, pageUrl)
-            if (!LinkInference.isSameSiteHost(pageUrl, absoluteLink)) {
+            val sameSite = LinkInference.isSameSiteHost(pageUrl, absoluteLink) ||
+                LinkInference.isSameSiteHost(config.baseUrl, absoluteLink) ||
+                config.extraDomains.any { domain ->
+                    LinkInference.isSameSiteHost("https://$domain/", absoluteLink)
+                }
+            if (!sameSite) {
                 crossHost++
                 return@mapIndexedNotNull null
             }

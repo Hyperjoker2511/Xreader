@@ -1745,8 +1745,12 @@ class SourceBookSync(
             plan.dropped.forEach { chapterDao.delete(it) }
             val moves = (plan.updates + plan.keptStale)
                 .filter { it.row.index != it.newIndex }
+            val parkBase = minOf(
+                -1_000_000,
+                (chapterDao.forBook(bookId).minOfOrNull { it.index } ?: 0) - 1
+            )
             moves.forEachIndexed { i, update ->
-                chapterDao.update(update.row.copy(index = -1_000_000 - i))
+                chapterDao.update(update.row.copy(index = parkBase - i))
             }
             (plan.updates + plan.keptStale).forEach { update ->
                 val changed = update.row.index != update.newIndex ||
@@ -1778,9 +1782,13 @@ class SourceBookSync(
             // doc above) — the table is re-read HERE, inside
             // the transaction, after this plan's own drops
             // and moves have landed, so the check sees the
-            // true occupants of every target index.
+            // true occupants of every target index. Also track
+            // indices already claimed by earlier inserts in this
+            // batch so duplicate target indices never throw
+            // SQLITE_CONSTRAINT_UNIQUE (bookId, index).
             val landedByIndex = chapterDao.forBook(bookId)
                 .associateBy { it.index }
+            val usedIndices = landedByIndex.keys.toMutableSet()
             var appendCursor = maxOf(
                 landedByIndex.keys.maxOrNull() ?: -1,
                 plan.inserts.maxOfOrNull { it.index } ?: -1
@@ -1788,13 +1796,22 @@ class SourceBookSync(
             val safeInserts = plan.inserts.mapNotNull { insert ->
                 val occupant = landedByIndex[insert.index]
                 when {
-                    occupant == null -> insert
-                    ChapterIdentity.canonicalKey(
-                        occupant.remoteId ?: ""
-                    ) == ChapterIdentity.canonicalKey(
-                        insert.fetched.id
-                    ) -> null // already landed — drop the replay
-                    else -> insert.copy(index = appendCursor++)
+                    occupant != null &&
+                        ChapterIdentity.canonicalKey(
+                            occupant.remoteId ?: ""
+                        ) == ChapterIdentity.canonicalKey(
+                            insert.fetched.id
+                        ) -> null // already landed — drop the replay
+                    insert.index in usedIndices -> {
+                        while (appendCursor in usedIndices) appendCursor++
+                        val nextIndex = appendCursor++
+                        usedIndices += nextIndex
+                        insert.copy(index = nextIndex)
+                    }
+                    else -> {
+                        usedIndices += insert.index
+                        insert
+                    }
                 }
             }
             safeInserts.forEach { insert ->
