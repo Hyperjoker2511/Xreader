@@ -33,6 +33,11 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -570,24 +575,95 @@ private fun M3MeHub(
 ) {
     val avatarShape = androidx.compose.material3.MaterialShapes
         .Cookie9Sided.toShape()
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf("")
+    }
     Column(Modifier.fillMaxSize()) {
         androidx.compose.material3.MediumTopAppBar(
             title = { Text("Profile") }
         )
+        app.xreader.ui.common.M3AdaptiveContainer {
         Column(
             Modifier
+                .fillMaxWidth()
                 .verticalScroll(
                     androidx.compose.foundation.rememberScrollState()
                 )
                 .padding(
                     start = 16.dp, end = 16.dp, top = 8.dp,
                     bottom = effectiveBottomPadding(
-                        8.dp,
+                        88.dp,
                         app.xreader.ui.theme.LocalDockClearance.current
                     )
-                ),
+                )
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search settings") },
+                leadingIcon = {
+                    Icon(Icons.Filled.Search, contentDescription = null)
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        androidx.compose.material3.IconButton(
+                            onClick = { searchQuery = "" }
+                        ) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Clear search"
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            )
+            if (searchQuery.isNotBlank()) {
+                val quickMatches = androidx.compose.runtime.remember(searchQuery) {
+                    SettingsSearchIndex.search(searchQuery)
+                }
+                if (quickMatches.isNotEmpty()) {
+                    app.xreader.ui.common.M3SettingsGroupCard {
+                        quickMatches.forEachIndexed { idx, entry ->
+                            if (idx > 0) {
+                                app.xreader.ui.common.M3SettingsGroupDivider()
+                            }
+                            androidx.compose.material3.ListItem(
+                                headlineContent = { Text(entry.title) },
+                                supportingContent = { Text(entry.subtitle) },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                colors = androidx.compose.material3.ListItemDefaults.colors(
+                                    containerColor = androidx.compose.ui.graphics.Color.Transparent
+                                ),
+                                modifier = Modifier.clickable(onClick = onCustomise)
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        "No settings match “${searchQuery.trim()}”.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(
+                            horizontal = 4.dp, vertical = 12.dp
+                        )
+                    )
+                }
+            }
             if (healNote != null) {
                 androidx.compose.material3.Card(
                     colors = androidx.compose.material3.CardDefaults
@@ -825,6 +901,7 @@ private fun M3MeHub(
                     }
                 }
             }
+        }
         }
     }
 }

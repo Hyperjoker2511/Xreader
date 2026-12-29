@@ -69,16 +69,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.SwitchDefaults
@@ -326,6 +329,7 @@ fun M3CustomisePage(
     val legacyNote by viewModel.legacyClearNote.collectAsState()
     // The open focused page's door id, or null for the hub.
     var openDoor by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = openDoor != null) { openDoor = null }
     val doorTitles = mapOf(
         "design" to "Design",
@@ -358,29 +362,98 @@ fun M3CustomisePage(
                 }
             }
         )
-        // Code 124 (audit D16): the terminal padding repays
-        // the shell's dock clearance — under the Material 3
-        // design's then-floating pill every branch of this
-        // page (the hub and all eleven focused pages share
-        // this one scroll column) trapped its tail 16dp short
-        // of the pill. One fix point, every branch. (Code
-        // 140: the M3 phone bar is docked in the layout flow
-        // and the shell's clearance is 0.dp, so this now
-        // resolves to the standing 16dp — the maxOf call
-        // stays correct for the rail shell too.)
+        // Code 124 (audit D16) + Phase 2: wrap inside
+        // M3AdaptiveContainer so tablets/foldables never
+        // stretch cards edge-to-edge, and guarantee 88.dp+
+        // + navigationBarsPadding clearance so no row clips
+        // behind the floating pill or system nav bar.
         val dockClearance = app.xreader.ui.theme.LocalDockClearance.current
+        app.xreader.ui.common.M3AdaptiveContainer {
         Column(
             Modifier
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = 16.dp, end = 16.dp, top = 8.dp,
                     bottom = app.xreader.ui.theme
-                        .effectiveBottomPadding(16.dp, dockClearance)
+                        .effectiveBottomPadding(88.dp, dockClearance)
+                )
+                .then(
+                    androidx.compose.ui.Modifier.navigationBarsPadding()
                 ),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             when (openDoor) {
                 null -> {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search settings") },
+                        leadingIcon = {
+                            Icon(
+                                androidx.compose.material.icons.Icons.Filled.Search,
+                                contentDescription = null
+                            )
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        androidx.compose.material.icons.Icons.Filled.Close,
+                                        contentDescription = "Clear search"
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    )
+                    val searchResults = remember(searchQuery) {
+                        SettingsSearchIndex.search(searchQuery)
+                    }
+                    if (searchQuery.isNotBlank()) {
+                        if (searchResults.isEmpty()) {
+                            Text(
+                                "No settings match “${searchQuery.trim()}”.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(
+                                    horizontal = 4.dp, vertical = 12.dp
+                                )
+                            )
+                        } else {
+                            app.xreader.ui.common.M3SettingsGroupCard {
+                                searchResults.forEachIndexed { idx, entry ->
+                                    if (idx > 0) {
+                                        app.xreader.ui.common.M3SettingsGroupDivider()
+                                    }
+                                    ListItem(
+                                        headlineContent = { Text(entry.title) },
+                                        supportingContent = { Text(entry.subtitle) },
+                                        trailingContent = {
+                                            Icon(
+                                                Icons.Filled.ChevronRight,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        },
+                                        colors = ListItemDefaults.colors(
+                                            containerColor = Color.Transparent
+                                        ),
+                                        modifier = Modifier.clickable {
+                                            openDoor = entry.doorId
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
                     // ── THE HUB: eleven doors, zero controls ──
                     Text(
                         "One door per group. Each door says how " +
@@ -1415,29 +1488,18 @@ fun M3CustomisePage(
                                 }
                             }
                         )
-                        Column(
-                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                "Webtoon side padding: " +
-                                    "${reader.webtoonSidePadding}%",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Slider(
-                                value = reader.webtoonSidePadding
-                                    .toFloat(),
-                                onValueChange = { value ->
-                                    viewModel.updateReader {
-                                        it.copy(
-                                            webtoonSidePadding =
-                                                value.toInt()
-                                        )
-                                    }
-                                },
-                                valueRange = 0f..25f,
-                                steps = 24
-                            )
-                        }
+                        app.xreader.ui.common.M3SliderWithBadge(
+                            label = "Webtoon side padding",
+                            value = reader.webtoonSidePadding.toFloat(),
+                            valueText = "${reader.webtoonSidePadding}%",
+                            onValueChange = { value ->
+                                viewModel.updateReader {
+                                    it.copy(webtoonSidePadding = value.toInt())
+                                }
+                            },
+                            valueRange = 0f..25f,
+                            steps = 24
+                        )
                         M3SegmentedRow(
                             label = "Page fit",
                             options = app.xreader.domain.reader
@@ -1714,25 +1776,17 @@ fun M3CustomisePage(
                 "accessibility" -> {
                     M3SettingsGroup("Accessibility & motion")
                     M3GroupCard {
-                        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                            Text(
-                                "App size — ${AppearanceValidation.formatAppSize(appearance.appSize)}",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                "How big everything is on this phone — the whole " +
-                                    "screen, not just the words. This is the only " +
-                                    "size control in the app.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Slider(
-                                value = appearance.appSize,
-                                onValueChange = { viewModel.setAppSize(it) },
-                                valueRange = AppearanceValidation.APP_SIZE_RANGE,
-                                steps = 11
-                            )
-                        }
+                        app.xreader.ui.common.M3SliderWithBadge(
+                            label = "App size",
+                            supportingText = "How big everything is on this phone — the whole " +
+                                "screen, not just the words. This is the only " +
+                                "size control in the app.",
+                            value = appearance.appSize,
+                            valueText = AppearanceValidation.formatAppSize(appearance.appSize),
+                            onValueChange = { viewModel.setAppSize(it) },
+                            valueRange = AppearanceValidation.APP_SIZE_RANGE,
+                            steps = 11
+                        )
                         M3SwitchRow(
                             label = "Reduce motion",
                             description = "Calms the app's animations down to simple fades; also selects the Standard motion scheme.",
@@ -1863,6 +1917,7 @@ fun M3CustomisePage(
                 }
             }
         }
+        }
     }
     if (confirmLegacy) {
         AlertDialog(
@@ -1952,12 +2007,14 @@ fun M3StorageScreen(
         val dockClearance = app.xreader.ui.theme.LocalDockClearance.current
         Column(
             Modifier
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = 16.dp, end = 16.dp, top = 8.dp,
                     bottom = app.xreader.ui.theme
-                        .effectiveBottomPadding(16.dp, dockClearance)
-                ),
+                        .effectiveBottomPadding(88.dp, dockClearance)
+                )
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
         M3SettingsGroup("Storage")
@@ -2448,7 +2505,7 @@ private fun M3GroupCard(content: @Composable () -> Unit) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 6.dp)

@@ -56,41 +56,61 @@ fun LabsScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                 }
             )
-            Text(
-                "Experiments live here. They're real features, but their " +
-                    "quality depends on your device — if one misbehaves it " +
-                    "turns itself off and tells you why. Your reading is " +
-                    "never affected.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-            androidx.compose.material3.ListItem(
-                headlineContent = {
-                    Text("Eye-tracking page turns — EXPERIMENTAL")
-                },
-                supportingContent = {
+            app.xreader.ui.common.M3AdaptiveContainer {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp, end = 16.dp, top = 8.dp,
+                            bottom = app.xreader.ui.theme.effectiveBottomPadding(
+                                88.dp,
+                                app.xreader.ui.theme.LocalDockClearance.current
+                            )
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
-                        "Double-blink, nod, or hold your gaze down to turn " +
-                            "the page. Uses the front camera on this device " +
-                            "only — nothing is recorded or sent anywhere. " +
-                            "Needs the camera permission, asked for only " +
-                            "when you turn this on."
+                        "Experiments live here. They're real features, but their " +
+                            "quality depends on your device — if one misbehaves it " +
+                            "turns itself off and tells you why. Your reading is " +
+                            "never affected.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
-                },
-                trailingContent = {
-                    androidx.compose.material3.Switch(
-                        checked = config.eyeTracking,
-                        onCheckedChange = { on ->
-                            scope.launch {
-                                container.readerPrefs.update {
-                                    it.copy(eyeTracking = on)
-                                }
-                            }
-                        }
-                    )
+                    app.xreader.ui.common.M3SettingsGroupCard {
+                        androidx.compose.material3.ListItem(
+                            headlineContent = {
+                                Text("Eye-tracking page turns — EXPERIMENTAL")
+                            },
+                            supportingContent = {
+                                Text(
+                                    "Double-blink, nod, or hold your gaze down to turn " +
+                                        "the page. Uses the front camera on this device " +
+                                        "only — nothing is recorded or sent anywhere. " +
+                                        "Needs the camera permission, asked for only " +
+                                        "when you turn this on."
+                                )
+                            },
+                            trailingContent = {
+                                androidx.compose.material3.Switch(
+                                    checked = config.eyeTracking,
+                                    onCheckedChange = { on ->
+                                        scope.launch {
+                                            container.readerPrefs.update {
+                                                it.copy(eyeTracking = on)
+                                            }
+                                        }
+                                    }
+                                )
+                            },
+                            colors = androidx.compose.material3.ListItemDefaults.colors(
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent
+                            )
+                        )
+                    }
                 }
-            )
+            }
         }
         return
     }

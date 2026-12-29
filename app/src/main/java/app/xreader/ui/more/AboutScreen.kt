@@ -575,7 +575,7 @@ private fun M3AboutContent(
                     start = 20.dp, end = 20.dp, top = 16.dp,
                     bottom = app.xreader.ui.theme
                         .effectiveBottomPadding(
-                            16.dp,
+                            88.dp,
                             app.xreader.ui.theme
                                 .LocalDockClearance.current
                         )

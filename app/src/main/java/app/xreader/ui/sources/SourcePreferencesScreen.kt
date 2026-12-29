@@ -151,21 +151,33 @@ fun SourcePreferencesScreen(
                             Modifier
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState())
-                                .padding(bottom = bottomContentPadding(LocalUiMetrics.current, dockVisible = false)),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                .padding(
+                                    bottom = app.xreader.ui.theme.effectiveBottomPadding(
+                                        88.dp,
+                                        app.xreader.ui.theme.LocalDockClearance.current
+                                    )
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            state.rows.forEach { row ->
-                                SourcePrefRowView(
-                                    row = row,
-                                    m3 = m3,
-                                    onCheckedChange = { value ->
-                                        viewModel.setChecked(row, value)
-                                    },
-                                    onOpenChoice = { choiceRow = row },
-                                    onOpenText = { textRow = row },
-                                    onOpenMulti = { multiRow = row },
-                                    onClick = { viewModel.click(row) }
-                                )
+                            app.xreader.ui.common.M3AdaptiveContainer {
+                                app.xreader.ui.common.M3SettingsGroupCard {
+                                    state.rows.forEachIndexed { idx, row ->
+                                        if (idx > 0) {
+                                            app.xreader.ui.common.M3SettingsGroupDivider()
+                                        }
+                                        SourcePrefRowView(
+                                            row = row,
+                                            m3 = m3,
+                                            onCheckedChange = { value ->
+                                                viewModel.setChecked(row, value)
+                                            },
+                                            onOpenChoice = { choiceRow = row },
+                                            onOpenText = { textRow = row },
+                                            onOpenMulti = { multiRow = row },
+                                            onClick = { viewModel.click(row) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

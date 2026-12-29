@@ -344,7 +344,13 @@ private fun UpdatesAboutScreenM3(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(
+                    start = 16.dp, end = 16.dp,
+                    bottom = effectiveBottomPadding(
+                        88.dp,
+                        LocalDockClearance.current
+                    )
+                ),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             // ── Status card: where this install stands ─────

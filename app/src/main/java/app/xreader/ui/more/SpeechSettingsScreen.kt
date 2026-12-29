@@ -446,7 +446,13 @@ private fun SpeechSettingsM3Content(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp)
+                .padding(
+                    start = 16.dp, end = 16.dp,
+                    bottom = app.xreader.ui.theme.effectiveBottomPadding(
+                        88.dp,
+                        app.xreader.ui.theme.LocalDockClearance.current
+                    )
+                )
         ) {
             state.statusMessage?.let { message ->
                 Text(

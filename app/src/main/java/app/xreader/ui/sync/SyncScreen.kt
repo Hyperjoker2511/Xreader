@@ -682,7 +682,12 @@ private fun M3SyncContent(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 32.dp)
+                .padding(
+                    bottom = app.xreader.ui.theme.effectiveBottomPadding(
+                        88.dp,
+                        app.xreader.ui.theme.LocalDockClearance.current
+                    )
+                )
         ) {
             if (state.busy) {
                 androidx.compose.material3.LinearWavyProgressIndicator(
