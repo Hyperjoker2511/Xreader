@@ -580,7 +580,11 @@ private fun M3MeHub(
     var searchQuery by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf("")
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         androidx.compose.material3.MediumTopAppBar(
             title = { Text("Profile") }
         )

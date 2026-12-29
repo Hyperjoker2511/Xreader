@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,7 +92,11 @@ fun ParserRulesEditorScreen(
     var fields by remember(config) {
         mutableStateOf(ParserRulesEditor.fieldsOf(config))
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         // Code 136 (§3.10): under the Material 3 family the
         // header is a stock TopAppBar; the Nocturne header Row
         // below renders exactly as before.

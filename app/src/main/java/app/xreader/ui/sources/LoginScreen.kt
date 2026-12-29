@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebSettings
@@ -327,7 +328,11 @@ fun LoginScreen(
     // screen renders byte-identically.
     if (isM3Design()) {
         val pageLoading = webProgress in 1..99 || (webProgress == 0 && loadError == null)
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = {

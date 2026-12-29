@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,7 +119,11 @@ fun AddSourceScreen(
     // too, on the new onOpenBuiltIn callback (D-121-W4-5).
     // Under Nocturne the shipped screen renders byte-identically.
     if (isM3Design()) {
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             TopAppBar(
                 title = { Text("Add a source") },
                 navigationIcon = {

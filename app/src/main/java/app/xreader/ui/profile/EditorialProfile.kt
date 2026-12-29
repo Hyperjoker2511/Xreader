@@ -175,6 +175,7 @@ internal fun EditorialProfilePage(
     Column(
         Modifier
             .fillMaxSize()
+            .background(colors.background)
             .verticalScroll(rememberScrollState())
     ) {
         // ── Identity band (the Details band form) ─────────────

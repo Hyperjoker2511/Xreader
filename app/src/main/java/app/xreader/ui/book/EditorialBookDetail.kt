@@ -1252,6 +1252,7 @@ private fun EditorialBookDetailContent(
             // language. Both items emit under BOTH tabs:
             // book actions are never buried under a tab
             // (A2). The tiles themselves are unchanged.
+            if (bookTab != BookPageTab.DETAILS) {
             // ── Catch me up + Lore ─────────────────────────────
             item(key = "tiles") {
                 Row(
@@ -1323,6 +1324,7 @@ private fun EditorialBookDetailContent(
                         }
                     )
                 }
+            }
             }
 
             // ── Synopsis ───────────────────────────────────────

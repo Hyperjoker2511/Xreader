@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -88,7 +89,11 @@ fun AddFromLinkScreen(
     // shipped screen below renders byte-identically.
     if (isM3Design()) {
         var m3Tab by remember { mutableStateOf(0) }
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             TopAppBar(
                 title = { Text("Add from link") },
                 navigationIcon = {

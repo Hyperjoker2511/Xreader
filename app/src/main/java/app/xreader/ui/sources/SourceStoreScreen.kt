@@ -443,7 +443,7 @@ fun SourceStoreScreen(
                             )
                         )
                     }
-                    if (packViewModel != null && query.isBlank()) {
+                    if (packViewModel != null && query.isBlank() && mediaFilter != StoreMediaFilter.MANGA) {
                         item(key = "store-pack") {
                             BoxPad {
                                 SourcePacksCardM3(packViewModel)
@@ -1358,10 +1358,17 @@ internal fun StoreRow(
     val meta = listOf(langLine, entry.meta)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
+    androidx.compose.material3.Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         M3InitialAvatar(entry.name, size = 36)
@@ -1479,10 +1486,7 @@ internal fun StoreRow(
             }
         }
     }
-    HorizontalDivider(
-        Modifier.padding(start = 64.dp, end = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
+    }
 }
 
 /** One repository at the foot of the All tab — its doors

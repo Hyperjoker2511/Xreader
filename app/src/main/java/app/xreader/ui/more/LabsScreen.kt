@@ -1,5 +1,6 @@
 package app.xreader.ui.more
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +45,11 @@ fun LabsScreen(container: AppContainer, onBack: () -> Unit) {
     // the SAME wiring (readerPrefs eyeTracking). The Nocturne
     // form below is untouched.
     if (app.xreader.ui.sources.isM3Design()) {
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             androidx.compose.material3.TopAppBar(
                 title = { Text("Labs") },
                 navigationIcon = {

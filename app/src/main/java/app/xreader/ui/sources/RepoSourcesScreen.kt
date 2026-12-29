@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -313,7 +314,11 @@ fun RepoSourcesScreen(
     // outlined cards with Install/Installed toggles. Under
     // Nocturne the shipped screen below renders byte-identically.
     if (isM3Repo) {
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             MediumTopAppBar(
                 title = {
                     Text(

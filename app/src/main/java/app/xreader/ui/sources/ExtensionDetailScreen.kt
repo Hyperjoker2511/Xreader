@@ -1,4 +1,5 @@
 package app.xreader.ui.sources
+import androidx.compose.foundation.background
 import app.xreader.ui.theme.errorTextColor
 import app.xreader.ui.theme.LocalUiMetrics
 import app.xreader.ui.theme.bottomContentPadding
@@ -127,7 +128,11 @@ fun ExtensionDetailScreen(
             )
             return
         }
-        Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
             TopAppBar(
                 title = {
                     Text(

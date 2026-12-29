@@ -1,5 +1,6 @@
 package app.xreader.ui.more
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -430,7 +431,11 @@ private fun SpeechSettingsM3Content(
 ) {
     val state by viewModel.state.collectAsState()
     val settings = state.voiceSettings
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         TopAppBar(
             title = { Text("Text to speech") },
             navigationIcon = {
