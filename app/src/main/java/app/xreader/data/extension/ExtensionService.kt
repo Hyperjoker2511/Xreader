@@ -539,7 +539,11 @@ class ExtensionService(
                     // so an existing link-added row (the owner's
                     // Asura) self-heals on its next load with no
                     // re-add and no migration.
-                    val claimedHosts = keiyoushiClaimedHosts()
+                    val claimedHosts = if (row.packageId.startsWith("bundled.")) {
+                        emptySet()
+                    } else {
+                        keiyoushiClaimedHosts()
+                    }
                     declarativeConfigs.map { rawConfig ->
                         val config = stampKeiyoushiClaimedKind(
                             rawConfig, claimedHosts
@@ -628,6 +632,7 @@ class ExtensionService(
         config: DeclarativeConfig,
         claimedHosts: Set<String>
     ): DeclarativeConfig {
+        if (config.id.startsWith("bundled-")) return config
         if (config.mediaKind.isManga) return config
         if (claimedHosts.isEmpty()) return config
         val host = config.baseUrl.normaliseHost()

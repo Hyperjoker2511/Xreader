@@ -2521,51 +2521,12 @@ private fun <T> M3SegmentedRow(
     selected: T,
     onPick: (T) -> Unit
 ) {
-    Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(label, style = MaterialTheme.typography.bodyLarge)
-        // Code 133 (2026-12-01): the row used to scroll
-        // sideways and let each segment size itself, so on
-        // the phone the segments ran off the right edge
-        // and long labels ("Continue reading", "Right and
-        // left") wrapped and burst the pill's height — the
-        // owner's one-word verdict on the new Settings was
-        // "Ugly". Now the row fills the width, every
-        // segment takes an equal share, and labels stay on
-        // one line (13 sp, ellipsis as the last resort), so
-        // the control is one unbroken pill on every page.
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (value, text) ->
-                // Code 136: the colourway is stock —
-                // SegmentedButtonDefaults.colors() defaults;
-                // the code-122 custom colours are gone. The
-                // code-133 layout contract above is the
-                // verified substance and stays byte-for-byte.
-                SegmentedButton(
-                    selected = value == selected,
-                    onClick = { onPick(value) },
-                    modifier = Modifier.weight(1f),
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = options.size
-                    ),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(
-                            active = value == selected
-                        )
-                    },
-                    label = {
-                        Text(
-                            text,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text
-                                .style.TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-        }
-    }
+    app.xreader.ui.common.M3AdaptiveChoicePicker(
+        label = label,
+        options = options,
+        selected = selected,
+        onPick = onPick
+    )
 }
 
 /**

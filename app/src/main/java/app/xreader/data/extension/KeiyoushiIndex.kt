@@ -550,12 +550,139 @@ object KeiyoushiIndex {
         if (q.isEmpty()) return rows
         val nameMatches = rows.filter { it.name.lowercase().contains(q) }
         if (nameMatches.size == rows.size) return nameMatches
-        val named = nameMatches.toSet()
+        val matched = nameMatches.toMutableSet()
         val domainMatches = rows.filter { row ->
-            row !in named &&
+            row !in matched &&
                 row.domains.any { it.lowercase().contains(q) }
         }
-        return nameMatches + domainMatches
+        matched.addAll(domainMatches)
+        val fuzzyMatches = if (q.length >= 3) {
+            val queryTokens = q.split(SEARCH_TOKEN_SPLIT).filter { it.isNotBlank() }
+            rows.mapNotNull { row ->
+                if (row in matched) return@mapNotNull null
+                val score = fuzzyScore(row.name.lowercase(), queryTokens)
+                if (score != null) row to score else null
+            }.sortedWith(
+                compareBy<Pair<PackageRow, Int>>(
+                    { it.second },
+                    { it.first.name.lowercase() },
+                    { it.first.primaryLang }
+                )
+            ).map { it.first }
+        } else {
+            emptyList()
+        }
+        return nameMatches + domainMatches + fuzzyMatches
+    }
+
+    private val SEARCH_TOKEN_SPLIT = Regex("[^a-z0-9]+")
+
+    /**
+     * Lower is better; null means not close enough. Handles
+     * single/double typos and adjacent transpositions (e.g.
+     * "asuara" -> "Asura Scans", distance 1).
+     */
+    private fun fuzzyScore(
+        nameLower: String,
+        queryTokens: List<String>
+    ): Int? {
+        if (queryTokens.isEmpty()) return null
+        val nameTokens = nameLower.split(SEARCH_TOKEN_SPLIT).filter { it.isNotBlank() }
+        if (nameTokens.isEmpty()) return null
+
+        // Single-token query: match against any word (or compact name prefix).
+        if (queryTokens.size == 1) {
+            val qt = queryTokens[0]
+            if (qt.length < 3) return null
+            val maxDist = if (qt.length >= 6) 2 else 1
+            var best = Int.MAX_VALUE
+            for (nt in nameTokens) {
+                if (nt.contains(qt)) return 0
+                val d = boundedDamerauLevenshtein(qt, nt, maxDist)
+                if (d < best) best = d
+                // Also test matching a prefix of a longer joined word (e.g. "asurascans").
+                if (nt.length > qt.length + maxDist) {
+                    val prefixLen = minOf(nt.length, qt.length + 1)
+                    val pd = boundedDamerauLevenshtein(qt, nt.substring(0, prefixLen), maxDist)
+                    if (pd < best) best = pd
+                }
+            }
+            if (best <= maxDist) return best
+            val compact = nameTokens.joinToString("")
+            val compactDist = if (compact.length > qt.length + maxDist) {
+                boundedDamerauLevenshtein(qt, compact.substring(0, qt.length), maxDist)
+            } else {
+                boundedDamerauLevenshtein(qt, compact, maxDist)
+            }
+            return if (compactDist <= maxDist) compactDist + 1 else null
+        }
+
+        // Multi-token query: every token must match at least one name token.
+        var total = 0
+        for (qt in queryTokens) {
+            val maxDist = when {
+                qt.length < 3 -> 0
+                qt.length >= 6 -> 2
+                else -> 1
+            }
+            var bestToken = Int.MAX_VALUE
+            for (nt in nameTokens) {
+                if (nt.contains(qt)) {
+                    bestToken = 0
+                    break
+                }
+                if (maxDist > 0) {
+                    val d = boundedDamerauLevenshtein(qt, nt, maxDist)
+                    if (d < bestToken) bestToken = d
+                    if (nt.length > qt.length + maxDist) {
+                        val prefixLen = minOf(nt.length, qt.length + 1)
+                        val pd = boundedDamerauLevenshtein(qt, nt.substring(0, prefixLen), maxDist)
+                        if (pd < bestToken) bestToken = pd
+                    }
+                }
+            }
+            if (bestToken > maxDist) return null
+            total += bestToken
+        }
+        return total
+    }
+
+    /** Bounded optimal string alignment (Damerau-Levenshtein) distance.
+     * Returns [maxDist] + 1 immediately when exceeded. */
+    private fun boundedDamerauLevenshtein(
+        a: String,
+        b: String,
+        maxDist: Int
+    ): Int {
+        val n = a.length
+        val m = b.length
+        if (kotlin.math.abs(n - m) > maxDist) return maxDist + 1
+        if (a == b) return 0
+        val prev2 = IntArray(m + 1)
+        val prev = IntArray(m + 1) { it }
+        val curr = IntArray(m + 1)
+        for (i in 1..n) {
+            curr[0] = i
+            var rowMin = curr[0]
+            val ai = a[i - 1]
+            for (j in 1..m) {
+                val cost = if (ai == b[j - 1]) 0 else 1
+                var best = minOf(
+                    curr[j - 1] + 1,
+                    prev[j] + 1,
+                    prev[j - 1] + cost
+                )
+                if (i > 1 && j > 1 && ai == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    best = minOf(best, prev2[j - 2] + 1)
+                }
+                curr[j] = best
+                if (best < rowMin) rowMin = best
+            }
+            if (rowMin > maxDist) return maxDist + 1
+            System.arraycopy(prev, 0, prev2, 0, m + 1)
+            System.arraycopy(curr, 0, prev, 0, m + 1)
+        }
+        return if (prev[m] <= maxDist) prev[m] else maxDist + 1
     }
 
     // ── package catalogue (K3: installable form) ────────────

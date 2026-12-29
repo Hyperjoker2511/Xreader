@@ -1729,7 +1729,10 @@ class SourcesViewModel(private val container: AppContainer) : ViewModel() {
                 // v1.3.2 (scope E): a foreign repo refreshes its
                 // own way (re-read the index, refresh the
                 // sidecar) — the native TOFU walk doesn't apply.
-                if (_foreignRepos.value.containsKey(repo.id)) {
+                if (_foreignRepos.value.containsKey(repo.id) ||
+                    app.xreader.data.extension.KeiyoushiIndex
+                        .isKeiyoushiRepo(repo.name, repo.indexUrl)
+                ) {
                     when (val result = manager.refreshForeignRepo(repo)) {
                         is AppResult.Err ->
                             say(

@@ -85,7 +85,13 @@ fun KeiyoushiRepoScreen(
 
     // Update detection on shelf open (by repo identity —
     // this screen only ever renders for the Keiyoushi repo).
-    LaunchedEffect(repo.id) { viewModel.checkKeiyoushiUpdates() }
+    LaunchedEffect(repo.id) {
+        if (state.keiyoushiRows.isEmpty() && !state.busy) {
+            viewModel.refreshRepo(repo)
+        } else {
+            viewModel.checkKeiyoushiUpdates()
+        }
+    }
 
     val rows = state.keiyoushiRows
     // Language selector options, from the shelf itself:
@@ -468,6 +474,18 @@ fun KeiyoushiRepoScreen(
                         all,
                         key = { "tab-installed-${it.packageName}" }
                     ) { row -> ShelfRow(row) }
+                    if (query.isNotBlank() && availableRows.isNotEmpty()) {
+                        item(key = "installed-cross-head") {
+                            ShelfSectionHeader(
+                                "Matches in All sources",
+                                "${availableRows.size} sources"
+                            )
+                        }
+                        items(
+                            availableRows,
+                            key = { "tab-installed-all-${it.packageName}" }
+                        ) { row -> ShelfRow(row) }
+                    }
                 }
                 ShelfTab.UPDATES -> {
                     if (updateRows.isEmpty()) {
@@ -509,6 +527,18 @@ fun KeiyoushiRepoScreen(
                         items(
                             updateRows,
                             key = { "tab-updates-${it.packageName}" }
+                        ) { row -> ShelfRow(row) }
+                    }
+                    if (query.isNotBlank() && availableRows.isNotEmpty()) {
+                        item(key = "updates-cross-head") {
+                            ShelfSectionHeader(
+                                "Matches in All sources",
+                                "${availableRows.size} sources"
+                            )
+                        }
+                        items(
+                            availableRows,
+                            key = { "tab-updates-all-${it.packageName}" }
                         ) { row -> ShelfRow(row) }
                     }
                 }

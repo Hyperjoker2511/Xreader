@@ -478,4 +478,45 @@ class KeiyoushiIndexTest {
         assertTrue(!KeiyoushiIndex.libExceedsSupported(""))
         assertTrue(!KeiyoushiIndex.libExceedsSupported("beta"))
     }
+
+    @Test
+    fun `shelf search finds typo-tolerant fuzzy matches after exact and domain matches`() {
+        val rows = KeiyoushiIndex.shelfRows(
+            entries = listOf(
+                shelfEntry(
+                    "Asura Scans", "en",
+                    "https://asuracomic.net",
+                    "eu.kanade.tachiyomi.extension.en.asura"
+                ),
+                shelfEntry(
+                    "Asuara Reader", "en",
+                    "https://asuara.example",
+                    "eu.kanade.tachiyomi.extension.en.asuara"
+                ),
+                shelfEntry(
+                    "Zebra Tales", "en",
+                    "https://zebra.example",
+                    "eu.kanade.tachiyomi.extension.en.zebra"
+                )
+            ),
+            convertedHosts = emptySet(),
+            visibility = ContentVisibility.SHOW_ALL,
+            playerStates = emptyMap()
+        )
+        // Exact match leads, fuzzy match ("Asura Scans") follows, unrelated row excluded.
+        assertEquals(
+            listOf("Asuara Reader", "Asura Scans"),
+            KeiyoushiIndex.searchShelf(rows, "asuara").map { it.name }
+        )
+        // Adjacent transposition still finds Asura Scans.
+        assertEquals(
+            listOf("Asura Scans"),
+            KeiyoushiIndex.searchShelf(rows, "ausra").map { it.name }
+        )
+        // Multi-word typo query matches cleanly.
+        assertEquals(
+            listOf("Asura Scans"),
+            KeiyoushiIndex.searchShelf(rows, "asuara scn").map { it.name }
+        )
+    }
 }

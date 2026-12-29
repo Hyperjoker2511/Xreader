@@ -407,13 +407,13 @@ class RepoManager(
                     )
                 )
         }
-        repoDao.update(repo.copy(lastFetchedAt = nowMs()))
         store.writeText(
             store.foreignRepoFile(repo.id),
             repoJson.encodeToString(
                 RepoFormat.ForeignRepo.serializer(), format
             )
         )
+        repoDao.update(repo.copy(lastFetchedAt = nowMs()))
         return AppResult.Ok(format)
     }
 
