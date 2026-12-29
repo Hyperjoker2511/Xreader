@@ -231,6 +231,15 @@ class DonorReaderView @JvmOverloads constructor(
 
     // ------------------------------------------------------------ submit
 
+    @Volatile
+    private var lowRamProfile: Boolean = false
+
+    fun setLowRamProfile(lowRam: Boolean) {
+        if (lowRamProfile == lowRam) return
+        lowRamProfile = lowRam
+        recycler.setItemViewCacheSize(MangaPerfProfile.viewCacheSize(lowRam))
+    }
+
     /**
      * Binds a loaded chapter window into the viewer — the
      * donor's Viewer.setChapters + adapter build.
@@ -272,11 +281,14 @@ class DonorReaderView @JvmOverloads constructor(
         items = buildItems(viewerChapters, pages)
 
         val layoutManager = if (isWebtoon) {
-            // One full viewport of extra layout space ahead so
-            // incoming strips bind and decode before scrolling in.
+            // Adaptive lookahead: full viewport normally, tighter
+            // slice on 2 GB RAM devices to avoid decode spikes.
             app.xreader.komikku.viewer.webtoon.WebtoonLayoutManager(
                 context,
-                resources.displayMetrics.heightPixels
+                MangaPerfProfile.webtoonExtraLayoutSpacePx(
+                    resources.displayMetrics.heightPixels,
+                    lowRamProfile
+                )
             )
         } else {
             when (mode) {
@@ -287,7 +299,8 @@ class DonorReaderView @JvmOverloads constructor(
                 else ->
                     LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
             }.apply {
-                initialPrefetchItemCount = 3
+                initialPrefetchItemCount =
+                    MangaPerfProfile.pagedInitialPrefetchCount(lowRamProfile)
             }
         }
         recycler.layoutManager = layoutManager
@@ -1582,7 +1595,8 @@ class DonorReaderView @JvmOverloads constructor(
                 half = half,
                 rotateToFit = rotateToFitFor(page),
                 rotateInvert = rotateInvertFor(),
-                referer = page.referer
+                referer = page.referer,
+                lowRam = lowRamProfile
             )
         }
 

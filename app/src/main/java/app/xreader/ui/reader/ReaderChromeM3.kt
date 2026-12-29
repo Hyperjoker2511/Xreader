@@ -202,6 +202,7 @@ fun M3ReaderChromeBar(
             enter = fadeIn(effects) + slideInVertically(effectsOffset) { it / 2 },
             exit = fadeOut(effects) + slideOutVertically(effectsOffset) { it / 2 }
         ) {
+            app.xreader.ui.common.M3AdaptiveContainer(maxWidth = 720.dp) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -305,6 +306,7 @@ fun M3ReaderChromeBar(
                         )
                     }
                 }
+            }
             }
         }
     }

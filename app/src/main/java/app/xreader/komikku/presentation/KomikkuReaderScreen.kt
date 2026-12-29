@@ -413,6 +413,9 @@ fun KomikkuReaderScreen(
                         factory = { ctx ->
                             DonorReaderView(ctx).also { host ->
                                 host.listener = listener
+                                host.setLowRamProfile(
+                                    state.tier == app.xreader.data.prefs.PerfTier.MINIMAL
+                                )
                                 hostRef = host
                             }
                         },
@@ -421,8 +424,11 @@ fun KomikkuReaderScreen(
                             .colorFiltered(pageColorFilter)
                     )
                     LaunchedEffect(
-                        hostRef, viewerChapters, state.readingMode, resubmitNonce
+                        hostRef, viewerChapters, state.readingMode, state.tier, resubmitNonce
                     ) {
+                        hostRef?.setLowRamProfile(
+                            state.tier == app.xreader.data.prefs.PerfTier.MINIMAL
+                        )
                         hostRef?.submit(
                             viewerChapters = viewerChapters,
                             mode = state.readingMode,

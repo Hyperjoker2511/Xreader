@@ -213,13 +213,14 @@ open class ReaderPageImageView @JvmOverloads constructor(
         half: Int = -1,
         rotateToFit: Boolean = false,
         rotateInvert: Boolean = false,
-        referer: String? = null
+        referer: String? = null,
+        lowRam: Boolean = false
     ) {
         this.config = config
         imageJob?.cancel()
         imageJob = scope.launch {
             val prepared = withContext(Dispatchers.IO) {
-                runCatching { prepare(openStream, half, rotateToFit, rotateInvert) }
+                runCatching { prepare(openStream, half, rotateToFit, rotateInvert, lowRam) }
                     .getOrNull()
             }
             if (prepared == null) {
@@ -274,7 +275,8 @@ open class ReaderPageImageView @JvmOverloads constructor(
         openStream: () -> InputStream,
         half: Int,
         rotateToFit: Boolean,
-        rotateInvert: Boolean
+        rotateInvert: Boolean,
+        lowRam: Boolean
     ): Prepared {
         val header = openStream().use { stream ->
             val bytes = ByteArray(64 * 1024)
@@ -294,24 +296,36 @@ open class ReaderPageImageView @JvmOverloads constructor(
             return Prepared.Animated(width, height)
         }
         val isWide = width > height && width > 0
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = MangaPerfProfile.computeInSampleSize(
+                width, height, MangaPerfProfile.maxTransformDimPx(lowRam)
+            )
+            if (lowRam) inPreferredConfig = Bitmap.Config.RGB_565
+        }
         if (half >= 0 && isWide) {
             val bitmap = openStream().use { stream ->
-                val full = BitmapFactory.decodeStream(stream)
+                val full = BitmapFactory.decodeStream(stream, null, decodeOpts)
                     ?: return@use null
-                val halfWidth = full.width / 2
-                val x = if (half == 0) 0 else full.width - halfWidth
-                Bitmap.createBitmap(full, x, 0, halfWidth, full.height)
+                val halfWidth = (full.width / 2).coerceAtLeast(1)
+                val x = if (half == 0) 0 else (full.width - halfWidth).coerceAtLeast(0)
+                val cropped = Bitmap.createBitmap(full, x, 0, halfWidth, full.height)
+                if (cropped !== full) full.recycle()
+                cropped
             } ?: throw IllegalStateException("split decode failed")
             return Prepared.Transformed(bitmap)
         }
         if (rotateToFit && isWide) {
             val bitmap = openStream().use { stream ->
-                val full = BitmapFactory.decodeStream(stream)
+                val full = BitmapFactory.decodeStream(stream, null, decodeOpts)
                     ?: return@use null
                 val matrix = Matrix().apply {
                     postRotate(if (rotateInvert) -90f else 90f)
                 }
-                Bitmap.createBitmap(full, 0, 0, full.width, full.height, matrix, true)
+                val rotated = Bitmap.createBitmap(
+                    full, 0, 0, full.width, full.height, matrix, true
+                )
+                if (rotated !== full) full.recycle()
+                rotated
             } ?: throw IllegalStateException("rotate decode failed")
             return Prepared.Transformed(bitmap)
         }

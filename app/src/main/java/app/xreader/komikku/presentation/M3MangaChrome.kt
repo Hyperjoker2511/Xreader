@@ -77,6 +77,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -270,8 +271,12 @@ fun M3MangaToolbar(
         shadowElevation = 3.dp,
         modifier = modifier.fillMaxWidth()
     ) {
+        app.xreader.ui.common.M3AdaptiveContainer(maxWidth = 840.dp) {
         Column(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             // -- Seek row: previous chapter · slider + page
             // chip · next chapter.
@@ -390,6 +395,7 @@ fun M3MangaToolbar(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
         }
     }
 }

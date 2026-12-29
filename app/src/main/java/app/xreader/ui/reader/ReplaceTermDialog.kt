@@ -236,35 +236,43 @@ fun ReplaceTermDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                enabled = draftOriginal.isNotBlank(),
-                onClick = {
-                    val pair = TermPair(
-                        original = draftOriginal.trim(),
-                        replacement = draftReplacement,
-                        matchCase = draftMatchCase,
-                        wholeWord = draftWholeWord
-                    )
-                    if (scopeRowVisible && scopeAllBooks &&
-                        onSaveGlobal != null
-                    ) {
-                        // All-books scope: a New pair appended
-                        // to the GLOBAL list (Existing never
-                        // reaches here — its segment is disabled).
-                        onSaveGlobal(globalPairs + pair)
-                    } else {
-                        onSave(
-                            if (existing != null) {
-                                bookPairs.mapIndexed { index, old ->
-                                    if (index == existing.index) pair else old
-                                }
-                            } else {
-                                bookPairs + pair
+            val saveClick = {
+                val pair = TermPair(
+                    original = draftOriginal.trim(),
+                    replacement = draftReplacement,
+                    matchCase = draftMatchCase,
+                    wholeWord = draftWholeWord
+                )
+                if (scopeRowVisible && scopeAllBooks &&
+                    onSaveGlobal != null
+                ) {
+                    // All-books scope: a New pair appended
+                    // to the GLOBAL list (Existing never
+                    // reaches here — its segment is disabled).
+                    onSaveGlobal(globalPairs + pair)
+                } else {
+                    onSave(
+                        if (existing != null) {
+                            bookPairs.mapIndexed { index, old ->
+                                if (index == existing.index) pair else old
                             }
-                        )
-                    }
+                        } else {
+                            bookPairs + pair
+                        }
+                    )
                 }
-            ) { Text("Save") }
+            }
+            if (nocturne) {
+                TextButton(
+                    enabled = draftOriginal.isNotBlank(),
+                    onClick = saveClick
+                ) { Text("Save") }
+            } else {
+                androidx.compose.material3.Button(
+                    enabled = draftOriginal.isNotBlank(),
+                    onClick = saveClick
+                ) { Text("Save") }
+            }
         },
         dismissButton = {
             Row {
@@ -277,7 +285,16 @@ fun ReplaceTermDialog(
                                 }
                             )
                         }
-                    ) { Text("Remove") }
+                    ) {
+                        Text(
+                            "Remove",
+                            color = if (nocturne) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                        )
+                    }
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
