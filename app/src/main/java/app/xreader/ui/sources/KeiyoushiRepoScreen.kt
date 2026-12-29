@@ -382,8 +382,9 @@ fun KeiyoushiRepoScreen(
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                bottom = bottomContentPadding(
-                    LocalUiMetrics.current, dockVisible = false
+                bottom = app.xreader.ui.theme.effectiveBottomPadding(
+                    88.dp,
+                    app.xreader.ui.theme.LocalDockClearance.current
                 )
             )
         ) {

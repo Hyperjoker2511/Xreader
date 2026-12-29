@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -121,6 +123,7 @@ fun SourceStoreScreen(
     var query by remember { mutableStateOf("") }
     // null = All languages (the default: every source shows).
     var language by remember { mutableStateOf<String?>(null) }
+    var mediaFilter by remember { mutableStateOf(StoreMediaFilter.ALL) }
     var tab by remember { mutableStateOf(StoreTab.ALL) }
     var pendingRepoRemoval by remember {
         mutableStateOf<ExtensionRepo?>(null)
@@ -188,20 +191,24 @@ fun SourceStoreScreen(
             .sortedBy { languageDisplayName(it) }
     }
 
-    // Adult preference + language first (tab counts read
-    // these, so searching never renumbers the tabs), then
-    // the sticky search.
-    val scoped = remember(entries, language, state.contentVisibility) {
+    // Adult preference + language + media kind (Novels/Manga)
+    // first, so searching never renumbers the tabs.
+    val scoped = remember(entries, language, mediaFilter, state.contentVisibility) {
         entries.filter { entry ->
             (entry.installed || ContentAccess.allows(
                 entry.rating, state.contentVisibility
-            )) && languageMatches(entry, language)
+            )) &&
+                languageMatches(entry, language) &&
+                mediaFilterMatches(entry, mediaFilter)
         }
     }
     // Updates are for sources already installed, so — like
     // installed rows — the 18+ preference never hides them.
-    val scopedUpdates = remember(updateEntries, language) {
-        updateEntries.filter { languageMatches(it, language) }
+    val scopedUpdates = remember(updateEntries, language, mediaFilter) {
+        updateEntries.filter {
+            languageMatches(it, language) &&
+                mediaFilterMatches(it, mediaFilter)
+        }
     }
     val visible = remember(scoped, query) {
         scoped.filter { searchMatches(it, query) }
@@ -209,9 +216,11 @@ fun SourceStoreScreen(
     val visibleUpdates = remember(scopedUpdates, query) {
         scopedUpdates.filter { searchMatches(it, query) }
     }
+    // Keep inbuilt novel sources out of the Install (ALL) tab so
+    // users never hit dead "Built-in" rows they can't install or
+    // uninstall. They remain visible on the Installed tab.
     val popular = remember(visible) {
-        visible.filter { it.builtIn }
-            .sortedBy { it.name.lowercase() }
+        emptyList<StoreEntry>()
     }
     val installedSection = remember(visible) {
         visible.filter { it.installed && !it.builtIn }
@@ -351,12 +360,34 @@ fun SourceStoreScreen(
                 text = { Text("Updates · ${scopedUpdates.size}") }
             )
         }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StoreMediaFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = mediaFilter == filter,
+                    onClick = { mediaFilter = filter },
+                    label = {
+                        Text(
+                            when (filter) {
+                                StoreMediaFilter.ALL -> "All"
+                                StoreMediaFilter.NOVELS -> "Novels"
+                                StoreMediaFilter.MANGA -> "Manga"
+                            }
+                        )
+                    }
+                )
+            }
+        }
         if (languages.isNotEmpty()) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
@@ -379,10 +410,13 @@ fun SourceStoreScreen(
 
         // ── The list ────────────────────────────────────────
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(
-                bottom = bottomContentPadding(
-                    LocalUiMetrics.current, dockVisible = false
+                bottom = app.xreader.ui.theme.effectiveBottomPadding(
+                    88.dp,
+                    app.xreader.ui.theme.LocalDockClearance.current
                 )
             )
         ) {
@@ -873,6 +907,8 @@ fun SourceStoreScreen(
 
 private enum class StoreTab { ALL, INSTALLED, UPDATES }
 
+internal enum class StoreMediaFilter { ALL, NOVELS, MANGA }
+
 /** One catalogue row: a built-in source, a package from a
  * repository index, a site from a foreign repository, a
  * Keiyoushi package (the player's install unit, with the
@@ -901,6 +937,10 @@ internal data class StoreEntry(
      * player record has no extension row (yet). */
     val installedExtension: InstalledExtension? = null
 ) {
+    /** True for manga/Keiyoushi extensions; false for novel sources. */
+    val isManga: Boolean
+        get() = keiyoushiPackage != null ||
+            installedExtension?.kind == ExtensionKind.KEIYOUSHI
     val hasUpdate: Boolean
         get() = updateCandidate != null ||
             keiyoushiAction == KeiyoushiIndex.RowAction.UPDATE
@@ -1222,6 +1262,15 @@ private fun languageMatches(
             it.equals(language, ignoreCase = true) ||
                 it.equals("all", ignoreCase = true)
         }
+
+internal fun mediaFilterMatches(
+    entry: StoreEntry,
+    filter: StoreMediaFilter
+): Boolean = when (filter) {
+    StoreMediaFilter.ALL -> true
+    StoreMediaFilter.NOVELS -> !entry.isManga
+    StoreMediaFilter.MANGA -> entry.isManga
+}
 
 private fun searchMatches(entry: StoreEntry, query: String): Boolean {
     val q = query.trim()

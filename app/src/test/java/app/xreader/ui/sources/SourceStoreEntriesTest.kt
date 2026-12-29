@@ -272,4 +272,24 @@ class SourceStoreEntriesTest {
         )
         assertTrue(updates[0].canUninstall)
     }
+
+    @Test
+    fun `media filter separates novel and manga store entries cleanly`() {
+        val state = fixture()
+        val ordered = state.repos.filter {
+            it.indexUrl != ProviderPackManager.PACK_REPO_URL
+        }
+        val entries = buildStoreEntries(state, ordered)
+        val mangaEntry = entries.first { it.name == "Available Manga" }
+        val novelEntry = entries.first { it.name == "New Site" }
+
+        assertTrue(mangaEntry.isManga)
+        assertFalse(novelEntry.isManga)
+        assertTrue(mediaFilterMatches(mangaEntry, StoreMediaFilter.MANGA))
+        assertFalse(mediaFilterMatches(mangaEntry, StoreMediaFilter.NOVELS))
+        assertTrue(mediaFilterMatches(novelEntry, StoreMediaFilter.NOVELS))
+        assertFalse(mediaFilterMatches(novelEntry, StoreMediaFilter.MANGA))
+        assertTrue(mediaFilterMatches(mangaEntry, StoreMediaFilter.ALL))
+        assertTrue(mediaFilterMatches(novelEntry, StoreMediaFilter.ALL))
+    }
 }
