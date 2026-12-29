@@ -29,15 +29,17 @@ import app.xreader.ui.common.BookPosterCard
  * For You tab's poster rows), so the two faces differ only in
  * the chrome around them, never in what the tabs do.
  */
-enum class BookPageTab { CHAPTERS, FOR_YOU }
+enum class BookPageTab { CHAPTERS, DETAILS, FOR_YOU }
 
-/** The tab bar: two big labelled halves — Chapters | For You.
+/** The tab bar: labelled pill segments — Chapters | For You
+ * (Nocturne default) or Chapters | Details | For You (M3).
  * Plain words, thumb-sized, never an icon-only door. */
 @Composable
 fun BookPageTabBar(
     selected: BookPageTab,
     onSelect: (BookPageTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tabs: List<BookPageTab> = listOf(BookPageTab.CHAPTERS, BookPageTab.FOR_YOU)
 ) {
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -48,7 +50,7 @@ fun BookPageTabBar(
             Modifier.padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            BookPageTab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val picked = tab == selected
                 Surface(
                     onClick = { onSelect(tab) },
@@ -63,6 +65,7 @@ fun BookPageTabBar(
                     Text(
                         when (tab) {
                             BookPageTab.CHAPTERS -> "Chapters"
+                            BookPageTab.DETAILS -> "Details"
                             BookPageTab.FOR_YOU -> "For You"
                         },
                         style = MaterialTheme.typography.labelLarge,

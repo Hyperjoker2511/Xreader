@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1233,7 +1234,12 @@ private fun EditorialBookDetailContent(
                 ) {
                     BookPageTabBar(
                         selected = bookTab,
-                        onSelect = { bookTab = it }
+                        onSelect = { bookTab = it },
+                        tabs = listOf(
+                            BookPageTab.CHAPTERS,
+                            BookPageTab.DETAILS,
+                            BookPageTab.FOR_YOU
+                        )
                     )
                 }
             }
@@ -2593,6 +2599,7 @@ private fun EditorialBookDetailContent(
             // Reviews + Comments + Readers also read, AI
             // similar titles, the book tools row and the
             // cleanup actions. One feature set, two faces.
+            if (bookTab == BookPageTab.DETAILS) {
             item(key = "ed-tags") {
                 Box(
                     Modifier.padding(
@@ -2866,6 +2873,7 @@ private fun EditorialBookDetailContent(
                 }
             }
             }
+            }
         }
 
         // ── The docked action bar ──────────────────────────────
@@ -2876,8 +2884,12 @@ private fun EditorialBookDetailContent(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
         ) {
+            app.xreader.ui.common.M3AdaptiveContainer(maxWidth = 840.dp) {
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -3081,6 +3093,7 @@ private fun EditorialBookDetailContent(
                 }
                     }
                 }
+            }
             }
         }
         // 1.9.2 drag scrollbar over the one Details list.
