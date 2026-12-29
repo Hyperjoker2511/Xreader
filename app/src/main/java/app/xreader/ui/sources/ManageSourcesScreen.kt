@@ -3,7 +3,10 @@ package app.xreader.ui.sources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,20 +23,31 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.xreader.ui.theme.LocalUiMetrics
 import app.xreader.ui.theme.bottomContentPadding
@@ -107,13 +122,31 @@ fun ManageSourcesScreen(
             androidx.compose.runtime.mutableStateOf(false)
         }
         // Patch 1 (ghosting): opaque page root, both faces.
+        val colors = MaterialTheme.colorScheme
+        val shownCount = allRows.count { it.shown }
         Column(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(colors.background)
         ) {
             TopAppBar(
-                title = { Text("Manage sources") },
+                title = {
+                    Column {
+                        Text(
+                            "Manage sources",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "$shownCount shown · ${allRows.size} total",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -128,109 +161,141 @@ fun ManageSourcesScreen(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp)
             ) {
-                // Patch 1: no explanatory paragraph and no
-                // four filter rows eating the screen — search,
-                // ONE chip row, then the list immediately.
-                // Language / From live behind Filters.
-                OutlinedTextField(
+                // Filled tonal pill search bar
+                TextField(
                     value = filters.name,
                     onValueChange = viewModel::setName,
-                    label = { Text("Search by name") },
+                    placeholder = { Text("Search installed sources…") },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null)
+                    },
+                    trailingIcon = if (filters.name.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { viewModel.setName("") }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Clear search"
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerHigh,
+                        unfocusedContainerColor = colors.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // Segmented pill switcher: All | Novels | Manga
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                ) {
+                    Row(
+                        Modifier.padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            KindFilter.ALL to "All",
+                            KindFilter.NOVELS to "Novels",
+                            KindFilter.MANGA to "Manga"
+                        ).forEach { (kind, label) ->
+                            val selected = filters.kind == kind
+                            Surface(
+                                onClick = { viewModel.setKind(kind) },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) {
+                                    colors.primaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) {
+                                        colors.onPrimaryContainer
+                                    } else {
+                                        colors.onSurfaceVariant
+                                    },
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = ManageFilterSummary
-                            .isAllPrimary(filters),
-                        onClick = { viewModel.clearPrimary() },
-                        label = { Text("All") }
-                    )
-                    FilterChip(
-                        selected = filters.kind == KindFilter.NOVELS,
-                        onClick = {
-                            viewModel.setKind(
-                                if (filters.kind ==
-                                    KindFilter.NOVELS
-                                ) {
-                                    KindFilter.ALL
-                                } else {
-                                    KindFilter.NOVELS
-                                }
-                            )
-                        },
-                        label = { Text("Novels") }
-                    )
-                    FilterChip(
-                        selected = filters.kind == KindFilter.MANGA,
-                        onClick = {
-                            viewModel.setKind(
-                                if (filters.kind ==
-                                    KindFilter.MANGA
-                                ) {
-                                    KindFilter.ALL
-                                } else {
-                                    KindFilter.MANGA
-                                }
-                            )
-                        },
-                        label = { Text("Manga") }
-                    )
-                    FilterChip(
-                        selected = filters.showing ==
-                            ShowingFilter.SHOWN,
+                        selected = filters.showing == ShowingFilter.SHOWN,
                         onClick = {
                             viewModel.setShowing(
-                                if (filters.showing ==
-                                    ShowingFilter.SHOWN
-                                ) {
+                                if (filters.showing == ShowingFilter.SHOWN) {
                                     ShowingFilter.ALL
                                 } else {
                                     ShowingFilter.SHOWN
                                 }
                             )
                         },
+                        shape = RoundedCornerShape(50),
                         label = { Text("Shown") }
                     )
                     FilterChip(
-                        selected = filters.showing ==
-                            ShowingFilter.HIDDEN,
+                        selected = filters.showing == ShowingFilter.HIDDEN,
                         onClick = {
                             viewModel.setShowing(
-                                if (filters.showing ==
-                                    ShowingFilter.HIDDEN
-                                ) {
+                                if (filters.showing == ShowingFilter.HIDDEN) {
                                     ShowingFilter.ALL
                                 } else {
                                     ShowingFilter.HIDDEN
                                 }
                             )
                         },
+                        shape = RoundedCornerShape(50),
                         label = { Text("Hidden") }
                     )
                     FilterChip(
-                        selected = ManageFilterSummary
-                            .activeSecondary(filters) > 0,
+                        selected = ManageFilterSummary.activeSecondary(filters) > 0,
                         onClick = { filtersOpen = true },
-                        label = {
-                            Text(
-                                ManageFilterSummary
-                                    .filtersLabel(filters)
-                            )
-                        }
+                        shape = RoundedCornerShape(50),
+                        label = { Text(ManageFilterSummary.filtersLabel(filters)) }
                     )
+                    if (!ManageFilterSummary.isAllPrimary(filters) ||
+                        ManageFilterSummary.activeSecondary(filters) > 0
+                    ) {
+                        TextButton(onClick = { viewModel.clearPrimary() }) {
+                            Text("Reset")
+                        }
+                    }
                 }
+
                 Text(
                     "${rows.size} of ${allRows.size} sources",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 6.dp)
                 )
                 if (rows.isEmpty()) {
                     Text(
@@ -240,7 +305,7 @@ fun ManageSourcesScreen(
                             "No sources match these filters."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(top = 16.dp)
                     )
                 } else {
@@ -252,167 +317,167 @@ fun ManageSourcesScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(rows, key = { it.extension.id }) { row ->
+                            val isBuiltIn = row.extension.packageId.startsWith("bundled.")
+                            val isManga = row.extension.kind == app.xreader.data.db.ExtensionKind.KEIYOUSHI ||
+                                row.subtitle.contains("Manga", ignoreCase = true)
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(22.dp),
+                                color = colors.surfaceContainerLow,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                            ListItem(
-                                colors = androidx.compose.material3.ListItemDefaults.colors(
-                                    containerColor = androidx.compose.ui.graphics.Color.Transparent
-                                ),
-                                headlineContent = {
-                                    Text(
-                                        row.extension.displayName,
-                                        style = MaterialTheme
-                                            .typography.titleMedium
-                                    )
-                                },
-                                supportingContent = {
-                                    Column {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    M3InitialAvatar(row.extension.displayName, size = 44)
+                                    Column(
+                                        Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
                                         Text(
-                                            row.subtitle,
-                                            style = MaterialTheme
-                                                .typography.bodySmall,
-                                            color = MaterialTheme
-                                                .colorScheme.onSurfaceVariant
+                                            row.extension.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = colors.onSurface
                                         )
-                                        if (!row.extension.packageId
-                                                .startsWith("bundled.")
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            TextButton(
-                                                onClick = {
-                                                    removeTarget = row
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = if (isManga) {
+                                                    colors.secondaryContainer
+                                                } else {
+                                                    colors.primaryContainer
                                                 }
                                             ) {
                                                 Text(
-                                                    "Uninstall",
-                                                    color = MaterialTheme
-                                                        .colorScheme.error
+                                                    if (isManga) "Manga" else "Novel",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = if (isManga) {
+                                                        colors.onSecondaryContainer
+                                                    } else {
+                                                        colors.onPrimaryContainer
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
-                                        }
-                                        if (row.extension.needsRepair) {
-                                            AssistChip(
-                                                onClick = {},
-                                                enabled = false,
-                                                label = {
+                                            if (isBuiltIn) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = colors.surfaceContainerHighest
+                                                ) {
                                                     Text(
-                                                        if (row.extension
-                                                                .needsRepairReason
-                                                                ?.startsWith(
-                                                                    "reading not proven"
-                                                                ) == true
+                                                        "Built-in",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.onSurfaceVariant,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (row.extension.needsRepair) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = colors.errorContainer
+                                                ) {
+                                                    Text(
+                                                        if (row.extension.needsRepairReason
+                                                                ?.startsWith("reading not proven") == true
                                                         ) {
-                                                            "Added, reading not proven"
+                                                            "Not proven"
                                                         } else {
                                                             "Needs repair"
-                                                        }
+                                                        },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = colors.onErrorContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                     )
-                                                },
-                                                colors = AssistChipDefaults
-                                                    .assistChipColors(
-                                                        disabledLabelColor =
-                                                            MaterialTheme
-                                                                .colorScheme
-                                                                .error,
-                                                        disabledContainerColor =
-                                                            MaterialTheme
-                                                                .colorScheme
-                                                                .errorContainer
-                                                    )
-                                            )
+                                                }
+                                            }
                                         }
+                                        Text(
+                                            row.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                },
-                                leadingContent = {
-                                    M3InitialAvatar(
-                                        row.extension.displayName
-                                    )
-                                },
-                                trailingContent = {
                                     Row(
-                                        verticalAlignment =
-                                            Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Switch(
                                             checked = row.shown,
                                             onCheckedChange = { enabled ->
-                                                viewModel.setEnabled(
-                                                    row, enabled
-                                                )
+                                                viewModel.setEnabled(row, enabled)
                                             }
                                         )
-                                        androidx.compose.foundation.layout.Box {
+                                        Box {
                                             IconButton(
-                                                onClick = {
-                                                    menuForId =
-                                                        row.extension.id
-                                                }
+                                                onClick = { menuForId = row.extension.id },
+                                                modifier = Modifier.size(36.dp)
                                             ) {
                                                 Icon(
-                                                    androidx.compose.material
-                                                        .icons.Icons.Filled
-                                                        .MoreVert,
-                                                    contentDescription =
-                                                        "More for " +
-                                                            row.extension
-                                                                .displayName
+                                                    Icons.Filled.MoreVert,
+                                                    contentDescription = "More for ${row.extension.displayName}",
+                                                    tint = colors.onSurfaceVariant
                                                 )
                                             }
-                                            androidx.compose.material3
-                                                .DropdownMenu(
-                                                    expanded = menuForId ==
-                                                        row.extension.id,
-                                                    onDismissRequest = {
+                                            androidx.compose.material3.DropdownMenu(
+                                                expanded = menuForId == row.extension.id,
+                                                onDismissRequest = { menuForId = null }
+                                            ) {
+                                                androidx.compose.material3.DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(Icons.Filled.Settings, contentDescription = null)
+                                                    },
+                                                    text = { Text("Preferences") },
+                                                    onClick = {
                                                         menuForId = null
+                                                        onOpenPreferences(row.extension.id)
                                                     }
-                                                ) {
-                                                    androidx.compose.material3
-                                                        .DropdownMenuItem(
-                                                            text = {
-                                                                Text("Preferences")
-                                                            },
-                                                            onClick = {
-                                                                menuForId = null
-                                                                onOpenPreferences(
-                                                                    row.extension.id
-                                                                )
-                                                            }
-                                                        )
-                                                    androidx.compose.material3
-                                                        .DropdownMenuItem(
-                                                            text = {
-                                                                Text("Details")
-                                                            },
-                                                            onClick = {
-                                                                menuForId = null
-                                                                onOpenDetails(
-                                                                    row.extension.id
-                                                                )
-                                                            }
-                                                        )
-                                                    androidx.compose.material3
-                                                        .DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    "Remove",
-                                                                    color =
-                                                                        MaterialTheme
-                                                                            .colorScheme
-                                                                            .error
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                menuForId = null
-                                                                removeTarget = row
-                                                            }
-                                                        )
+                                                )
+                                                androidx.compose.material3.DropdownMenuItem(
+                                                    leadingIcon = {
+                                                        Icon(Icons.Filled.Info, contentDescription = null)
+                                                    },
+                                                    text = { Text("Details") },
+                                                    onClick = {
+                                                        menuForId = null
+                                                        onOpenDetails(row.extension.id)
+                                                    }
+                                                )
+                                                if (!isBuiltIn) {
+                                                    androidx.compose.material3.DropdownMenuItem(
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                Icons.Filled.Delete,
+                                                                contentDescription = null,
+                                                                tint = colors.error
+                                                            )
+                                                        },
+                                                        text = {
+                                                            Text("Remove", color = colors.error)
+                                                        },
+                                                        onClick = {
+                                                            menuForId = null
+                                                            removeTarget = row
+                                                        }
+                                                    )
                                                 }
+                                            }
                                         }
                                     }
                                 }
-                            )
                             }
                         }
                     }

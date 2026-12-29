@@ -1,18 +1,26 @@
 package app.xreader.ui.sources
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,25 +30,41 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +72,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -753,6 +779,115 @@ fun SourceStoreScreen(
         }
     }
 
+    // Searchable Language picker bottom sheet
+    if (languageSheetOpen) {
+        var langQuery by remember { mutableStateOf("") }
+        val filteredLangs = remember(languages, langQuery) {
+            val q = langQuery.trim().lowercase()
+            if (q.isEmpty()) languages else languages.filter {
+                languageDisplayName(it).lowercase().contains(q) || it.lowercase().contains(q)
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { languageSheetOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Choose language",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextField(
+                    value = langQuery,
+                    onValueChange = { langQuery = it },
+                    placeholder = { Text("Search languages…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = colors.surfaceContainerHigh,
+                        unfocusedContainerColor = colors.surfaceContainerHigh,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyColumn(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                ) {
+                    item(key = "lang-all") {
+                        ListItem(
+                            headlineContent = { Text("All languages") },
+                            trailingContent = if (language == null) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) }
+                            } else {
+                                null
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    language = null
+                                    languageSheetOpen = false
+                                }
+                        )
+                    }
+                    items(filteredLangs, key = { it }) { code ->
+                        val picked = language == code
+                        ListItem(
+                            headlineContent = { Text(languageDisplayName(code)) },
+                            supportingContent = { Text(code.uppercase()) },
+                            trailingContent = if (picked) {
+                                { Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) }
+                            } else {
+                                null
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    language = code
+                                    languageSheetOpen = false
+                                }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Source packs bottom sheet (keeps the main feed clean!)
+    if (packsSheetOpen && packViewModel != null) {
+        ModalBottomSheet(
+            onDismissRequest = { packsSheetOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    "Manage source packs",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                SourcePacksCardM3(packViewModel)
+            }
+        }
+    }
+
     // Install consent for a native package — the shipped
     // words, unchanged.
     pendingInstall?.let { (repo, pkg) ->
@@ -1337,6 +1472,7 @@ private fun BoxPad(content: @Composable () -> Unit) {
  * line (languages · repository · host · rating), the action
  * that belongs to its state, and — where a door exists —
  * Cancel or Uninstall under it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StoreRow(
     entry: StoreEntry,
@@ -1345,152 +1481,245 @@ internal fun StoreRow(
     onUninstall: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null
 ) {
-    val langLine = entry.langs
-        .filter { it != "all" }
-        .joinToString(", ") { languageDisplayName(it) }
-        .ifBlank {
-            if (entry.langs.any { it == "all" }) {
-                "All languages"
-            } else {
-                ""
+    val colors = MaterialTheme.colorScheme
+    var menuOpen by remember(entry.key) { mutableStateOf(false) }
+    val primaryLang = entry.langs.firstOrNull { it != "all" }?.let {
+        languageDisplayName(it)
+    } ?: if (entry.langs.any { it == "all" }) "All langs" else null
+    val metaParts = remember(entry.meta) {
+        entry.meta.split("·")
+            .map { it.trim() }
+            .filter {
+                it.isNotBlank() &&
+                    !it.equals("18+", ignoreCase = true) &&
+                    !it.equals("Mixed", ignoreCase = true)
             }
-        }
-    val meta = listOf(langLine, entry.meta)
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
-    androidx.compose.material3.Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    }
+    val sourceLabel = metaParts.firstOrNull()
+    val domainLabel = metaParts.drop(1).firstOrNull()
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        M3InitialAvatar(entry.name, size = 36)
-        Column(
+        Row(
             Modifier
-                .weight(1f)
-                .padding(start = 12.dp, end = 8.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                entry.name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (meta.isNotBlank()) {
+            M3InitialAvatar(entry.name, size = 44)
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
-                    meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    entry.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    color = colors.onSurface
                 )
-            }
-        }
-        val buttonPadding = PaddingValues(
-            horizontal = 14.dp, vertical = 6.dp
-        )
-        Column(
-            Modifier.widthIn(max = 144.dp),
-            horizontalAlignment = Alignment.End
-        ) {
-            when {
-                entry.hasUpdate -> Button(
-                    onClick = onAction,
-                    enabled = !busy,
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) { Text("Update") }
-                entry.keiyoushiAction ==
-                    KeiyoushiIndex.RowAction.INSTALL -> Button(
-                    onClick = onAction,
-                    enabled = !busy,
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) { Text("Install") }
-                entry.keiyoushiAction ==
-                    KeiyoushiIndex.RowAction.REVIEW -> Button(
-                    onClick = onAction,
-                    enabled = !busy,
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) { Text("Review") }
-                entry.installed -> FilledTonalButton(
-                    onClick = {},
-                    enabled = false,
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.heightIn(min = 36.dp)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                    if (primaryLang != null) {
+                        StoreBadgePill(
+                            text = primaryLang,
+                            container = colors.surfaceContainerHighest,
+                            content = colors.onSurfaceVariant
+                        )
+                    }
+                    StoreBadgePill(
+                        text = if (entry.isManga) "Manga" else "Novel",
+                        container = if (entry.isManga) {
+                            colors.secondaryContainer
+                        } else {
+                            colors.primaryContainer
+                        },
+                        content = if (entry.isManga) {
+                            colors.onSecondaryContainer
+                        } else {
+                            colors.onPrimaryContainer
+                        }
                     )
+                    if (entry.rating == ContentRating.ADULT) {
+                        StoreBadgePill(
+                            text = "18+",
+                            container = colors.errorContainer,
+                            content = colors.onErrorContainer
+                        )
+                    } else if (entry.rating == ContentRating.MIXED) {
+                        StoreBadgePill(
+                            text = "Mixed",
+                            container = colors.tertiaryContainer,
+                            content = colors.onTertiaryContainer
+                        )
+                    }
+                }
+                if (sourceLabel != null || domainLabel != null) {
                     Text(
-                        "Installed",
-                        modifier = Modifier.padding(start = 4.dp)
+                        listOfNotNull(sourceLabel, domainLabel).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                // A Keiyoushi package with no action on
-                // offer (downloading, needs conversion,
-                // too-new library, incompatible) shows the
-                // shelf's state words, never a dead Install.
-                entry.keiyoushiStateLabel != null -> Text(
-                    entry.keiyoushiStateLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme
-                        .onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    maxLines = 2
-                )
-                else -> Button(
-                    onClick = onAction,
-                    enabled = !busy,
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.heightIn(min = 36.dp)
-                ) { Text("Install") }
             }
-            // The second door, where one exists: Cancel a
-            // running Keiyoushi install (the shelf's door),
-            // else Uninstall an installed source. Visible
-            // words, never a hidden tap on "Installed".
-            if (onCancel != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (busy) {
-                        androidx.compose.material3
-                            .CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
+
+            // Single clean right-aligned action + overflow menu
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                val pillPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                when {
+                    onCancel != null -> {
+                        if (busy) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .size(18.dp),
                                 strokeWidth = 2.dp
                             )
+                        }
+                        FilledTonalButton(
+                            onClick = onCancel,
+                            shape = RoundedCornerShape(50),
+                            contentPadding = pillPadding,
+                            modifier = Modifier.heightIn(min = 34.dp)
+                        ) { Text("Cancel") }
                     }
-                    TextButton(onClick = onCancel) {
-                        Text("Cancel")
+                    entry.hasUpdate -> Button(
+                        onClick = onAction,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = pillPadding,
+                        modifier = Modifier.heightIn(min = 34.dp)
+                    ) { Text("Update") }
+                    entry.keiyoushiAction == KeiyoushiIndex.RowAction.INSTALL -> Button(
+                        onClick = onAction,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = pillPadding,
+                        modifier = Modifier.heightIn(min = 34.dp)
+                    ) { Text("Install") }
+                    entry.keiyoushiAction == KeiyoushiIndex.RowAction.REVIEW -> FilledTonalButton(
+                        onClick = onAction,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = pillPadding,
+                        modifier = Modifier.heightIn(min = 34.dp)
+                    ) { Text("Review") }
+                    entry.installed -> Surface(
+                        shape = RoundedCornerShape(50),
+                        color = colors.secondaryContainer.copy(alpha = 0.65f)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = "Installed",
+                                tint = colors.onSecondaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                "Installed",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSecondaryContainer
+                            )
+                        }
                     }
-                }
-            } else if (onUninstall != null) {
-                TextButton(
-                    onClick = onUninstall,
-                    enabled = !busy
-                ) {
-                    Text(
-                        "Uninstall",
-                        color = MaterialTheme.colorScheme.error
+                    entry.keiyoushiStateLabel != null -> Text(
+                        entry.keiyoushiStateLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        maxLines = 2,
+                        modifier = Modifier.widthIn(max = 88.dp)
                     )
+                    else -> Button(
+                        onClick = onAction,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = pillPadding,
+                        modifier = Modifier.heightIn(min = 34.dp)
+                    ) { Text("Install") }
+                }
+
+                if (onUninstall != null && onCancel == null) {
+                    Box {
+                        IconButton(
+                            onClick = { menuOpen = true },
+                            enabled = !busy,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = "More actions for ${entry.name}",
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = colors.error
+                                    )
+                                },
+                                text = { Text("Uninstall", color = colors.error) },
+                                onClick = {
+                                    menuOpen = false
+                                    onUninstall()
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
-    }
     }
 }
 
-/** One repository at the foot of the All tab — its doors
- * (open / pin / check for updates / remove) unchanged. */
+@Composable
+private fun StoreBadgePill(
+    text: String,
+    container: Color,
+    content: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = container
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = content,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+/** One repository card at the foot of the Discover tab —
+ * sleek M3 card with Open pill and ⋮ menu (no 2-line button soup). */
 @Composable
 private fun RepoRow(
     name: String,
@@ -1502,67 +1731,120 @@ private fun RepoRow(
     onRemove: (() -> Unit)? = null,
     busy: Boolean = false
 ) {
-    Column(
-        Modifier
+    val colors = MaterialTheme.colorScheme
+    var menuOpen by remember(name) { mutableStateOf(false) }
+    val hasMenu = onTogglePin != null || onRefresh != null || onRemove != null
+
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainerLow,
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            M3InitialAvatar(name, size = 36)
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp)
-            ) {
-                Text(
-                    name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            M3InitialAvatar(name, size = 40)
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (pinned) {
+                        StoreBadgePill(
+                            text = "Pinned",
+                            container = colors.primaryContainer,
+                            content = colors.onPrimaryContainer
+                        )
+                    }
+                }
                 Text(
                     line,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(onClick = onOpen) { Text("Open") }
-        }
-        if (onTogglePin != null || onRefresh != null ||
-            onRemove != null
-        ) {
-            Row(
-                Modifier.padding(start = 48.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (onTogglePin != null) {
-                    TextButton(onClick = onTogglePin) {
-                        Text(if (pinned) "Pinned" else "Pin")
-                    }
-                }
-                if (onRefresh != null) {
-                    TextButton(
-                        onClick = onRefresh,
-                        enabled = !busy
-                    ) { Text("Check for updates") }
-                }
-                if (onRemove != null) {
-                    TextButton(onClick = onRemove) {
-                        Text(
-                            "Remove",
-                            color = MaterialTheme.colorScheme.error
+            FilledTonalButton(
+                onClick = onOpen,
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 34.dp)
+            ) { Text("Open") }
+            if (hasMenu) {
+                Box {
+                    IconButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "More for $name",
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false }
+                    ) {
+                        if (onTogglePin != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Filled.PushPin, contentDescription = null) },
+                                text = { Text(if (pinned) "Unpin" else "Pin to top") },
+                                onClick = {
+                                    menuOpen = false
+                                    onTogglePin()
+                                }
+                            )
+                        }
+                        if (onRefresh != null) {
+                            DropdownMenuItem(
+                                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                text = { Text("Check for updates") },
+                                enabled = !busy,
+                                onClick = {
+                                    menuOpen = false
+                                    onRefresh()
+                                }
+                            )
+                        }
+                        if (onRemove != null) {
+                            DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = null,
+                                        tint = colors.error
+                                    )
+                                },
+                                text = { Text("Remove", color = colors.error) },
+                                onClick = {
+                                    menuOpen = false
+                                    onRemove()
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
     }
-    HorizontalDivider(
-        Modifier.padding(start = 64.dp, end = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
 }
 
 /** The changed-index warning card (§5.5 banner) — same
