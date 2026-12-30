@@ -768,6 +768,7 @@ private fun EditorialDownloadsContent(
         Column(
             Modifier
                 .fillMaxSize()
+                .background(colors.background)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -780,7 +781,9 @@ private fun EditorialDownloadsContent(
     }
 
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier
+            .fillMaxSize()
+            .background(colors.background),
         contentPadding = PaddingValues(
             start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp
         ),

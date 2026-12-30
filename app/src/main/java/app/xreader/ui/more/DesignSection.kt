@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -348,7 +349,11 @@ fun M3CustomisePage(
         "sources" to "Sources & repairs",
         "advanced" to "Advanced"
     )
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         TopAppBar(
             title = { Text(doorTitles[openDoor] ?: "Customise") },
             navigationIcon = {
@@ -1992,7 +1997,11 @@ fun M3StorageScreen(
     val clearNote by viewModel.cacheClearNote.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var confirmVoiceClear by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         TopAppBar(
             title = { Text("Storage") },
             navigationIcon = {

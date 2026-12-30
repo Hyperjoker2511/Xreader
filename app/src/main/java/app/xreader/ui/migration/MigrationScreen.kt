@@ -1,4 +1,6 @@
 package app.xreader.ui.migration
+
+import androidx.compose.foundation.background
 import app.xreader.ui.theme.errorTextColor
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -334,7 +336,12 @@ private fun MigrationScreenM3(
     onConfirmImport: () -> Unit,
     onReset: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
         androidx.compose.material3.TopAppBar(
             title = { Text("Migration") },
             navigationIcon = {

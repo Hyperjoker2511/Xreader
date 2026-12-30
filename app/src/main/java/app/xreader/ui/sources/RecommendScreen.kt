@@ -1,5 +1,6 @@
 package app.xreader.ui.sources
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -21,16 +22,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +57,7 @@ import app.xreader.data.extension.MediaKind
 import app.xreader.data.foryou.PoolBook
 import app.xreader.data.library.LibrarySplit
 import app.xreader.ui.common.BookPosterCard
+import app.xreader.ui.common.M3AdaptiveContainer
 import app.xreader.ui.common.MediaKindSwitch
 import app.xreader.ui.common.SectionHeader
 import app.xreader.ui.theme.LocalDockClearance
@@ -199,320 +209,379 @@ fun RecommendScreen(
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var tagPickerOpen by rememberSaveable { mutableStateOf(false) }
 
+    val aniListShowing = side == MediaKind.MANGA &&
+        forYouState.aniListManga.status ==
+        AniListMangaStatus.READY &&
+        forYouState.aniListManga.picks.isNotEmpty()
+    val feedShowing = side == MediaKind.TEXT &&
+        forYouState.novelsFeed.isNotEmpty()
+    val plainPoolLine = when {
+        feedShowing ->
+            "From your sources · " +
+                "${forYouState.novelsFeed.size} novels"
+        side == MediaKind.TEXT ->
+            "From your sources · " +
+                "${forYouState.novels.poolSize} novels"
+        aniListShowing -> null
+        else ->
+            "From your sources · " +
+                "${forYouState.manga.poolSize} manga"
+    }
+    val poolLineText = if (
+        forYouState.failedSources.isNotEmpty() &&
+        plainPoolLine != null
+    ) {
+        "Some sources didn't answer — showing " +
+            "what the rest offered."
+    } else if (plainPoolLine != null) {
+        plainPoolLine
+    } else {
+        "From AniList, on your sources · " +
+            "${forYouState.aniListManga.picks.size} manga"
+    }
+    val colors = MaterialTheme.colorScheme
+    val isLoadingPool = forYouState.fillingIn || !forYouState.started
+
     Column(
         modifier
             .fillMaxSize()
+            .background(colors.background)
             .statusBarsPadding()
-            .padding(
-                start = if (editorial) 16.dp else 24.dp,
-                end = if (editorial) 16.dp else 24.dp,
-                top = 16.dp
-            )
     ) {
-        if (searchExpanded) {
-            OutlinedTextField(
-                value = searchState.query,
-                onValueChange = { searchViewModel.setQuery(it) },
-                label = { Text("Search all your sources") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (searchState.query.isNotBlank() ||
-                        searchState.searched
-                    ) {
-                        TextButton(
-                            onClick = {
-                                searchViewModel.clearSearch()
-                                searchExpanded = false
-                            }
-                        ) { Text("Clear") }
-                    }
-                },
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Search
-                ),
-                keyboardActions = KeyboardActions(
-                    onSearch = { searchViewModel.search() }
-                )
-            )
-            if (searchState.searching) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        SearchProgressLine.text(
-                            done = searchState.progressDone,
-                            total = searchState.progressTotal,
-                            searchingLibrary = searchState.searchingLibrary
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(
-                        onClick = { searchViewModel.cancelSearch() }
-                    ) { Text("Cancel") }
-                }
-                LinearProgressIndicator(
-                    progress = {
-                        SearchProgressLine.fraction(
-                            searchState.progressDone,
-                            searchState.progressTotal
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        } else {
-            // ── (1) Slim header row (48dp): the title, then
-            // the search and tags icons. Code 142 (Item 6):
-            // the title carries maxLines = 1 + Ellipsis — it
-            // can NEVER hard-clip to "Recomme" again — and
-            // the "Getting started" spinner element no
-            // longer rides in this row: measured at App size
-            // 1.30 with the app's own headline faces, the
-            // title needs more than the row leaves beside
-            // even a spinner-only chip on BOTH faces, so the
-            // element moved into the pool line's slot (the
-            // pre-decided fallback — see the build log's
-            // Item 6 measurements).
-            Row(
+        M3AdaptiveContainer(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Column(
                 Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .padding(
+                        start = if (editorial) 16.dp else 24.dp,
+                        end = if (editorial) 16.dp else 24.dp,
+                        top = 16.dp
+                    )
             ) {
-                Text(
-                    "Recommend",
-                    style = if (editorial) {
-                        MaterialTheme.typography.headlineLarge
+                if (searchExpanded) {
+                    if (editorial) {
+                        TextField(
+                            value = searchState.query,
+                            onValueChange = { searchViewModel.setQuery(it) },
+                            placeholder = { Text("Search all your sources…") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(50),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = colors.surfaceContainerHigh,
+                                unfocusedContainerColor = colors.surfaceContainerHigh,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                disabledIndicatorColor = Color.Transparent
+                            ),
+                            leadingIcon = {
+                                Icon(Icons.Filled.Search, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        if (searchState.query.isNotBlank() || searchState.searched) {
+                                            searchViewModel.clearSearch()
+                                        }
+                                        searchExpanded = false
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Close search"
+                                    )
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = ImeAction.Search
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { searchViewModel.search() }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     } else {
-                        MaterialTheme.typography.headlineMedium
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { searchExpanded = true }) {
-                    Icon(
-                        Icons.Filled.Search,
-                        contentDescription = "Search"
-                    )
-                }
-                IconButton(onClick = { tagPickerOpen = true }) {
-                    Icon(
-                        Icons.Filled.Label,
-                        contentDescription = "Tags you follow"
-                    )
-                }
-            }
-        }
-        // ── Code 142 (Item 5, correction 18): the page below
-        // the header is ONE LazyColumn whose items are, in
-        // order: (1) the pool line, (2) the MediaKindSwitch,
-        // (3) [search results | side content]. The pool line
-        // and the switch MOVE from pinned Column children to
-        // scrolling items 1–2 — stated, not silent: that is
-        // the Kaiw stack the owner picked. Side content is
-        // hero item + section-label items + poster-row items
-        // (Items 1c/3/4) — NO side is a single item, and no
-        // text node exists outside the named sections
-        // (header, pool line, switch, search results, side
-        // content).
-        //
-        // The pool line (~20dp, bodySmall) is the page's ONLY
-        // status text. Code 141 (C6): N is the novels
-        // poolSize on the Novels side; on the Manga side it
-        // is the AniList pick count while AniList picks show,
-        // else the manga poolSize. Code 142 (Item 3,
-        // correction 5): while the Novels FEED renders, N is
-        // the feed's size. A partial failure takes this
-        // line's slot with the ONE nameless sentence when
-        // the side would otherwise show the plain pool line
-        // — per-source names never render (2d/C9). Code 142
-        // (Item 6): while the pool fills (or hasn't started)
-        // the spinner + "Getting started" element rides in
-        // THIS line's slot, left of the text — it no longer
-        // squeezes the header title.
-        val aniListShowing = side == MediaKind.MANGA &&
-            forYouState.aniListManga.status ==
-            AniListMangaStatus.READY &&
-            forYouState.aniListManga.picks.isNotEmpty()
-        val feedShowing = side == MediaKind.TEXT &&
-            forYouState.novelsFeed.isNotEmpty()
-        val plainPoolLine = when {
-            feedShowing ->
-                "From your sources · " +
-                    "${forYouState.novelsFeed.size} novels"
-            side == MediaKind.TEXT ->
-                "From your sources · " +
-                    "${forYouState.novels.poolSize} novels"
-            aniListShowing -> null
-            else ->
-                "From your sources · " +
-                    "${forYouState.manga.poolSize} manga"
-        }
-        val poolLineText = if (
-            forYouState.failedSources.isNotEmpty() &&
-            plainPoolLine != null
-        ) {
-            "Some sources didn't answer — showing " +
-                "what the rest offered."
-        } else if (plainPoolLine != null) {
-            plainPoolLine
-        } else {
-            "From AniList, on your sources · " +
-                "${forYouState.aniListManga.picks.size} manga"
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = 8.dp,
-                bottom = dockClearance + 16.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (!searchActive) {
-                // ── Item 1: the pool line.
-                item(key = "recommend-pool-line") {
-                    Row(
-                        verticalAlignment =
-                            Alignment.CenterVertically
-                    ) {
-                        if (forYouState.fillingIn ||
-                            !forYouState.started
+                        OutlinedTextField(
+                            value = searchState.query,
+                            onValueChange = { searchViewModel.setQuery(it) },
+                            label = { Text("Search all your sources") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = {
+                                Icon(Icons.Filled.Search, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                if (searchState.query.isNotBlank() ||
+                                    searchState.searched
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            searchViewModel.clearSearch()
+                                            searchExpanded = false
+                                        }
+                                    ) { Text("Clear") }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = ImeAction.Search
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { searchViewModel.search() }
+                            )
+                        )
+                    }
+                    if (searchState.searching) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(Modifier.width(6.dp))
                             Text(
-                                "Getting started",
-                                style = MaterialTheme.typography
-                                    .labelMedium,
-                                color = MaterialTheme.colorScheme
-                                    .onSurfaceVariant
+                                SearchProgressLine.text(
+                                    done = searchState.progressDone,
+                                    total = searchState.progressTotal,
+                                    searchingLibrary = searchState.searchingLibrary
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
-                            Spacer(Modifier.width(8.dp))
+                            TextButton(
+                                onClick = { searchViewModel.cancelSearch() }
+                            ) { Text("Cancel") }
                         }
-                        Text(
-                            poolLineText,
-                            style = MaterialTheme.typography
-                                .bodySmall,
-                            color = MaterialTheme.colorScheme
-                                .onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            // ── Item 2: the Novels | Manga switch (visible
-            // during search too — it governs the results).
-            item(key = "recommend-switch") {
-                MediaKindSwitch(
-                    side = side,
-                    novelsLabel = LibrarySplit.switchLabel(
-                        MediaKind.TEXT, forYouState.novels.poolSize
-                    ),
-                    mangaLabel = LibrarySplit.switchLabel(
-                        MediaKind.MANGA, forYouState.manga.poolSize
-                    ),
-                    onSelect = { side = it },
-                    indicatorStyle = indicator.indicatorStyle,
-                    indicatorColour = indicatorColour,
-                    perfTier = indicator.perfTier,
-                    reduceMotion = switchReduceMotion
-                )
-            }
-            if (searchActive) {
-                recommendSearchResults(
-                    searchState = searchState,
-                    searchViewModel = searchViewModel,
-                    coverFile = coverFile,
-                    side = side
-                )
-            } else if (side == MediaKind.TEXT) {
-                // 1.9.1 webnovel-first fast row: Taizen
-                // trending novels, cache-instant posters,
-                // tap searches the reader's own sources.
-                // The source-pool feed below stays as the
-                // labelled fallback (Taizen novel coverage
-                // is light-novel thin for KR/CN webnovels).
-                if (taizenState.novels.isNotEmpty()) {
-                    item(key = "taizen-novels") {
-                        TaizenRow(
-                            title = "Trending novels",
-                            picks = taizenState.novels,
-                            onPick = { pick ->
-                                searchExpanded = true
-                                searchViewModel.setQuery(
-                                    pick.title
+                        LinearProgressIndicator(
+                            progress = {
+                                SearchProgressLine.fraction(
+                                    searchState.progressDone,
+                                    searchState.progressTotal
                                 )
-                                searchViewModel.search()
-                            }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
                         )
                     }
-                }
-                // ── Novels side. Code 142 (Item 3,
-                // correction 6): while the LATEST feed has
-                // books, the side is hero + feed ONLY (no
-                // taste rows); with no LATEST data yet, the
-                // existing Popular-ranked area renders whole
-                // (the 141 shape) as the first-run fallback.
-                if (forYouState.novelsFeed.isNotEmpty()) {
-                    novelsFeedItems(
-                        feed = forYouState.novelsFeed,
-                        rows = forYouState.novelsFeedRows,
-                        editorial = editorial,
-                        onOpenBook = {
-                            viewModel.openForYouBook(it)
+                } else if (editorial) {
+                    // Material 3 Expressive header: bold title + compact pool subtitle + tonal icon pills.
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Recommend",
+                                style = MaterialTheme.typography.headlineLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (isLoadingPool) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                }
+                                Text(
+                                    if (isLoadingPool) "Getting started · $poolLineText" else poolLineText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    )
+                        FilledTonalIconButton(
+                            onClick = { searchExpanded = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colors.surfaceContainerHigh,
+                                contentColor = colors.onSurface
+                            )
+                        ) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = "Search"
+                            )
+                        }
+                        FilledTonalIconButton(
+                            onClick = { tagPickerOpen = true },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = colors.secondaryContainer,
+                                contentColor = colors.onSecondaryContainer
+                            )
+                        ) {
+                            Icon(
+                                Icons.Filled.Label,
+                                contentDescription = "Tags you follow"
+                            )
+                        }
+                    }
                 } else {
-                    forYouAreaItems(
-                        keyPrefix = "recommend-novels",
-                        title = "Novels",
-                        ranked = forYouState.novels,
-                        snapshotCount =
-                            forYouState.novelsSnapshotCount,
-                        fillingIn = forYouState.fillingIn,
-                        onOpenBook = {
-                            viewModel.openForYouBook(it)
-                        },
-                        editorial = editorial
-                    )
+                    // Nocturne header (untouched).
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Recommend",
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = { searchExpanded = true }) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = "Search"
+                            )
+                        }
+                        IconButton(onClick = { tagPickerOpen = true }) {
+                            Icon(
+                                Icons.Filled.Label,
+                                contentDescription = "Tags you follow"
+                            )
+                        }
+                    }
                 }
-            } else {
-                // ── Manga side: AniList first (2b), the
-                // source-pool manga area (as amended by 2c)
-                // as its fallback — never stacked under a
-                // successful AniList list.
-                if (taizenState.manga.isNotEmpty()) {
-                    item(key = "taizen-manga") {
-                        TaizenRow(
-                            title = "Trending manga",
-                            picks = taizenState.manga,
-                            onPick = { pick ->
-                                searchExpanded = true
-                                searchViewModel.setQuery(
-                                    pick.title
+                LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        top = 8.dp,
+                        bottom = dockClearance + 16.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    if (!searchActive && !editorial) {
+                        // ── Item 1: the pool line (Nocturne keeps its slot below the header).
+                        item(key = "recommend-pool-line") {
+                            Row(
+                                verticalAlignment =
+                                    Alignment.CenterVertically
+                            ) {
+                                if (isLoadingPool) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "Getting started",
+                                        style = MaterialTheme.typography
+                                            .labelMedium,
+                                        color = colors.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    poolLineText,
+                                    style = MaterialTheme.typography
+                                        .bodySmall,
+                                    color = colors.onSurfaceVariant
                                 )
-                                searchViewModel.search()
                             }
+                        }
+                    }
+                    // ── Item 2: the Novels | Manga switch (visible
+                    // during search too — it governs the results).
+                    item(key = "recommend-switch") {
+                        MediaKindSwitch(
+                            side = side,
+                            novelsLabel = LibrarySplit.switchLabel(
+                                MediaKind.TEXT, forYouState.novels.poolSize
+                            ),
+                            mangaLabel = LibrarySplit.switchLabel(
+                                MediaKind.MANGA, forYouState.manga.poolSize
+                            ),
+                            onSelect = { side = it },
+                            indicatorStyle = indicator.indicatorStyle,
+                            indicatorColour = indicatorColour,
+                            perfTier = indicator.perfTier,
+                            reduceMotion = switchReduceMotion
+                        )
+                    }
+                    if (searchActive) {
+                        recommendSearchResults(
+                            searchState = searchState,
+                            searchViewModel = searchViewModel,
+                            coverFile = coverFile,
+                            side = side,
+                            editorial = editorial
+                        )
+                    } else if (side == MediaKind.TEXT) {
+                        if (taizenState.novels.isNotEmpty()) {
+                            item(key = "taizen-novels") {
+                                TaizenRow(
+                                    title = "Trending novels",
+                                    picks = taizenState.novels,
+                                    editorial = editorial,
+                                    onPick = { pick ->
+                                        searchExpanded = true
+                                        searchViewModel.setQuery(
+                                            pick.title
+                                        )
+                                        searchViewModel.search()
+                                    }
+                                )
+                            }
+                        }
+                        if (forYouState.novelsFeed.isNotEmpty()) {
+                            novelsFeedItems(
+                                feed = forYouState.novelsFeed,
+                                rows = forYouState.novelsFeedRows,
+                                editorial = editorial,
+                                onOpenBook = {
+                                    viewModel.openForYouBook(it)
+                                }
+                            )
+                        } else {
+                            forYouAreaItems(
+                                keyPrefix = "recommend-novels",
+                                title = "Novels",
+                                ranked = forYouState.novels,
+                                snapshotCount =
+                                    forYouState.novelsSnapshotCount,
+                                fillingIn = forYouState.fillingIn,
+                                onOpenBook = {
+                                    viewModel.openForYouBook(it)
+                                },
+                                editorial = editorial
+                            )
+                        }
+                    } else {
+                        if (taizenState.manga.isNotEmpty()) {
+                            item(key = "taizen-manga") {
+                                TaizenRow(
+                                    title = "Trending manga",
+                                    picks = taizenState.manga,
+                                    editorial = editorial,
+                                    onPick = { pick ->
+                                        searchExpanded = true
+                                        searchViewModel.setQuery(
+                                            pick.title
+                                        )
+                                        searchViewModel.search()
+                                    }
+                                )
+                            }
+                        }
+                        recommendMangaSide(
+                            forYouState = forYouState,
+                            viewModel = viewModel,
+                            editorial = editorial
                         )
                     }
                 }
-                recommendMangaSide(
-                    forYouState = forYouState,
-                    viewModel = viewModel,
-                    editorial = editorial
-                )
             }
         }
     }
@@ -667,10 +736,37 @@ private fun LazyListScope.aniListPickItems(
     onOpenBook: (PoolBook) -> Unit
 ) {
     item(key = "recommend-manga-anilist-label") {
-        Text(
-            "From AniList, on your sources",
-            style = MaterialTheme.typography.titleLarge
-        )
+        if (editorial) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "From AniList, on your sources",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        "AniList",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        } else {
+            Text(
+                "From AniList, on your sources",
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
     }
     val hero = picks.first()
     item(key = "recommend-manga-anilist-hero") {
@@ -726,7 +822,8 @@ private fun LazyListScope.recommendSearchResults(
     searchState: GlobalSearchUiState,
     searchViewModel: GlobalSearchViewModel,
     coverFile: (String?) -> File?,
-    side: MediaKind
+    side: MediaKind,
+    editorial: Boolean
 ) {
     val novelLibraryBooks = searchState.libraryBooks.filter {
         searchState.libraryKinds[it.id] != MediaKind.MANGA
@@ -768,28 +865,64 @@ private fun LazyListScope.recommendSearchResults(
                 searchState.contentHits,
                 key = { "rec-gs-hit-${it.bookId}-${it.chapterIndex}" }
             ) { hit ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            searchViewModel.openLibraryBook(hit.bookId)
+                if (editorial) {
+                    Surface(
+                        onClick = { searchViewModel.openLibraryBook(hit.bookId) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                hit.bookTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                hit.chapterTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "…${hit.snippet}…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Text(
-                        hit.bookTitle,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        hit.chapterTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant
-                    )
-                    Text(
-                        "…${hit.snippet}…",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                searchViewModel.openLibraryBook(hit.bookId)
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Text(
+                            hit.bookTitle,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            hit.chapterTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme
+                                .onSurfaceVariant
+                        )
+                        Text(
+                            "…${hit.snippet}…",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }
@@ -841,8 +974,6 @@ private fun LazyListScope.recommendSearchResults(
     if (!searchState.searching && searchState.searched && sideEmpty) {
         item(key = "rec-gs-empty") {
             Text(
-                // Code 141 (2d): the failed-source names clause
-                // is deleted — per-source names never render.
                 "Nothing found for “${searchState.query}”. " +
                     "Try a different word, or check the spelling.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -852,9 +983,16 @@ private fun LazyListScope.recommendSearchResults(
     }
     if (searchState.searched) {
         item(key = "rec-gs-back") {
-            TextButton(
-                onClick = { searchViewModel.clearSearch() }
-            ) { Text("← Back to your recommendations") }
+            if (editorial) {
+                FilledTonalButton(
+                    onClick = { searchViewModel.clearSearch() },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Back to recommendations") }
+            } else {
+                TextButton(
+                    onClick = { searchViewModel.clearSearch() }
+                ) { Text("← Back to your recommendations") }
+            }
         }
     }
 }
@@ -972,49 +1110,100 @@ private fun LazyListScope.recommendGroupRows(
 private fun TaizenRow(
     title: String,
     picks: List<app.xreader.data.foryou.TaizenPick>,
+    editorial: Boolean,
     onPick: (app.xreader.data.foryou.TaizenPick) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (editorial) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                app.xreader.data.foryou.TaizenService.CREDIT,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            if (editorial) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.surfaceContainerHigh
+                ) {
+                    Text(
+                        app.xreader.data.foryou.TaizenService.CREDIT,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            } else {
+                Text(
+                    app.xreader.data.foryou.TaizenService.CREDIT,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            }
         }
         androidx.compose.foundation.lazy.LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(picks, key = { "taizen-${it.id}" }) { pick ->
-                Column(
-                    Modifier
-                        .width(104.dp)
-                        .clickable { onPick(pick) },
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    coil.compose.AsyncImage(
-                        model = pick.coverUrl,
-                        contentDescription = pick.title,
-                        contentScale = androidx.compose.ui.layout
-                            .ContentScale.Crop,
-                        modifier = Modifier
-                            .size(width = 104.dp, height = 148.dp)
-.clip(RoundedCornerShape(12.dp))
-                    )
-                    Text(
-                        pick.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (editorial) {
+                    Surface(
+                        onClick = { onPick(pick) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainerLow,
+                        modifier = Modifier.width(120.dp)
+                    ) {
+                        Column(
+                            Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            coil.compose.AsyncImage(
+                                model = pick.coverUrl,
+                                contentDescription = pick.title,
+                                contentScale = androidx.compose.ui.layout
+                                    .ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 104.dp, height = 148.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceContainerHigh)
+                            )
+                            Text(
+                                pick.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .width(104.dp)
+                            .clickable { onPick(pick) },
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        coil.compose.AsyncImage(
+                            model = pick.coverUrl,
+                            contentDescription = pick.title,
+                            contentScale = androidx.compose.ui.layout
+                                .ContentScale.Crop,
+                            modifier = Modifier
+                                .size(width = 104.dp, height = 148.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Text(
+                            pick.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

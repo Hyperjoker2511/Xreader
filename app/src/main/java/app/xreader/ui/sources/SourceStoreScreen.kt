@@ -160,6 +160,8 @@ fun SourceStoreScreen(
     var pendingUninstall by remember {
         mutableStateOf<StoreEntry?>(null)
     }
+    var languageSheetOpen by remember { mutableStateOf(false) }
+    var packsSheetOpen by remember { mutableStateOf(false) }
 
     // Built-in and provider-pack rows are delivery channels,
     // not user repositories (v1.3.3 / v1.3.5): they never
@@ -306,14 +308,32 @@ fun SourceStoreScreen(
                 state.keiyoushiBusyPackages)
 
     // Patch 1 (ghosting): opaque page root, both faces.
+    val colors = MaterialTheme.colorScheme
+    val availableCount = scoped.count { !it.installed && !it.builtIn }
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
     ) {
         // ── Sticky header ───────────────────────────────────
         TopAppBar(
-            title = { Text("Install extensions") },
+            title = {
+                Column {
+                    Text(
+                        "Install extensions",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "$availableCount available · $installedCount installed",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -323,17 +343,18 @@ fun SourceStoreScreen(
                 }
             },
             actions = {
-                // The 18+ control: the same one-step toggle
-                // (and the same preference) as the Keiyoushi
-                // shelf and Customise — selected means
-                // everything is shown.
                 FilterChip(
                     selected = state.contentVisibility ==
                         ContentVisibility.SHOW_ALL,
                     onClick = { viewModel.toggleAdultVisibility() },
+                    shape = RoundedCornerShape(50),
                     label = { Text("18+") }
                 )
-                IconButton(onClick = onAddRepo) {
+                Spacer(Modifier.width(6.dp))
+                FilledTonalIconButton(
+                    onClick = onAddRepo,
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
                     Icon(
                         Icons.Filled.Add,
                         contentDescription = "Add repository"
@@ -341,10 +362,11 @@ fun SourceStoreScreen(
                 }
             }
         )
-        OutlinedTextField(
+        // Filled tonal pill search bar
+        TextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search sources") },
+            placeholder = { Text("Search sources…") },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null)
             },
@@ -361,19 +383,71 @@ fun SourceStoreScreen(
                 null
             },
             singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = RoundedCornerShape(50),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainerHigh,
+                unfocusedContainerColor = colors.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
         )
+        // Segmented pill switcher: All | Novels | Manga
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = colors.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Row(
+                Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                StoreMediaFilter.entries.forEach { filter ->
+                    val selected = mediaFilter == filter
+                    Surface(
+                        onClick = { mediaFilter = filter },
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) {
+                            colors.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = when (filter) {
+                                StoreMediaFilter.ALL -> "All"
+                                StoreMediaFilter.NOVELS -> "Novels"
+                                StoreMediaFilter.MANGA -> "Manga"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) {
+                                colors.onPrimaryContainer
+                            } else {
+                                colors.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
         PrimaryTabRow(
-            selectedTabIndex = tab.ordinal,
-            modifier = Modifier.padding(top = 8.dp)
+            selectedTabIndex = tab.ordinal
         ) {
             Tab(
                 selected = tab == StoreTab.ALL,
                 onClick = { tab = StoreTab.ALL },
-                text = { Text("All") }
+                text = { Text("Discover") }
             )
             Tab(
                 selected = tab == StoreTab.INSTALLED,
@@ -386,47 +460,36 @@ fun SourceStoreScreen(
                 text = { Text("Updates · ${scopedUpdates.size}") }
             )
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            StoreMediaFilter.entries.forEach { filter ->
-                FilterChip(
-                    selected = mediaFilter == filter,
-                    onClick = { mediaFilter = filter },
-                    label = {
-                        Text(
-                            when (filter) {
-                                StoreMediaFilter.ALL -> "All"
-                                StoreMediaFilter.NOVELS -> "Novels"
-                                StoreMediaFilter.MANGA -> "Manga"
-                            }
-                        )
-                    }
-                )
-            }
-        }
         if (languages.isNotEmpty()) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = language == null,
-                    onClick = { language = null },
-                    label = { Text("All languages") }
+                    selected = language != null,
+                    onClick = { languageSheetOpen = true },
+                    shape = RoundedCornerShape(50),
+                    label = {
+                        Text(
+                            language?.let { languageDisplayName(it) }
+                                ?: "All languages"
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Choose language",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 )
-                languages.forEach { code ->
-                    FilterChip(
-                        selected = language == code,
-                        onClick = { language = code },
-                        label = { Text(languageDisplayName(code)) }
-                    )
+                if (language != null) {
+                    TextButton(onClick = { language = null }) {
+                        Text("Clear")
+                    }
                 }
             }
         }
@@ -471,8 +534,59 @@ fun SourceStoreScreen(
                     }
                     if (packViewModel != null && query.isBlank() && mediaFilter != StoreMediaFilter.MANGA) {
                         item(key = "store-pack") {
-                            BoxPad {
-                                SourcePacksCardM3(packViewModel)
+                            Surface(
+                                onClick = { packsSheetOpen = true },
+                                shape = RoundedCornerShape(20.dp),
+                                color = colors.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(38.dp)
+                                            .background(
+                                                colors.secondaryContainer,
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Inventory2,
+                                            contentDescription = null,
+                                            tint = colors.onSecondaryContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Source packs",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.onSurface
+                                        )
+                                        Text(
+                                            "Install or manage bundled novel packs",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { packsSheetOpen = true },
+                                        shape = RoundedCornerShape(50),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        modifier = Modifier.heightIn(min = 34.dp)
+                                    ) { Text("Manage") }
+                                }
                             }
                         }
                     }
@@ -781,88 +895,15 @@ fun SourceStoreScreen(
 
     // Searchable Language picker bottom sheet
     if (languageSheetOpen) {
-        var langQuery by remember { mutableStateOf("") }
-        val filteredLangs = remember(languages, langQuery) {
-            val q = langQuery.trim().lowercase()
-            if (q.isEmpty()) languages else languages.filter {
-                languageDisplayName(it).lowercase().contains(q) || it.lowercase().contains(q)
-            }
-        }
-        ModalBottomSheet(
-            onDismissRequest = { languageSheetOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    "Choose language",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TextField(
-                    value = langQuery,
-                    onValueChange = { langQuery = it },
-                    placeholder = { Text("Search languages…") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(50),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceContainerHigh,
-                        unfocusedContainerColor = colors.surfaceContainerHigh,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LazyColumn(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                ) {
-                    item(key = "lang-all") {
-                        ListItem(
-                            headlineContent = { Text("All languages") },
-                            trailingContent = if (language == null) {
-                                { Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) }
-                            } else {
-                                null
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    language = null
-                                    languageSheetOpen = false
-                                }
-                        )
-                    }
-                    items(filteredLangs, key = { it }) { code ->
-                        val picked = language == code
-                        ListItem(
-                            headlineContent = { Text(languageDisplayName(code)) },
-                            supportingContent = { Text(code.uppercase()) },
-                            trailingContent = if (picked) {
-                                { Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) }
-                            } else {
-                                null
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    language = code
-                                    languageSheetOpen = false
-                                }
-                        )
-                    }
-                }
-            }
-        }
+        LanguagePickerSheet(
+            languages = languages,
+            selected = language,
+            onSelect = {
+                language = it
+                languageSheetOpen = false
+            },
+            onDismiss = { languageSheetOpen = false }
+        )
     }
 
     // Source packs bottom sheet (keeps the main feed clean!)
@@ -1908,5 +1949,104 @@ private fun checkedLine(lastFetchedAt: Long?): String {
         days < 30 -> "$days day(s) ago"
         days < 365 -> "${days / 30} month(s) ago"
         else -> "over a year ago"
+    }
+}
+
+/** Shared searchable language picker bottom sheet used by
+ * [SourceStoreScreen] and [KeiyoushiRepoScreen]. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun LanguagePickerSheet(
+    languages: List<String>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var langQuery by remember { mutableStateOf("") }
+    val filteredLangs = remember(languages, langQuery) {
+        val q = langQuery.trim().lowercase()
+        if (q.isEmpty()) languages else languages.filter {
+            languageDisplayName(it).lowercase().contains(q) || it.lowercase().contains(q)
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                "Choose language",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            TextField(
+                value = langQuery,
+                onValueChange = { langQuery = it },
+                placeholder = { Text("Search languages…") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (langQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { langQuery = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = colors.surfaceContainerHigh,
+                    unfocusedContainerColor = colors.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+            ) {
+                item(key = "lang-all") {
+                    ListItem(
+                        headlineContent = { Text("All languages") },
+                        trailingContent = if (selected == null) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) }
+                        } else {
+                            null
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(null) }
+                    )
+                }
+                items(filteredLangs, key = { it }) { code ->
+                    val picked = selected == code
+                    ListItem(
+                        headlineContent = { Text(languageDisplayName(code)) },
+                        supportingContent = { Text(code.uppercase()) },
+                        trailingContent = if (picked) {
+                            { Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary) }
+                        } else {
+                            null
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(code) }
+                    )
+                }
+            }
+        }
     }
 }

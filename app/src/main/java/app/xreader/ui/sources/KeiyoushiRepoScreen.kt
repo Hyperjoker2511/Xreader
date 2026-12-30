@@ -1,34 +1,39 @@
 package app.xreader.ui.sources
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +43,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,6 +89,7 @@ fun KeiyoushiRepoScreen(
     // null = All languages (the default: every source shows).
     var language by remember(repo.id) { mutableStateOf<String?>(null) }
     var tab by remember(repo.id) { mutableStateOf(ShelfTab.ALL) }
+    var languageSheetOpen by remember(repo.id) { mutableStateOf(false) }
 
     // Update detection on shelf open (by repo identity —
     // this screen only ever renders for the Keiyoushi repo).
@@ -248,10 +256,11 @@ fun KeiyoushiRepoScreen(
     }
 
     // Patch 1 (ghosting): opaque page root, both faces.
+    val colors = MaterialTheme.colorScheme
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(colors.background)
     ) {
         // ── Sticky header ───────────────────────────────────
         TopAppBar(
@@ -259,6 +268,8 @@ fun KeiyoushiRepoScreen(
                 Column {
                     Text(
                         repo.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -270,8 +281,7 @@ fun KeiyoushiRepoScreen(
                                 "$readyCount ready"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme
-                            .onSurfaceVariant,
+                        color = colors.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -286,19 +296,18 @@ fun KeiyoushiRepoScreen(
                 }
             },
             actions = {
-                // The 18+ control, visible — the same
-                // one-step toggle (and preference) as the
-                // store and Customise; selected means
-                // everything is shown.
                 FilterChip(
                     selected = state.contentVisibility ==
                         ContentVisibility.SHOW_ALL,
                     onClick = { viewModel.toggleAdultVisibility() },
+                    shape = RoundedCornerShape(50),
                     label = { Text("18+") }
                 )
-                IconButton(
+                Spacer(Modifier.width(6.dp))
+                FilledTonalIconButton(
                     onClick = { viewModel.refreshRepo(repo) },
-                    enabled = !state.busy
+                    enabled = !state.busy,
+                    modifier = Modifier.padding(end = 8.dp)
                 ) {
                     Icon(
                         Icons.Filled.Refresh,
@@ -307,10 +316,11 @@ fun KeiyoushiRepoScreen(
                 }
             }
         )
-        OutlinedTextField(
+        // Filled tonal pill search bar matching Install extensions
+        TextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search sources") },
+            placeholder = { Text("Search sources…") },
             leadingIcon = {
                 Icon(Icons.Filled.Search, contentDescription = null)
             },
@@ -327,14 +337,21 @@ fun KeiyoushiRepoScreen(
                 null
             },
             singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
+            shape = RoundedCornerShape(50),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainerHigh,
+                unfocusedContainerColor = colors.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
         )
         PrimaryTabRow(
             selectedTabIndex = tab.ordinal,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = 10.dp)
         ) {
             Tab(
                 selected = tab == ShelfTab.ALL,
@@ -356,21 +373,32 @@ fun KeiyoushiRepoScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = language == null,
-                    onClick = { language = null },
-                    label = { Text("All languages") }
+                    selected = language != null,
+                    onClick = { languageSheetOpen = true },
+                    shape = RoundedCornerShape(50),
+                    label = {
+                        Text(
+                            language?.let { languageDisplayName(it) }
+                                ?: "All languages"
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = "Choose language",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 )
-                languages.forEach { code ->
-                    FilterChip(
-                        selected = language == code,
-                        onClick = { language = code },
-                        label = { Text(languageDisplayName(code)) }
-                    )
+                if (language != null) {
+                    TextButton(onClick = { language = null }) {
+                        Text("Clear")
+                    }
                 }
             }
         }
@@ -545,6 +573,18 @@ fun KeiyoushiRepoScreen(
                 }
             }
         }
+    }
+
+    if (languageSheetOpen) {
+        LanguagePickerSheet(
+            languages = languages,
+            selected = language,
+            onSelect = {
+                language = it
+                languageSheetOpen = false
+            },
+            onDismiss = { languageSheetOpen = false }
+        )
     }
 
     // ── K3: the install consent sheet ─────────────────────
